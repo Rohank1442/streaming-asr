@@ -1,0 +1,15 @@
+[project]
+name = "asr-contracts"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = ["grpcio==1.71.0", "protobuf==5.29.6"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"asr_contracts.v1" = ["*.proto", "*.pyi"]

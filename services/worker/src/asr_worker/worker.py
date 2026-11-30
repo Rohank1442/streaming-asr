@@ -1,0 +1,91 @@
+"""Worker capacity and ownership of native recognition state."""
+
+import asyncio
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
+from asr_worker.recognizer import Recognizer, RecognitionStream
+
+logger = logging.getLogger(__name__)
+
+
+class WorkerFull(RuntimeError):
+    """All recognition slots are currently reserved."""
+
+
+class WorkerDraining(RuntimeError):
+    """The worker stopped accepting new allocations."""
+
+
+class NativeUtterance:
+    """Accessed only from the worker's native executor after construction."""
+
+    def __init__(self) -> None:
+        self._stream: RecognitionStream | None = None
+
+    def accept_audio(self, recognizer: Recognizer, pcm: bytes) -> str:
+        if self._stream is None:
+            self._stream = recognizer.open_stream()
+        return self._stream.accept_audio(pcm)
+
+    def finish(self) -> str:
+        if self._stream is None:
+            raise RuntimeError("native stream was not opened")
+        return self._stream.finish()
+
+    def close(self) -> None:
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            stream.close()
+
+
+class InferenceWorker:
+    """Called from one event loop. Native work runs on one dedicated thread."""
+
+    def __init__(
+        self, recognizer: Recognizer, executor: ThreadPoolExecutor, capacity: int
+    ) -> None:
+        self._recognizer = recognizer
+        self._executor = executor
+        self._capacity = capacity
+        self._active = 0
+        self._draining = False
+        self._cleanup: set[asyncio.Task[None]] = set()
+
+    def reserve(self) -> NativeUtterance:
+        if self._draining:
+            raise WorkerDraining("worker is draining")
+        if self._active >= self._capacity:
+            raise WorkerFull("worker has no available recognition slots")
+        self._active += 1
+        return NativeUtterance()
+
+    async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
+        return await asyncio.get_running_loop().run_in_executor(
+            self._executor, utterance.accept_audio, self._recognizer, pcm
+        )
+
+    async def finish(self, utterance: NativeUtterance) -> str:
+        return await asyncio.get_running_loop().run_in_executor(self._executor, utterance.finish)
+
+    def start_cleanup(self, utterance: NativeUtterance, utterance_id: str) -> asyncio.Task[None]:
+        task = asyncio.create_task(self._close_and_release(utterance, utterance_id))
+        self._cleanup.add(task)
+        task.add_done_callback(self._cleanup.discard)
+        return task
+
+    async def _close_and_release(self, utterance: NativeUtterance, utterance_id: str) -> None:
+        try:
+            # The executor runs this after any in-flight native work for the utterance.
+            await asyncio.get_running_loop().run_in_executor(self._executor, utterance.close)
+        except Exception:
+            logger.exception("recognizer cleanup failed", extra={"utterance_id": utterance_id})
+        finally:
+            self._active -= 1
+
+    def start_draining(self) -> None:
+        self._draining = True
+
+    async def wait_for_cleanup(self) -> None:
+        while self._cleanup:
+            await asyncio.gather(*self._cleanup)
