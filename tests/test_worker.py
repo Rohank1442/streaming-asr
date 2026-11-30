@@ -1,0 +1,168 @@
+"""Exercise the v1 RPC over a local channel with a deterministic recognizer."""
+
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event
+
+import grpc
+
+from asr_contracts.v1 import recognition_pb2 as pb
+from asr_contracts.v1.rpc import recognition_rpc
+from asr_worker.bootstrap import make_server
+from asr_worker.config import WorkerSettings
+from asr_worker.smoke import transcribe
+from asr_worker.worker import InferenceWorker
+
+PCM = b"\0\0" * 320
+
+
+class FakeRecognizer:
+    def __init__(self) -> None:
+        self.closed = Event()
+        self.started = Event()
+        self.unblock = Event()
+        self.unblock.set()
+
+    def open_stream(self) -> FakeStream:
+        return FakeStream(self)
+
+
+class FakeStream:
+    def __init__(self, owner: FakeRecognizer) -> None:
+        self.owner = owner
+
+    def accept_audio(self, pcm: bytes) -> str:
+        self.owner.started.set()
+        if not self.owner.unblock.wait(3):
+            raise RuntimeError("test did not unblock the fake recognizer")
+        return "hello"
+
+    def finish(self) -> str:
+        return "hello world"
+
+    def close(self) -> None:
+        self.owner.closed.set()
+
+
+def allocate(sample_rate: int = 16000) -> pb.RecognizeRequest:
+    return pb.RecognizeRequest(
+        allocate=pb.AllocateUtterance(
+            utterance_id="test",
+            audio_format=pb.AudioFormat(
+                sample_rate_hz=sample_rate,
+                channels=1,
+                encoding=pb.AUDIO_ENCODING_PCM_S16LE,
+            ),
+        )
+    )
+
+
+def chunk(sequence: int = 0, pcm: bytes = PCM) -> pb.RecognizeRequest:
+    return pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
+
+
+def finish(count: int = 1) -> pb.RecognizeRequest:
+    return pb.RecognizeRequest(finish=pb.FinishUtterance(expected_chunk_count=count))
+
+
+class WorkerTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.fake = FakeRecognizer()
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        settings = WorkerSettings(Path("."), inactivity_seconds=0.5, finalization_seconds=0.5)
+        self.worker = InferenceWorker(self.fake, self.executor, capacity=settings.capacity)
+        self.server = make_server(self.worker, settings)
+        port = self.server.add_insecure_port("127.0.0.1:0")
+        self.target = f"127.0.0.1:{port}"
+        await self.server.start()
+        self.channel = grpc.aio.insecure_channel(self.target)
+        self.rpc = recognition_rpc(self.channel)
+
+    async def asyncTearDown(self) -> None:
+        self.fake.unblock.set()
+        await self.channel.close()
+        await self.server.stop(0)
+        await self.worker.wait_for_cleanup()
+        self.executor.shutdown()
+
+    async def open_utterance(self) -> grpc.aio.StreamStreamCall:
+        call = self.rpc(timeout=3)
+        await call.write(allocate())
+        self.assertTrue((await call.read()).HasField("accepted"))
+        return call
+
+    async def test_smoke_client_receives_partial_then_final(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.wav"
+            with wave.open(str(path), "wb") as audio:
+                audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                audio.writeframes(PCM * 3)
+            output: list[str] = []
+            final = await transcribe(path, self.target, show=output.append)
+        self.assertEqual(output, ["partial: hello", "final:   hello world"])
+        self.assertEqual(final, "hello world")
+        self.assertTrue(self.fake.closed.is_set())
+
+    async def test_protocol_and_audio_errors(self) -> None:
+        cases = (
+            ((chunk(),), grpc.StatusCode.FAILED_PRECONDITION),
+            ((allocate(8000),), grpc.StatusCode.INVALID_ARGUMENT),
+            ((allocate(), chunk(pcm=b"x")), grpc.StatusCode.INVALID_ARGUMENT),
+            ((allocate(), chunk(pcm=PCM * 6)), grpc.StatusCode.RESOURCE_EXHAUSTED),
+            ((allocate(), chunk(1)), grpc.StatusCode.FAILED_PRECONDITION),
+            (
+                (allocate(), pb.RecognizeRequest(audio=pb.AudioChunk(pcm=PCM))),
+                grpc.StatusCode.FAILED_PRECONDITION,
+            ),
+            ((allocate(), chunk(), chunk()), grpc.StatusCode.FAILED_PRECONDITION),
+            ((allocate(), chunk(), finish(2)), grpc.StatusCode.FAILED_PRECONDITION),
+            ((allocate(), chunk(), finish(), chunk(1)), grpc.StatusCode.FAILED_PRECONDITION),
+            ((allocate(), chunk()), grpc.StatusCode.FAILED_PRECONDITION),
+        )
+        for requests, code in cases:
+            with self.subTest(requests=[request.WhichOneof("payload") for request in requests]):
+                call = self.rpc(iter(requests), timeout=3)
+                with self.assertRaises(grpc.aio.AioRpcError) as exc:
+                    async for _ in call:
+                        pass
+                self.assertEqual(exc.exception.code(), code)
+                await self.worker.wait_for_cleanup()
+
+    async def test_capacity_stays_reserved_until_canceled_native_call_closes(self) -> None:
+        self.fake.unblock.clear()
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+        call.cancel()
+
+        rejected = self.rpc(iter([allocate()]), timeout=3)
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await rejected.read()
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.RESOURCE_EXHAUSTED)
+
+        self.fake.unblock.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        retry = await self.open_utterance()
+        retry.cancel()
+
+    async def test_idle_stream_times_out(self) -> None:
+        call = await self.open_utterance()
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await call.read()
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+
+    async def test_finish_requires_half_close(self) -> None:
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue((await call.read()).HasField("partial"))
+        await call.write(finish())
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await call.read()
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
