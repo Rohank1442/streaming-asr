@@ -1,0 +1,175 @@
+"""Run one LibriSpeech WAV directly through Sherpa's streaming Zipformer recognizer."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import wave
+from pathlib import Path
+
+import numpy as np
+import sherpa_onnx
+
+SAMPLE_RATE = 16_000
+CHANNELS = 1
+SAMPLE_WIDTH_BYTES = 2
+DEFAULT_MODEL_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "models"
+    / "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"
+)
+DEFAULT_WAV = DEFAULT_MODEL_DIR / "test_wavs" / "0.wav"
+MODEL_FILES = (
+    "tokens.txt",
+    "encoder-epoch-99-avg-1.onnx",
+    "decoder-epoch-99-avg-1.onnx",
+    "joiner-epoch-99-avg-1.onnx",
+)
+
+
+def load_recognizer(model_dir: Path) -> sherpa_onnx.OnlineRecognizer:
+    paths = {name: model_dir / name for name in MODEL_FILES}
+    for name, path in paths.items():
+        if not path.is_file() or path.stat().st_size == 0:
+            raise FileNotFoundError(f"Missing model file: {path}")
+    return sherpa_onnx.OnlineRecognizer.from_transducer(
+        tokens=str(paths["tokens.txt"]),
+        encoder=str(paths["encoder-epoch-99-avg-1.onnx"]),
+        decoder=str(paths["decoder-epoch-99-avg-1.onnx"]),
+        joiner=str(paths["joiner-epoch-99-avg-1.onnx"]),
+        num_threads=1,
+        sample_rate=SAMPLE_RATE,
+        feature_dim=80,
+        enable_endpoint_detection=False,
+        decoding_method="greedy_search",
+        provider="cpu",
+    )
+
+
+def reference_for(wav_path: Path) -> str | None:
+    transcript_path = wav_path.parent / "trans.txt"
+    if not transcript_path.is_file():
+        return None
+    prefix = f"{wav_path.name} "
+    for line in transcript_path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(prefix):
+            return line[len(prefix) :].strip()
+    return None
+
+
+def word_error_rate(reference: str, hypothesis: str) -> float | None:
+    reference_words = reference.upper().split()
+    hypothesis_words = hypothesis.upper().split()
+    if not reference_words:
+        return None
+    previous = list(range(len(hypothesis_words) + 1))
+    for row, reference_word in enumerate(reference_words, start=1):
+        current = [row]
+        for column, hypothesis_word in enumerate(hypothesis_words, start=1):
+            current.append(
+                min(
+                    current[column - 1] + 1,
+                    previous[column] + 1,
+                    previous[column - 1] + (reference_word != hypothesis_word),
+                )
+            )
+        previous = current
+    return previous[-1] / len(reference_words)
+
+
+def run(model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool) -> dict[str, object]:
+    if chunk_ms <= 0 or 1000 % chunk_ms:
+        raise ValueError("chunk-ms must be a positive divisor of 1000")
+    chunk_frames = SAMPLE_RATE * chunk_ms // 1000
+    load_started = time.perf_counter()
+    recognizer = load_recognizer(model_dir)
+    model_load_seconds = time.perf_counter() - load_started
+
+    with wave.open(str(wav_path), "rb") as audio:
+        audio_format = (audio.getnchannels(), audio.getsampwidth(), audio.getframerate())
+        if audio_format != (CHANNELS, SAMPLE_WIDTH_BYTES, SAMPLE_RATE):
+            raise ValueError("WAV must be mono 16 kHz PCM16")
+        duration_seconds = audio.getnframes() / SAMPLE_RATE
+        stream = recognizer.create_stream()
+        audio_started = time.perf_counter()
+        next_chunk_deadline = audio_started
+        last_partial = ""
+        partial_events: list[dict[str, object]] = []
+
+        while pcm := audio.readframes(chunk_frames):
+            sample_count = len(pcm) // SAMPLE_WIDTH_BYTES
+            samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+            stream.accept_waveform(SAMPLE_RATE, samples)
+
+            while recognizer.is_ready(stream):
+                recognizer.decode_stream(stream)
+            current_text = str(recognizer.get_result(stream)).strip()
+            if current_text and current_text != last_partial:
+                elapsed = time.perf_counter() - audio_started
+                partial_events.append({"time_seconds": round(elapsed, 4), "text": current_text})
+                print(f"[{elapsed:7.3f}s] PARTIAL: {current_text}", flush=True)
+                last_partial = current_text
+
+            next_chunk_deadline += sample_count / SAMPLE_RATE
+            if paced:
+                time.sleep(max(0.0, next_chunk_deadline - time.perf_counter()))
+
+        decode_started = time.perf_counter()
+        stream.accept_waveform(SAMPLE_RATE, np.zeros(int(0.66 * SAMPLE_RATE), dtype=np.float32))
+        stream.input_finished()
+        while recognizer.is_ready(stream):
+            recognizer.decode_stream(stream)
+        final_text = str(recognizer.get_result(stream)).strip()
+        final_seconds = time.perf_counter() - audio_started
+        finalization_seconds = time.perf_counter() - decode_started
+
+    reference = reference_for(wav_path)
+    report: dict[str, object] = {
+        "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+        "provider": "cpu",
+        "num_threads": 1,
+        "chunk_ms": chunk_ms,
+        "paced": paced,
+        "audio_duration_seconds": round(duration_seconds, 4),
+        "model_load_seconds": round(model_load_seconds, 4),
+        "first_partial_seconds": partial_events[0]["time_seconds"] if partial_events else None,
+        "partial_event_count": len(partial_events),
+        "finalization_seconds": round(finalization_seconds, 4),
+        "total_seconds": round(final_seconds, 4),
+        "real_time_factor": round(final_seconds / duration_seconds, 4),
+        "partials": partial_events,
+        "final_transcript": final_text,
+    }
+    if reference is not None:
+        report["reference_transcript"] = reference
+        report["word_error_rate"] = round(word_error_rate(reference, final_text) or 0.0, 4)
+
+    print(f"FINAL: {final_text}", flush=True)
+    print("BASELINE: " + json.dumps(report, indent=2), flush=True)
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR)
+    parser.add_argument("--wav", type=Path, default=DEFAULT_WAV)
+    parser.add_argument("--chunk-ms", type=int, default=20)
+    parser.add_argument(
+        "--paced",
+        action="store_true",
+        help="send audio in real time instead of decoding the full file as fast as possible",
+    )
+    parser.add_argument("--json-out", type=Path)
+    args = parser.parse_args()
+
+    report = run(args.model_dir, args.wav, args.chunk_ms, args.paced)
+    if args.json_out:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Saved benchmark report to {args.json_out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
