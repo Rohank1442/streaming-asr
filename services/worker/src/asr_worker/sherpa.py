@@ -1,5 +1,7 @@
 """CPU adapter for the streaming Zipformer transducer."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +44,7 @@ class SherpaRecognizer:
 class SherpaStream:
     def __init__(self, recognizer: sherpa_onnx.OnlineRecognizer) -> None:
         self._recognizer = recognizer
-        self._stream = recognizer.create_stream()
+        self._stream: sherpa_onnx.OnlineStream | None = recognizer.create_stream()
 
     def accept_audio(self, pcm: bytes) -> str:
         stream = self._require_stream()

@@ -81,7 +81,9 @@ class RecognitionService:
                 text = await self._worker.accept_audio(reservation, chunk.pcm)
                 if text and text != previous:
                     previous = text
-                    yield pb.RecognizeEvent(utterance_id=utterance_id, partial=pb.Transcript(text=text))
+                    yield pb.RecognizeEvent(
+                        utterance_id=utterance_id, partial=pb.Transcript(text=text)
+                    )
                 continue
 
             if not request.HasField("finish"):

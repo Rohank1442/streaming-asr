@@ -1,0 +1,49 @@
+"""Assemble the worker and bind its local gRPC listener."""
+
+import asyncio
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
+import grpc
+
+from asr_contracts.v1.rpc import register_recognition_handler
+from asr_worker.config import WorkerSettings
+from asr_worker.grpc_service import RecognitionService
+from asr_worker.worker import InferenceWorker
+
+MAX_MESSAGE_BYTES = 1024 * 1024
+logger = logging.getLogger(__name__)
+
+
+def make_server(worker: InferenceWorker, settings: WorkerSettings) -> grpc.aio.Server:
+    server = grpc.aio.server(
+        options=(
+            ("grpc.so_reuseport", 0),
+            ("grpc.max_receive_message_length", MAX_MESSAGE_BYTES),
+            ("grpc.max_send_message_length", MAX_MESSAGE_BYTES),
+        ),
+        # Include room to send structured rejections under ordinary overload.
+        maximum_concurrent_rpcs=settings.capacity + 8,
+    )
+    register_recognition_handler(server, RecognitionService(worker, settings).recognize)
+    return server
+
+
+async def serve(settings: WorkerSettings) -> None:
+    from asr_worker.sherpa import SherpaRecognizer
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-native") as executor:
+        recognizer = await asyncio.get_running_loop().run_in_executor(
+            executor, SherpaRecognizer, settings.model_dir
+        )
+        worker = InferenceWorker(recognizer, executor, settings.capacity)
+        server = make_server(worker, settings)
+        server.add_insecure_port(settings.address)
+        await server.start()
+        logger.info("worker listening on %s", settings.address)
+        try:
+            await server.wait_for_termination()
+        finally:
+            worker.start_draining()
+            await server.stop(settings.shutdown_grace_seconds)
+            await worker.wait_for_cleanup()

@@ -18,10 +18,11 @@ class WorkerDraining(RuntimeError):
 
 
 class NativeUtterance:
-    """Accessed only from the worker's native executor after construction."""
+    """Keep native stream state on the executor and cleanup ownership on the event loop."""
 
     def __init__(self) -> None:
         self._stream: RecognitionStream | None = None
+        self.cleanup_task: asyncio.Task[None] | None = None
 
     def accept_audio(self, recognizer: Recognizer, pcm: bytes) -> str:
         if self._stream is None:
@@ -69,7 +70,10 @@ class InferenceWorker:
         return await asyncio.get_running_loop().run_in_executor(self._executor, utterance.finish)
 
     def start_cleanup(self, utterance: NativeUtterance, utterance_id: str) -> asyncio.Task[None]:
+        if utterance.cleanup_task is not None:
+            return utterance.cleanup_task
         task = asyncio.create_task(self._close_and_release(utterance, utterance_id))
+        utterance.cleanup_task = task
         self._cleanup.add(task)
         task.add_done_callback(self._cleanup.discard)
         return task
