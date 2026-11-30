@@ -2,9 +2,7 @@
 
 ## Project status
 
-This repository describes a distributed streaming speech-recognition system. These documents record design decisions and an implementation plan; they do not represent implemented or validated software. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, and `docs/IMPLEMENTATION_PLAN.md` before changing the design.
-
-The user explicitly requested documentation only at this stage. Do not create service code, generated contracts, containers, or executable prototypes until implementation is requested.
+This repository contains the design for a distributed streaming speech recognition system and its first implementation slice, a standalone gRPC worker and WAV smoke client. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, and `docs/IMPLEMENTATION_PLAN.md` before changing the design. See `docs/STREAMING_CONTRACT.md` for the implemented worker protocol and the proposed WebSocket contract.
 
 ## Engineering principles
 

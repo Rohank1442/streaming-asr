@@ -1,0 +1,36 @@
+# Streaming ASR v1 contract
+
+Both sides use raw mono 16 kHz signed 16-bit little-endian PCM. The payload carries samples only. The smoke client reads an ordinary WAV file and removes the container header before sending samples.
+
+## Worker gRPC
+
+One bidirectional `Recognize` call handles one utterance.
+
+| Order | Direction | Message | Rule |
+|---|---|---|---|
+| 1 | Caller → worker | `AllocateUtterance` | Sends the utterance ID and audio format. IDs contain 1 to 64 ASCII letters, digits, underscores, or hyphens. |
+| 2 | Worker → caller | `UtteranceAccepted` | The worker has reserved capacity. The caller waits for this event before sending audio. |
+| 3 | Caller → worker | `AudioChunk` | Supply a zero-based sequence number on every chunk. Each payload contains 2 to 3,200 bytes in complete samples. The smoke client sends 20 ms chunks. |
+| 4 | Worker → caller | Partial `Transcript` | A changed, nonempty snapshot of the transcript so far. It can replace all previous text. |
+| 5 | Caller → worker | `FinishUtterance` | Supply the total number of chunks sent, then half-close the request stream. Keep reading responses. |
+| 6 | Worker → caller | Final `Transcript` | Exactly one result on success, followed by OK status. A valid audio stream can have an empty final transcript. |
+
+Partials can arrive between chunks. A partial does not acknowledge any chunk. Gaps, duplicates, omitted sequence or count fields, an empty utterance, extra messages after finish, or an early half-close fail with `FAILED_PRECONDITION`. Invalid format or malformed PCM returns `INVALID_ARGUMENT`. Chunk size, duration, or capacity limits return `RESOURCE_EXHAUSTED`. Inactivity and finalization timeouts return `DEADLINE_EXCEEDED`. A draining worker returns `UNAVAILABLE`. Inference errors return `INTERNAL`. Canceling the call stops the utterance. Its capacity becomes available after native work and cleanup complete.
+
+The local worker defaults to one active utterance, 60 seconds of input audio, a 5 second per-read inactivity timeout, and 2 seconds to half-close and run finalization. The test client applies a deadline to the entire RPC. The worker feeds each chunk through the recognizer before reading the next one, with no separate application audio queue.
+
+## Client WebSocket proposal
+
+The gateway slice will implement this proposal after its VAD framing and endpoint behavior are confirmed. The first worker slice uses the gRPC contract above.
+
+| Direction | Message | Fields or payload |
+|---|---|---|
+| Client → gateway | `session.start` JSON | `sample_rate_hz: 16000`, `channels: 1`, `encoding: "pcm_s16le"` |
+| Gateway → client | `session.ready` JSON | `session_id`. Client waits for this before sending binary audio. |
+| Client → gateway | Binary audio | PCM samples in order. Proposed 20 ms frames, up to 100 ms per message. Continue sending silence so the gateway can detect speech boundaries. |
+| Gateway → client | `transcript.partial` or `transcript.final` JSON | `utterance_id`, `text`. A partial replaces the previous partial for that utterance. |
+| Gateway → client | `error` JSON | `scope` (`session` or `utterance`), `code`, `retryable`, and `utterance_id` when applicable. |
+| Client → gateway | `input.end` JSON | Marks the end of audio and requests a flush of speech already received. |
+| Gateway → client | `session.ended` JSON | Marks completion after any remaining transcripts or errors. |
+
+The gateway will start allocation when it detects speech, assign sequence numbers to forwarded chunks, and send `FinishUtterance` when VAD detects the end of speech or input ends. Silence before speech opens no worker stream. VAD thresholds and padding belong to the gateway integration work.

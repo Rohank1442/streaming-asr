@@ -1,0 +1,47 @@
+# Streaming ASR
+
+The first implementation slice is a local Python inference worker. The smoke client streams a 16 kHz WAV file to the worker over gRPC and checks for both partial and final transcripts. See the [v1 contract](docs/STREAMING_CONTRACT.md) for the audio format and message order.
+
+## Run the worker on Windows
+
+With Python 3.11 and `uv` installed, run from the repository root.
+
+```powershell
+uv sync --all-packages
+uv run python tools/generate_contracts.py
+```
+
+Download the English CPU model and fixture from the pinned upstream model revision.
+
+```powershell
+$source = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16'
+$model = 'models/zipformer-en-20m'
+New-Item -ItemType Directory -Force $model | Out-Null
+$files = @(
+    'tokens.txt',
+    'encoder-epoch-99-avg-1.onnx',
+    'decoder-epoch-99-avg-1.onnx',
+    'joiner-epoch-99-avg-1.onnx'
+)
+foreach ($file in $files) {
+    Invoke-WebRequest "$source/$file" -OutFile "$model/$file" -ErrorAction Stop
+}
+Invoke-WebRequest "$source/test_wavs/0.wav" -OutFile "$model/0.wav" -ErrorAction Stop
+uv run --package asr-worker asr-worker --model-dir $model
+```
+
+In a second PowerShell terminal at the repository root, run:
+
+```powershell
+uv run --package asr-worker asr-smoke models/zipformer-en-20m/0.wav --expect-contains "yellow lamps"
+```
+
+The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed under [CC BY 4.0 by OpenSLR](https://www.openslr.org/12). The [upstream model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16) includes the fixture and reference transcript. The smoke check verifies that the stream emits nonempty partial and final transcripts and looks for a known phrase. It is a functional check on one utterance.
+
+## Run the worker tests
+
+```powershell
+uv run pytest -q
+```
+
+The tests use a deterministic recognizer behind the same local gRPC API. Model files are required only for the separate WAV smoke check.

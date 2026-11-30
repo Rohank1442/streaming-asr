@@ -6,6 +6,8 @@ This document records decisions visible in the referenced design conversation. *
 
 No implementation or compatibility tests have been performed as part of this document handoff.
 
+The implementation now has a standalone worker slice. Its wire rules and the proposed WebSocket shape are in [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md). The standalone worker uses one recognition slot by default. The topology and limits below describe the distributed system under design.
+
 ## 1. System purpose
 
 Build a streaming ASR serving system that accepts client audio, detects speech segments, assigns utterances to independently scalable inference workers, batches ready recognition streams, and returns partial/final transcripts. The engineering focus is distributed inference scheduling and reliable streaming orchestration, not a custom inference engine.

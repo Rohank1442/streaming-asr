@@ -8,7 +8,7 @@
 - **Future:** deliberately deferred beyond the initial foundation.
 - **Untested target:** a measurement objective, not an achieved result.
 
-No implementation has been created or tested as part of this handoff.
+The handoff recorded the design. The first implementation now covers the standalone worker and v1 gRPC contract. See the [run instructions](../README.md) and [streaming contract](STREAMING_CONTRACT.md).
 
 ## Problem statement
 

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This plan is for a future implementation phase. The current deliverable is documentation; no services, contracts, configuration files, or tests have been implemented. Steps below are recommendations ordered to reduce integration risk. “Verify” lists future checks and does not imply they have run.
+This plan describes the intended implementation order. The standalone gRPC worker, WAV client, and worker protocol tests cover the first slice of steps 0–3. See the [run instructions](../README.md) for setup. The verification lists below describe completion criteria for each full step.
 
 ## A6 — Incremental implementation plan
 
