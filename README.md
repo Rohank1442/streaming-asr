@@ -54,6 +54,32 @@ The worker reports `STARTING` until the listener and registration are ready. It 
 
 The provisional defaults are a 5 second lease, renewal every 1 second, a 1 second etcd request timeout, and 30 seconds for gRPC drain. The watchdog checks for an outstanding native call every 0.25 seconds and triggers drain if it has run for 2 seconds. These settings have corresponding CLI flags. The drain deadline bounds RPC grace. A native call still owns its stream until it returns, and a permanently stuck call requires a process supervisor restart.
 
+## Inspect worker metrics and logs
+
+Enable loopback metrics and detailed queue logs for a local run:
+
+```powershell
+uv run --package asr-worker asr-worker --model-dir $model --metrics-port 9108 --log-level DEBUG
+```
+
+Scrape the endpoint from a second terminal while streaming the WAV:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:9108/metrics
+```
+
+All metric names start with `asr_worker_`. Gauges use the same worker state as `GetStatus` for capacity, occupied slots, pending PCM bytes, ready queue depth, and active batch size. `native_in_flight_seconds` shows the age of the current native call and is zero when idle.
+
+| Metric suffix | What one observation measures |
+|---|---|
+| `batch_size` | Number of streams selected for one submitted decode batch. |
+| `ready_queue_wait_seconds` | Time from a stream entering the ready queue to dispatch, for each selected stream. |
+| `batch_execution_seconds` | Time from dispatch to the executor result, including transcript and readiness reads. |
+| `first_partial_seconds` | Time from receipt of the first valid audio chunk to writing the first nonempty partial. |
+| `finalization_seconds` | Time from a valid finish message to writing the final snapshot. |
+
+Counters track recognized RPC outcomes, decode batch outcomes, completed decode steps across streams, and native stalls. The latency histograms describe the worker side of the RPC. The benchmark client measures its own end to end latency. JSON logs carry instance and utterance IDs for correlation. Metric labels only use fixed values for outcomes, status codes, and histogram buckets.
+
 ## Run the worker tests
 
 ```powershell
