@@ -6,9 +6,8 @@ import asyncio
 import tempfile
 import unittest
 import wave
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, get_ident
 
 import grpc
 
@@ -16,7 +15,9 @@ from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc
 from asr_worker.bootstrap import make_server
 from asr_worker.config import WorkerSettings
+from asr_worker.domain.errors import WorkerFull
 from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.smoke import transcribe
 from asr_worker.worker import InferenceWorker
 
@@ -30,9 +31,14 @@ class FakeRecognizer:
         self.unblock = Event()
         self.unblock.set()
         self.fail_decode = False
+        self.calls: list[tuple[str, int]] = []
 
     def open_stream(self) -> FakeStream:
+        self.record("open")
         return FakeStream(self)
+
+    def record(self, operation: str) -> None:
+        self.calls.append((operation, get_ident()))
 
 
 class FakeStream:
@@ -40,6 +46,7 @@ class FakeStream:
         self.owner = owner
 
     def accept_audio(self, pcm: bytes) -> str:
+        self.owner.record("audio")
         self.owner.started.set()
         if not self.owner.unblock.wait(3):
             raise RuntimeError("test did not unblock the fake recognizer")
@@ -48,9 +55,11 @@ class FakeStream:
         return "hello"
 
     def finish(self) -> str:
+        self.owner.record("finish")
         return "hello world"
 
     def close(self) -> None:
+        self.owner.record("close")
         self.owner.closed.set()
 
 
@@ -78,7 +87,7 @@ def finish(count: int = 1) -> pb.RecognizeRequest:
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.fake = FakeRecognizer()
-        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.executor = await self.enterAsyncContext(InferenceExecutor())
         self.lifecycle = WorkerLifecycle()
         settings = WorkerSettings(Path("."), inactivity_seconds=0.5, finalization_seconds=0.5)
         self.worker = InferenceWorker(self.fake, self.executor, settings.capacity, self.lifecycle)
@@ -95,7 +104,6 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.channel.close()
         await self.server.stop(0)
         await self.worker.wait_for_cleanup()
-        self.executor.shutdown()
 
     async def open_utterance(self) -> grpc.aio.StreamStreamCall:
         call = self.rpc(timeout=3)
@@ -153,12 +161,67 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await rejected.read()
         self.assertEqual(exc.exception.code(), grpc.StatusCode.RESOURCE_EXHAUSTED)
+        self.assertFalse(self.fake.closed.is_set())
 
         self.fake.unblock.set()
         self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
         await self.worker.wait_for_cleanup()
         retry = await self.open_utterance()
         retry.cancel()
+
+    async def test_two_streams_share_one_native_thread(self) -> None:
+        worker = InferenceWorker(self.fake, self.executor, 2, self.lifecycle)
+        first, second = worker.reserve(), worker.reserve()
+        try:
+            await asyncio.gather(worker.accept_audio(first, PCM), worker.accept_audio(second, PCM))
+            await asyncio.gather(worker.finish(first), worker.finish(second))
+        finally:
+            await asyncio.gather(
+                worker.start_cleanup(first, "first"), worker.start_cleanup(second, "second")
+            )
+
+        self.assertEqual(
+            [operation for operation, _ in self.fake.calls],
+            ["open", "audio", "open", "audio", "finish", "finish", "close", "close"],
+        )
+        native_threads = {thread_id for _, thread_id in self.fake.calls}
+        self.assertEqual(len(native_threads), 1)
+        self.assertNotIn(get_ident(), native_threads)
+
+    async def test_canceling_cleanup_wait_does_not_cancel_owned_cleanup(self) -> None:
+        self.fake.unblock.clear()
+        utterance = self.worker.reserve()
+        audio = asyncio.create_task(self.worker.accept_audio(utterance, PCM))
+        try:
+            self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+            audio.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await audio
+
+            cleanup = self.worker.start_cleanup(utterance, "test")
+            self.assertIs(self.worker.start_cleanup(utterance, "test"), cleanup)
+            drain = asyncio.create_task(self.worker.wait_for_cleanup())
+            await asyncio.sleep(0)
+            drain.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await drain
+
+            self.assertFalse(cleanup.done())
+            self.assertFalse(self.fake.closed.is_set())
+            with self.assertRaises(WorkerFull):
+                self.worker.reserve()
+        finally:
+            self.fake.unblock.set()
+            await self.worker.start_cleanup(utterance, "test")
+
+        self.assertTrue(self.fake.closed.is_set())
+        self.assertEqual([operation for operation, _ in self.fake.calls].count("close"), 1)
+        replacement = self.worker.reserve()
+        try:
+            with self.assertRaises(WorkerFull):
+                self.worker.reserve()
+        finally:
+            await self.worker.start_cleanup(replacement, "replacement")
 
     async def test_idle_stream_times_out(self) -> None:
         call = await self.open_utterance()

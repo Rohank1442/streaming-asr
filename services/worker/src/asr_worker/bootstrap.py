@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import grpc
 
@@ -10,6 +10,7 @@ from asr_contracts.v1.rpc import register_recognition_handler
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.grpc_service import RecognitionService
+from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.worker import InferenceWorker
 
 MAX_MESSAGE_BYTES = 1024 * 1024
@@ -36,11 +37,9 @@ async def serve(settings: WorkerSettings) -> None:
     try:
         from asr_worker.sherpa import SherpaRecognizer
 
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-native") as executor:
+        async with InferenceExecutor() as executor:
             logger.info("loading Sherpa model from %s", settings.model_dir)
-            recognizer = await asyncio.get_running_loop().run_in_executor(
-                executor, SherpaRecognizer, settings.model_dir
-            )
+            recognizer = await executor.run(partial(SherpaRecognizer, settings.model_dir))
             logger.info("Sherpa model loaded; creating gRPC worker")
             worker = InferenceWorker(recognizer, executor, settings.capacity, lifecycle)
             server = make_server(worker, settings)

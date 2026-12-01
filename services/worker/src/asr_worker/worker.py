@@ -3,11 +3,11 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 from asr_worker.domain.errors import InferenceFailed, WorkerFull
 from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.recognizer import Recognizer, RecognitionStream
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ class InferenceWorker:
     def __init__(
         self,
         recognizer: Recognizer,
-        executor: ThreadPoolExecutor,
+        executor: InferenceExecutor,
         capacity: int,
         lifecycle: WorkerLifecycle,
     ) -> None:
@@ -68,7 +68,7 @@ class InferenceWorker:
 
     async def _run_inference(self, operation: Callable[[], str]) -> str:
         try:
-            return await asyncio.get_running_loop().run_in_executor(self._executor, operation)
+            return await self._executor.run(operation)
         except Exception as exc:
             raise InferenceFailed("native recognition failed") from exc
 
@@ -83,8 +83,7 @@ class InferenceWorker:
 
     async def _close_and_release(self, utterance: NativeUtterance, utterance_id: str) -> None:
         try:
-            # The executor runs this after any in-flight native work for the utterance.
-            await asyncio.get_running_loop().run_in_executor(self._executor, utterance.close)
+            await self._executor.run(utterance.close)
         except Exception:
             logger.exception("recognizer cleanup failed", extra={"utterance_id": utterance_id})
         finally:
@@ -92,4 +91,4 @@ class InferenceWorker:
 
     async def wait_for_cleanup(self) -> None:
         while self._cleanup:
-            await asyncio.gather(*self._cleanup)
+            await asyncio.gather(*(asyncio.shield(task) for task in self._cleanup))
