@@ -32,6 +32,7 @@ class FakeRecognizer:
         self.unblock.set()
         self.fail_decode = False
         self.calls: list[tuple[str, int]] = []
+        self.audio: list[bytes] = []
 
     def open_stream(self) -> FakeStream:
         self.record("open")
@@ -47,6 +48,7 @@ class FakeStream:
 
     def accept_audio(self, pcm: bytes) -> str:
         self.owner.record("audio")
+        self.owner.audio.append(pcm)
         self.owner.started.set()
         if not self.owner.unblock.wait(3):
             raise RuntimeError("test did not unblock the fake recognizer")
@@ -89,7 +91,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.fake = FakeRecognizer()
         self.executor = await self.enterAsyncContext(InferenceExecutor())
         self.lifecycle = WorkerLifecycle()
-        settings = WorkerSettings(Path("."), inactivity_seconds=0.5, finalization_seconds=0.5)
+        settings = WorkerSettings(
+            Path("."), inactivity_seconds=0.5, finalization_seconds=0.5, max_pending_audio_ms=60
+        )
         self.worker = InferenceWorker(self.fake, self.executor, settings.capacity, self.lifecycle)
         self.server = make_server(self.worker, settings)
         port = self.server.add_insecure_port("127.0.0.1:0")
@@ -169,6 +173,46 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         retry = await self.open_utterance()
         retry.cancel()
 
+    async def test_pending_audio_drains_in_order_before_final(self) -> None:
+        payloads = [bytes([value, 0]) * 320 for value in range(4)]
+        self.fake.unblock.clear()
+        call = await self.open_utterance()
+        await call.write(chunk(0, payloads[0]))
+        self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+        for sequence, pcm in enumerate(payloads[1:], start=1):
+            await call.write(chunk(sequence, pcm))
+        await call.write(finish(len(payloads)))
+        await call.done_writing()
+        self.fake.unblock.set()
+
+        self.assertTrue((await call.read()).HasField("partial"))
+        self.assertEqual((await call.read()).final.text, "hello world")
+        self.assertEqual(await call.code(), grpc.StatusCode.OK)
+        self.assertEqual(self.fake.audio, payloads)
+        self.assertEqual([name for name, _ in self.fake.calls][-2:], ["finish", "close"])
+
+    async def test_pending_audio_overflow_discards_backlog_and_releases_capacity(self) -> None:
+        self.fake.unblock.clear()
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+        for sequence in range(1, 5):
+            await call.write(chunk(sequence))
+
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await asyncio.wait_for(call.read(), 2)
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.RESOURCE_EXHAUSTED)
+        self.assertIn("pending audio buffer", exc.exception.details())
+        self.assertFalse(self.fake.closed.is_set())
+        self.assertEqual(self.fake.audio, [PCM])
+
+        self.fake.unblock.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual(self.fake.audio, [PCM])
+        retry = await self.open_utterance()
+        retry.cancel()
+
     async def test_two_streams_share_one_native_thread(self) -> None:
         worker = InferenceWorker(self.fake, self.executor, 2, self.lifecycle)
         first, second = worker.reserve(), worker.reserve()
@@ -228,6 +272,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await call.read()
         self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+        self.assertIn("audio input timed out", exc.exception.details())
 
     async def test_draining_rejects_new_allocations_and_keeps_accepted_streams(self) -> None:
         call = await self.open_utterance()
@@ -267,3 +312,30 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await call.read()
         self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+
+    async def test_finalization_deadline_includes_draining_pending_audio(self) -> None:
+        self.fake.unblock.clear()
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+        await call.write(chunk(1))
+        await call.write(finish(2))
+        await call.done_writing()
+
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await asyncio.wait_for(call.read(), 2)
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+        self.assertIn("finalization timed out", exc.exception.details())
+
+        self.fake.unblock.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual(self.fake.audio, [PCM])
+
+
+class WorkerSettingsTests(unittest.TestCase):
+    def test_pending_audio_limit_must_be_positive(self) -> None:
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "max_pending_audio_ms"):
+                    WorkerSettings(Path("."), max_pending_audio_ms=limit)

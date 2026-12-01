@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 
 from asr_worker.bootstrap import serve
-from asr_worker.config import WorkerSettings
+from asr_worker.config import DEFAULT_MAX_PENDING_AUDIO_MS, WorkerSettings
 
 
 class JsonFormatter(logging.Formatter):
@@ -34,6 +34,12 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=50051)
     parser.add_argument("--capacity", type=int, default=1)
     parser.add_argument("--max-audio-seconds", type=int, default=60)
+    parser.add_argument(
+        "--max-pending-audio-ms",
+        type=int,
+        default=DEFAULT_MAX_PENDING_AUDIO_MS,
+        help="maximum queued audio per utterance in milliseconds (default: %(default)s)",
+    )
     parser.add_argument("--inactivity-seconds", type=float, default=5.0)
     parser.add_argument("--finalization-seconds", type=float, default=2.0)
     parser.add_argument("--shutdown-grace-seconds", type=float, default=10.0)

@@ -1,5 +1,6 @@
 """Audio and lifecycle rules shared by every recognizer adapter in the worker."""
 
+from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
@@ -25,16 +26,29 @@ class UtteranceState(Enum):
         return self in (UtteranceState.COMPLETED, UtteranceState.CANCELED, UtteranceState.FAILED)
 
 
+@dataclass(frozen=True, slots=True)
+class PendingAudio:
+    sequence: int
+    pcm: bytes
+
+
 @dataclass(slots=True)
 class Utterance:
     max_audio_bytes: int
+    max_pending_audio_bytes: int
     _state: UtteranceState = field(init=False, default=UtteranceState.ALLOCATING)
+    _pending: deque[PendingAudio] = field(init=False, default_factory=deque)
+    _pending_audio_bytes: int = field(init=False, default=0)
     chunk_count: int = field(init=False, default=0)
     audio_bytes: int = field(init=False, default=0)
 
     @property
     def state(self) -> UtteranceState:
         return self._state
+
+    @property
+    def pending_audio_bytes(self) -> int:
+        return self._pending_audio_bytes
 
     def accept(self) -> None:
         if self._state is not UtteranceState.ALLOCATING:
@@ -50,10 +64,22 @@ class Utterance:
             raise InvalidAudio("audio must contain one or more complete PCM16 samples")
         if len(pcm) > MAX_CHUNK_BYTES:
             raise AudioLimitExceeded(f"audio chunk exceeds {MAX_CHUNK_BYTES} bytes")
-        if self.audio_bytes + len(pcm) > self.max_audio_bytes:
+        size = len(pcm)
+        if self.audio_bytes + size > self.max_audio_bytes:
             raise AudioLimitExceeded("utterance exceeds the configured audio duration")
+        if self._pending_audio_bytes + size > self.max_pending_audio_bytes:
+            raise AudioLimitExceeded("utterance exceeds the pending audio buffer limit")
+        self._pending.append(PendingAudio(self.chunk_count, pcm))
+        self._pending_audio_bytes += size
         self.chunk_count += 1
-        self.audio_bytes += len(pcm)
+        self.audio_bytes += size
+
+    def pop_audio(self) -> PendingAudio | None:
+        if not self._pending:
+            return None
+        chunk = self._pending.popleft()
+        self._pending_audio_bytes -= len(chunk.pcm)
+        return chunk
 
     def begin_finalization(self, expected_chunk_count: int | None) -> None:
         if self._state is not UtteranceState.ACTIVE or not self.chunk_count:
@@ -65,12 +91,20 @@ class Utterance:
     def complete(self) -> None:
         if self._state is not UtteranceState.FINALIZING:
             raise InvalidSequence("only a finalizing utterance can complete")
+        if self._pending:
+            raise InvalidSequence("pending audio must be drained before completion")
         self._state = UtteranceState.COMPLETED
 
     def cancel(self) -> None:
         if not self._state.is_terminal:
             self._state = UtteranceState.CANCELED
+            self._discard_pending()
 
     def fail(self) -> None:
         if not self._state.is_terminal:
             self._state = UtteranceState.FAILED
+            self._discard_pending()
+
+    def _discard_pending(self) -> None:
+        self._pending.clear()
+        self._pending_audio_bytes = 0

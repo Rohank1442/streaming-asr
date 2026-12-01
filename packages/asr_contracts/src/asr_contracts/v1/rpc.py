@@ -1,6 +1,6 @@
 """gRPC routing for the versioned recognition messages."""
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import grpc
 
@@ -11,7 +11,7 @@ _METHOD = _SERVICE.methods_by_name["Recognize"]
 
 RecognitionHandler = Callable[
     [AsyncIterator[pb.RecognizeRequest], grpc.aio.ServicerContext],
-    AsyncIterator[pb.RecognizeEvent],
+    AsyncIterator[pb.RecognizeEvent] | Awaitable[None],
 ]
 
 

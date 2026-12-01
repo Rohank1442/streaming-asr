@@ -31,10 +31,13 @@ class RecognitionService:
 
     async def recognize(
         self, requests: AsyncIterator[pb.RecognizeRequest], context: grpc.aio.ServicerContext
-    ) -> AsyncIterator[pb.RecognizeEvent]:
+    ) -> None:
         utterance_id = ""
         reservation: NativeUtterance | None = None
-        state = Utterance(self._settings.max_audio_seconds * BYTES_PER_SECOND)
+        state = Utterance(
+            max_audio_bytes=self._settings.max_audio_seconds * BYTES_PER_SECOND,
+            max_pending_audio_bytes=self._settings.max_pending_audio_ms * BYTES_PER_SECOND // 1_000,
+        )
         try:
             first = await self._read(requests)
             if first is None or not first.HasField("allocate"):
@@ -51,10 +54,16 @@ class RecognitionService:
                 "worker capacity reserved; sending UtteranceAccepted",
                 extra={"utterance_id": utterance_id},
             )
-            yield pb.RecognizeEvent(utterance_id=utterance_id, accepted=pb.UtteranceAccepted())
-            async for event in self._recognize_audio(requests, utterance_id, reservation, state):
-                yield event
-        except (asyncio.CancelledError, GeneratorExit):
+            await context.write(
+                pb.RecognizeEvent(utterance_id=utterance_id, accepted=pb.UtteranceAccepted())
+            )
+            text = await self._recognize_audio(requests, context, utterance_id, reservation, state)
+            state.complete()
+            logger.info("sending final transcript", extra={"utterance_id": utterance_id})
+            await context.write(
+                pb.RecognizeEvent(utterance_id=utterance_id, final=pb.Transcript(text=text))
+            )
+        except asyncio.CancelledError:
             state.cancel()
             raise
         except InvalidAudio as exc:
@@ -87,32 +96,48 @@ class RecognitionService:
     async def _recognize_audio(
         self,
         requests: AsyncIterator[pb.RecognizeRequest],
+        context: grpc.aio.ServicerContext,
         utterance_id: str,
         reservation: NativeUtterance,
         state: Utterance,
-    ) -> AsyncIterator[pb.RecognizeEvent]:
-        previous = ""
+    ) -> str:
+        audio_ready = asyncio.Event()
+        finalization = asyncio.timeout(None)
+        try:
+            async with finalization:
+                reader = asyncio.create_task(
+                    self._receive_audio(requests, utterance_id, state, audio_ready, finalization)
+                )
+                consumer = asyncio.create_task(
+                    self._consume_audio(
+                        context, utterance_id, reservation, state, audio_ready, reader
+                    )
+                )
+                try:
+                    _, text = await asyncio.gather(reader, consumer)
+                    return text
+                finally:
+                    reader.cancel()
+                    consumer.cancel()
+                    await asyncio.gather(reader, consumer, return_exceptions=True)
+        except TimeoutError as exc:
+            if not finalization.expired():
+                raise
+            raise RecognitionTimeout("utterance finalization timed out") from exc
+
+    async def _receive_audio(
+        self,
+        requests: AsyncIterator[pb.RecognizeRequest],
+        utterance_id: str,
+        state: Utterance,
+        audio_ready: asyncio.Event,
+        finalization: asyncio.Timeout,
+    ) -> None:
         while (request := await self._read(requests)) is not None:
             if request.HasField("audio"):
                 chunk = request.audio
                 state.add_audio(chunk.sequence if chunk.HasField("sequence") else None, chunk.pcm)
-                if chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0:
-                    logger.info(
-                        "passing audio chunk to Sherpa",
-                        extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
-                    )
-                text = await self._worker.accept_audio(reservation, chunk.pcm)
-                if chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0:
-                    logger.info(
-                        "Sherpa processed audio chunk",
-                        extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
-                    )
-                if text and text != previous:
-                    previous = text
-                    logger.info("sending partial transcript", extra={"utterance_id": utterance_id})
-                    yield pb.RecognizeEvent(
-                        utterance_id=utterance_id, partial=pb.Transcript(text=text)
-                    )
+                audio_ready.set()
                 continue
 
             if not request.HasField("finish"):
@@ -124,13 +149,57 @@ class RecognitionService:
                 extra={"utterance_id": utterance_id, "expected_chunk_count": count},
             )
             state.begin_finalization(count)
-            text = await self._finish(requests, reservation)
-            state.complete()
-            logger.info("sending final transcript", extra={"utterance_id": utterance_id})
-            yield pb.RecognizeEvent(utterance_id=utterance_id, final=pb.Transcript(text=text))
+            finalization.reschedule(
+                asyncio.get_running_loop().time() + self._settings.finalization_seconds
+            )
+            if await anext(requests, None) is not None:
+                raise InvalidSequence("no messages are allowed after FinishUtterance")
+            audio_ready.set()
             return
 
         raise InvalidSequence("request stream closed before FinishUtterance")
+
+    async def _consume_audio(
+        self,
+        context: grpc.aio.ServicerContext,
+        utterance_id: str,
+        reservation: NativeUtterance,
+        state: Utterance,
+        audio_ready: asyncio.Event,
+        reader: asyncio.Task[None],
+    ) -> str:
+        previous = ""
+        while True:
+            if reader.done():
+                reader.result()
+            chunk = state.pop_audio()
+            if chunk is None:
+                if reader.done():
+                    return await self._worker.finish(reservation)
+                await audio_ready.wait()
+                audio_ready.clear()
+                continue
+
+            trace_chunk = chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0
+            if trace_chunk:
+                logger.info(
+                    "passing audio chunk to Sherpa",
+                    extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
+                )
+            text = await self._worker.accept_audio(reservation, chunk.pcm)
+            if trace_chunk:
+                logger.info(
+                    "Sherpa processed audio chunk",
+                    extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
+                )
+            if reader.done():
+                reader.result()
+            if text and text != previous:
+                previous = text
+                logger.info("sending partial transcript", extra={"utterance_id": utterance_id})
+                await context.write(
+                    pb.RecognizeEvent(utterance_id=utterance_id, partial=pb.Transcript(text=text))
+                )
 
     async def _read(
         self, requests: AsyncIterator[pb.RecognizeRequest]
@@ -140,17 +209,6 @@ class RecognitionService:
                 return await anext(requests, None)
         except TimeoutError as exc:
             raise RecognitionTimeout("audio input timed out") from exc
-
-    async def _finish(
-        self, requests: AsyncIterator[pb.RecognizeRequest], reservation: NativeUtterance
-    ) -> str:
-        try:
-            async with asyncio.timeout(self._settings.finalization_seconds):
-                if await anext(requests, None) is not None:
-                    raise InvalidSequence("no messages are allowed after FinishUtterance")
-                return await self._worker.finish(reservation)
-        except TimeoutError as exc:
-            raise RecognitionTimeout("utterance finalization timed out") from exc
 
     @staticmethod
     def _validate_format(audio: pb.AudioFormat) -> None:

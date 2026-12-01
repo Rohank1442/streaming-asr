@@ -2,9 +2,14 @@
 
 import unittest
 
-from asr_worker.domain.errors import InvalidSequence, InvalidWorkerTransition, WorkerUnavailable
+from asr_worker.domain.errors import (
+    AudioLimitExceeded,
+    InvalidSequence,
+    InvalidWorkerTransition,
+    WorkerUnavailable,
+)
 from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
-from asr_worker.domain.utterance import Utterance, UtteranceState
+from asr_worker.domain.utterance import PendingAudio, Utterance, UtteranceState
 
 PCM = b"\x00\x00" * 320
 
@@ -40,7 +45,7 @@ class WorkerLifecycleTests(unittest.TestCase):
 
 class UtteranceLifecycleTests(unittest.TestCase):
     def test_audio_requires_acceptance_and_stops_at_finalization(self) -> None:
-        utterance = Utterance(len(PCM))
+        utterance = Utterance(len(PCM), len(PCM))
         self.assertIs(utterance.state, UtteranceState.ALLOCATING)
         with self.assertRaises(InvalidSequence):
             utterance.add_audio(0, PCM)
@@ -54,6 +59,9 @@ class UtteranceLifecycleTests(unittest.TestCase):
         utterance.begin_finalization(1)
         with self.assertRaises(InvalidSequence):
             utterance.add_audio(1, PCM)
+        with self.assertRaisesRegex(InvalidSequence, "pending audio"):
+            utterance.complete()
+        self.assertEqual(utterance.pop_audio(), PendingAudio(0, PCM))
         utterance.complete()
         utterance.cancel()
         utterance.fail()
@@ -63,7 +71,9 @@ class UtteranceLifecycleTests(unittest.TestCase):
         cases = (("cancel", UtteranceState.CANCELED), ("fail", UtteranceState.FAILED))
         for first, expected in cases:
             with self.subTest(first=first):
-                utterance = Utterance(len(PCM))
+                utterance = Utterance(len(PCM), len(PCM))
+                utterance.accept()
+                utterance.add_audio(0, PCM)
                 if first == "cancel":
                     utterance.cancel()
                 else:
@@ -71,7 +81,31 @@ class UtteranceLifecycleTests(unittest.TestCase):
                 utterance.cancel()
                 utterance.fail()
                 self.assertIs(utterance.state, expected)
+                self.assertEqual(utterance.pending_audio_bytes, 0)
+                self.assertIsNone(utterance.pop_audio())
                 with self.assertRaises(InvalidSequence):
                     utterance.accept()
                 with self.assertRaises(InvalidSequence):
                     utterance.complete()
+
+    def test_pending_audio_limit_counts_bytes_and_preserves_order(self) -> None:
+        size = len(PCM)
+        utterance = Utterance(max_audio_bytes=4 * size, max_pending_audio_bytes=3 * size)
+        utterance.accept()
+        utterance.add_audio(0, PCM)
+        utterance.add_audio(1, PCM * 2)
+        self.assertEqual(utterance.pending_audio_bytes, 3 * size)
+        with self.assertRaisesRegex(AudioLimitExceeded, "pending audio buffer"):
+            utterance.add_audio(2, PCM)
+        self.assertEqual(utterance.chunk_count, 2)
+        self.assertEqual(utterance.audio_bytes, 3 * size)
+
+        self.assertEqual(utterance.pop_audio(), PendingAudio(0, PCM))
+        utterance.add_audio(2, PCM)
+        self.assertEqual(utterance.pop_audio(), PendingAudio(1, PCM * 2))
+        with self.assertRaisesRegex(AudioLimitExceeded, "audio duration"):
+            utterance.add_audio(3, PCM)
+        self.assertEqual(utterance.pop_audio(), PendingAudio(2, PCM))
+        self.assertIsNone(utterance.pop_audio())
+        self.assertEqual(utterance.pending_audio_bytes, 0)
+        self.assertEqual(utterance.audio_bytes, 4 * size)
