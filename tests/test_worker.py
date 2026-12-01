@@ -36,10 +36,16 @@ class FakeRecognizer:
         self.started = Event()
         self.unblock = Event()
         self.unblock.set()
+        self.tail_started = Event()
+        self.allow_tail = Event()
+        self.allow_tail.set()
         self.fail_open = False
         self.fail_decode = False
+        self.fail_close = False
         self.calls: list[tuple[str, int]] = []
         self.audio: list[bytes] = []
+        self.partial_text = "hello"
+        self.final_text = "hello world"
 
     def open_stream(self) -> FakeStream:
         self.record("open")
@@ -63,6 +69,10 @@ class FakeRecognizer:
         for stream in streams:
             if not isinstance(stream, FakeStream) or not stream.is_ready():
                 raise AssertionError("batch contains an unready stream")
+            if stream.input_finished:
+                self.tail_started.set()
+                if not self.allow_tail.wait(3):
+                    raise RuntimeError("test did not unblock tail decoding")
             stream.decode()
 
 
@@ -71,8 +81,11 @@ class FakeStream:
         self.owner = owner
         self.ready = False
         self.text = ""
+        self.input_finished = False
 
     def feed_audio(self, pcm: bytes) -> None:
+        if self.input_finished or self.ready:
+            raise AssertionError("invalid feed to fake stream")
         self.owner.record("audio")
         self.owner.audio.append(pcm)
         self.ready = True
@@ -85,7 +98,7 @@ class FakeStream:
 
     def decode(self) -> None:
         self.ready = False
-        self.text = "hello"
+        self.text = self.owner.final_text if self.input_finished else self.owner.partial_text
 
     def accept_audio(self, pcm: bytes) -> str:
         self.feed_audio(pcm)
@@ -93,16 +106,20 @@ class FakeStream:
         return self.get_result()
 
     def finish_input(self) -> None:
-        self.text = "hello world"
+        if self.input_finished or self.ready:
+            raise AssertionError("invalid finish on fake stream")
+        self.owner.record("finish")
+        self.input_finished = True
+        self.ready = True
 
     def finish(self) -> str:
-        self.owner.record("finish")
-        self.finish_input()
-        return self.get_result()
+        raise AssertionError("worker should schedule final decoding in batches")
 
     def close(self) -> None:
         self.owner.record("close")
         self.owner.closed.set()
+        if self.owner.fail_close:
+            raise RuntimeError("stream close failed")
 
 
 def allocate(sample_rate: int = 16000) -> pb.RecognizeRequest:
@@ -147,6 +164,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         self.fake.allow_open.set()
         self.fake.unblock.set()
+        self.fake.allow_tail.set()
         await self.channel.close()
         await self.server.stop(0)
         await self.worker.wait_for_cleanup()
@@ -186,7 +204,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call.read()).final.text, "hello world")
         self.assertEqual(await call.code(), grpc.StatusCode.OK)
         self.assertEqual(
-            [name for name, _ in self.fake.calls], ["open", "audio", "decode", "finish", "close"]
+            [name for name, _ in self.fake.calls],
+            ["open", "audio", "decode", "finish", "decode", "close"],
         )
 
     async def test_open_failure_reports_internal_before_acceptance_and_releases_slot(self) -> None:
@@ -254,8 +273,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(requests=[request.WhichOneof("payload") for request in requests]):
                 call = self.rpc(iter(requests), timeout=3)
                 with self.assertRaises(grpc.aio.AioRpcError) as exc:
-                    async for _ in call:
-                        pass
+                    async for event in call:
+                        self.assertFalse(event.HasField("final"))
                 self.assertEqual(exc.exception.code(), code)
                 await self.worker.wait_for_cleanup()
 
@@ -291,7 +310,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call.read()).final.text, "hello world")
         self.assertEqual(await call.code(), grpc.StatusCode.OK)
         self.assertEqual(self.fake.audio, payloads)
-        self.assertEqual([name for name, _ in self.fake.calls][-2:], ["finish", "close"])
+        self.assertEqual([name for name, _ in self.fake.calls][-3:], ["finish", "decode", "close"])
 
     async def test_pending_audio_overflow_discards_backlog_and_releases_capacity(self) -> None:
         self.fake.unblock.clear()
@@ -411,6 +430,81 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await call.read()
         self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+
+    async def test_silence_produces_one_empty_final(self) -> None:
+        self.fake.partial_text = self.fake.final_text = ""
+        call = await self.open_utterance()
+        await call.write(chunk())
+        await call.write(finish())
+        await call.done_writing()
+
+        final = await call.read()
+        self.assertTrue(final.HasField("final"))
+        self.assertEqual(final.final.text, "")
+        self.assertIs(await call.read(), grpc.aio.EOF)
+        self.assertEqual(await call.code(), grpc.StatusCode.OK)
+        self.assertEqual(
+            [name for name, _ in self.fake.calls],
+            ["open", "audio", "decode", "finish", "decode", "close"],
+        )
+
+    async def begin_blocked_tail(self) -> grpc.aio.StreamStreamCall:
+        self.fake.allow_tail.clear()
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue((await call.read()).HasField("partial"))
+        await call.write(finish())
+        await call.done_writing()
+        self.assertTrue(await asyncio.to_thread(self.fake.tail_started.wait, 1))
+        return call
+
+    async def test_cancel_during_tail_decode_holds_capacity_until_close(self) -> None:
+        call = await self.begin_blocked_tail()
+        call.cancel()
+        self.assertEqual(await call.code(), grpc.StatusCode.CANCELLED)
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        self.assertFalse(self.fake.closed.is_set())
+
+        self.fake.allow_tail.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual([name for name, _ in self.fake.calls].count("close"), 1)
+        retry = await self.open_utterance()
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        retry.cancel()
+
+    async def test_tail_decode_timeout_returns_no_final(self) -> None:
+        call = await self.begin_blocked_tail()
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await asyncio.wait_for(call.read(), 2)
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+        self.assertIn("finalization timed out", exc.exception.details())
+        self.assertFalse(self.fake.closed.is_set())
+
+        self.fake.allow_tail.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual([name for name, _ in self.fake.calls].count("close"), 1)
+
+    async def test_close_failure_is_logged_and_releases_capacity_once(self) -> None:
+        self.fake.fail_close = True
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue((await call.read()).HasField("partial"))
+        with self.assertLogs("asr_worker.worker", level="ERROR") as logs:
+            await call.write(finish())
+            await call.done_writing()
+            self.assertEqual((await call.read()).final.text, "hello world")
+            self.assertIs(await call.read(), grpc.aio.EOF)
+        self.assertEqual(await call.code(), grpc.StatusCode.OK)
+        self.assertIn("recognizer cleanup failed", logs.output[0])
+        self.assertEqual(getattr(logs.records[0], "utterance_id"), "test")
+        self.assertEqual([name for name, _ in self.fake.calls].count("close"), 1)
+
+        self.fake.fail_close = False
+        retry = await self.open_utterance()
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        retry.cancel()
 
     async def test_finalization_deadline_includes_draining_pending_audio(self) -> None:
         self.fake.unblock.clear()

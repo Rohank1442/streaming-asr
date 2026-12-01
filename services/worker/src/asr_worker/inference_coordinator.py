@@ -17,6 +17,7 @@ class NativeUtterance:
 
     def __init__(self) -> None:
         self._stream: BatchRecognitionStream | None = None
+        self.finalizing = False
         self.cleanup_task: asyncio.Task[None] | None = None
 
     def open(self, recognizer: BatchRecognizer) -> None:
@@ -29,9 +30,6 @@ class NativeUtterance:
             raise RuntimeError("native stream was not opened")
         return self._stream
 
-    def finish(self) -> str:
-        return self.require_stream().finish()
-
     def close(self) -> None:
         stream, self._stream = self._stream, None
         if stream is not None:
@@ -39,7 +37,7 @@ class NativeUtterance:
 
 
 @dataclass(slots=True)
-class _ChunkWork:
+class _DecodeWork:
     result: asyncio.Future[str]
     latest: str = ""
 
@@ -52,7 +50,7 @@ class _DecodeResult:
 
 
 class InferenceCoordinator:
-    """Own the ready queue and one outstanding chunk per utterance on the event loop."""
+    """Own the ready queue and one outstanding operation per utterance on the event loop."""
 
     def __init__(
         self, recognizer: BatchRecognizer, executor: InferenceExecutor, policy: FifoBatchPolicy
@@ -61,7 +59,7 @@ class InferenceCoordinator:
         self._executor = executor
         self._policy = policy
         self._ready: ReadyQueue[NativeUtterance] = ReadyQueue()
-        self._pending: dict[NativeUtterance, _ChunkWork] = {}
+        self._pending: dict[NativeUtterance, _DecodeWork] = {}
         self._changed = asyncio.Event()
         self._dispatcher: asyncio.Task[None] | None = None
 
@@ -69,32 +67,49 @@ class InferenceCoordinator:
         await self._executor.run(partial(utterance.open, self._recognizer))
 
     async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
-        if utterance.cleanup_task is not None or utterance in self._pending:
-            raise InferenceFailed("utterance cannot accept another inference chunk")
+        return await self._process(
+            utterance, partial(self._feed_audio, utterance, pcm), finalizing=False
+        )
+
+    async def finish(self, utterance: NativeUtterance) -> str:
+        return await self._process(
+            utterance, partial(self._finish_input, utterance), finalizing=True
+        )
+
+    async def _process(
+        self,
+        utterance: NativeUtterance,
+        prepare: Callable[[], _DecodeResult],
+        *,
+        finalizing: bool,
+    ) -> str:
+        if utterance.cleanup_task is not None or utterance.finalizing or utterance in self._pending:
+            raise InferenceFailed("utterance cannot start another inference operation")
+        if finalizing:
+            utterance.finalizing = True
         loop = asyncio.get_running_loop()
-        work = _ChunkWork(loop.create_future())
+        work = _DecodeWork(loop.create_future())
         self._pending[utterance] = work
         try:
             try:
-                ready = await self._executor.run(partial(self._feed_audio, utterance, pcm))
+                result = await self._executor.run(prepare)
             except Exception as exc:
-                raise InferenceFailed("native audio feed or readiness check failed") from exc
+                message = (
+                    "native recognition finalization failed"
+                    if finalizing
+                    else "native audio feed or readiness check failed"
+                )
+                raise InferenceFailed(message) from exc
 
             if not work.result.done():
-                if ready:
+                if result.ready:
                     self._mark_ready(utterance, now=loop.time())
                 else:
-                    work.result.set_result("")
+                    work.result.set_result(result.text)
             return await work.result
         finally:
             if self._pending.get(utterance) is work:
                 self.discard(utterance)
-
-    async def finish(self, utterance: NativeUtterance) -> str:
-        try:
-            return await self._executor.run(utterance.finish)
-        except Exception as exc:
-            raise InferenceFailed("native recognition finalization failed") from exc
 
     def discard(self, utterance: NativeUtterance) -> None:
         if self._ready.discard(utterance):
@@ -111,10 +126,18 @@ class InferenceCoordinator:
             await asyncio.shield(self._dispatcher)
 
     @staticmethod
-    def _feed_audio(utterance: NativeUtterance, pcm: bytes) -> bool:
+    def _feed_audio(utterance: NativeUtterance, pcm: bytes) -> _DecodeResult:
         stream = utterance.require_stream()
         stream.feed_audio(pcm)
-        return stream.is_ready()
+        return _DecodeResult(ready=stream.is_ready())
+
+    @staticmethod
+    def _finish_input(utterance: NativeUtterance) -> _DecodeResult:
+        stream = utterance.require_stream()
+        stream.finish_input()
+        if stream.is_ready():
+            return _DecodeResult(ready=True)
+        return _DecodeResult(text=stream.get_result())
 
     def _mark_ready(self, utterance: NativeUtterance, *, now: float) -> None:
         self._ready.enqueue(utterance, ready_at=now)
@@ -142,7 +165,7 @@ class InferenceCoordinator:
 
     async def _run_batch(self) -> None:
         loop = asyncio.get_running_loop()
-        selected: list[tuple[NativeUtterance, _ChunkWork]] = []
+        selected: list[tuple[NativeUtterance, _DecodeWork]] = []
 
         def prepare() -> Callable[[], list[_DecodeResult]] | None:
             for handle in self._policy.take_batch(self._ready, now=loop.time()):
@@ -169,7 +192,7 @@ class InferenceCoordinator:
             if result.error is not None:
                 self._fail(work, "native transcript or readiness check failed", result.error)
                 continue
-            if result.text:
+            if handle.finalizing or result.text:
                 work.latest = result.text
             if result.ready:
                 self._mark_ready(handle, now=ready_at)
@@ -188,7 +211,7 @@ class InferenceCoordinator:
         return results
 
     @staticmethod
-    def _fail(work: _ChunkWork, message: str, cause: Exception) -> None:
+    def _fail(work: _DecodeWork, message: str, cause: Exception) -> None:
         if not work.result.done():
             failure = InferenceFailed(message)
             failure.__cause__ = cause

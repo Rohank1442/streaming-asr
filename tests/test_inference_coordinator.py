@@ -24,6 +24,8 @@ class FakeRecognizer:
         self.allow_decode.set()
         self.fail_batch_for: set[int] = set()
         self.fail_result_for: set[int] = set()
+        self.tail_steps: dict[int, int] = {}
+        self.empty_results: set[tuple[int, int]] = set()
 
     def open_stream(self) -> FakeStream:
         stream = FakeStream(self, self.next_id)
@@ -55,9 +57,10 @@ class FakeStream:
         self.remaining = 0
         self.steps = 0
         self.closed = False
+        self.input_finished = False
 
     def feed_audio(self, pcm: bytes) -> None:
-        if self.closed or self.remaining:
+        if self.closed or self.remaining or self.input_finished:
             raise AssertionError("invalid feed to fake stream")
         self.remaining = pcm[0]
 
@@ -67,16 +70,21 @@ class FakeStream:
     def get_result(self) -> str:
         if self.number in self.recognizer.fail_result_for:
             raise RuntimeError("result lookup failed")
+        if (self.number, self.steps) in self.recognizer.empty_results:
+            return ""
         return f"stream {self.number} step {self.steps}" if self.steps else ""
 
     def accept_audio(self, pcm: bytes) -> str:
         raise AssertionError("coordinator should use the batched interface")
 
     def finish_input(self) -> None:
-        return None
+        if self.closed or self.remaining or self.input_finished:
+            raise AssertionError("invalid finish on fake stream")
+        self.input_finished = True
+        self.remaining = self.recognizer.tail_steps.get(self.number, 0)
 
     def finish(self) -> str:
-        return self.get_result()
+        raise AssertionError("coordinator should schedule final decoding in batches")
 
     def close(self) -> None:
         self.closed = True
@@ -119,6 +127,37 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(texts, ["stream 0 step 2", "stream 1 step 2"])
         self.assertEqual(self.recognizer.batches, [[0, 1], [0, 1]])
+
+    async def test_tail_drains_in_batches_and_final_can_replace_text_with_empty(self) -> None:
+        first, second = await self.open_pair()
+        self.recognizer.tail_steps[0] = 2
+        self.recognizer.empty_results.add((0, 2))
+        final, partial = await asyncio.wait_for(
+            asyncio.gather(
+                self.coordinator.finish(first),
+                self.coordinator.accept_audio(second, b"\x02\0"),
+            ),
+            2,
+        )
+        self.assertEqual(final, "")
+        self.assertEqual(partial, "stream 1 step 2")
+        self.assertEqual(self.recognizer.batches, [[0, 1], [0, 1]])
+
+    async def test_finish_without_ready_tail_reads_latest_snapshot_and_ends_input(self) -> None:
+        first, second = await self.open_pair()
+        await asyncio.wait_for(
+            asyncio.gather(
+                self.coordinator.accept_audio(first, b"\x01\0"),
+                self.coordinator.accept_audio(second, b"\x01\0"),
+            ),
+            2,
+        )
+        self.assertEqual(await self.coordinator.finish(first), "stream 0 step 1")
+        self.assertEqual(self.recognizer.batches, [[0, 1]])
+        with self.assertRaises(InferenceFailed):
+            await self.coordinator.accept_audio(first, b"\x01\0")
+        with self.assertRaises(InferenceFailed):
+            await self.coordinator.finish(first)
 
     async def test_canceling_queued_work_removes_it_before_dispatch(self) -> None:
         first, _ = await self.open_pair()

@@ -23,6 +23,8 @@ The worker reads and validates incoming audio while inference drains a FIFO queu
 
 Sherpa readiness determines which utterances share a decode batch. If processing a chunk takes several decode steps, the worker can combine those updates into one partial snapshot after the chunk's ready work drains.
 
+After the client half-closes and accepted audio drains, the worker adds the model's tail padding and marks input finished. Remaining decode steps use the same FIFO batch queue. The worker sends a single final snapshot, which can be empty, then closes the native stream and releases its reservation.
+
 The local worker defaults to one active utterance, 60 seconds of input audio, and a 5 second inactivity timeout while waiting for a request. From receipt of a valid finish request, the worker has 2 seconds to observe the half-close, drain pending audio, and finish inference. The test client applies a deadline to the entire RPC.
 
 ### Planned standalone worker contract
