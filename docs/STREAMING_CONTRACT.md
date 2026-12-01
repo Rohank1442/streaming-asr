@@ -9,7 +9,7 @@ One bidirectional `Recognize` call handles one utterance.
 | Order | Direction | Message | Rule |
 |---|---|---|---|
 | 1 | Caller → worker | `AllocateUtterance` | Sends the utterance ID and audio format. IDs contain 1 to 64 ASCII letters, digits, underscores, or hyphens. |
-| 2 | Worker → caller | `UtteranceAccepted` | The worker has reserved capacity. The caller waits for this event before sending audio. |
+| 2 | Worker → caller | `UtteranceAccepted` | The worker has reserved capacity and opened the native recognition stream. The caller waits for this event before sending audio. |
 | 3 | Caller → worker | `AudioChunk` | Supply a zero-based sequence number on every chunk. Each payload contains 2 to 3,200 bytes in complete samples. The smoke client sends 20 ms chunks. |
 | 4 | Worker → caller | Partial `Transcript` | A changed, nonempty snapshot of the transcript so far. It can replace all previous text. |
 | 5 | Caller → worker | `FinishUtterance` | Supply the total number of chunks sent, then half-close the request stream. Keep reading responses. |
@@ -17,13 +17,14 @@ One bidirectional `Recognize` call handles one utterance.
 
 Partials can arrive between chunks. A partial does not acknowledge any chunk. Gaps, duplicates, omitted sequence or count fields, an empty utterance, extra messages after finish, or an early half-close fail with `FAILED_PRECONDITION`. Invalid format or malformed PCM returns `INVALID_ARGUMENT`. Chunk size, duration, pending audio, and capacity limits return `RESOURCE_EXHAUSTED`. Inactivity and finalization timeouts return `DEADLINE_EXCEEDED`. A draining worker returns `UNAVAILABLE`. Inference errors return `INTERNAL`. Canceling the call stops the utterance. Its capacity becomes available after native work and cleanup complete.
 
+A reservation counts against capacity while the stream is opening. If the open fails, the worker returns `INTERNAL` before sending acceptance. If the caller cancels during opening, the worker waits for any active native call and closes any stream it created before releasing the slot.
+
 The worker reads and validates incoming audio while inference drains a FIFO queue for each utterance. The queue defaults to 1,000 ms (32,000 bytes) of pending PCM. The chunk already handed to inference is separate from that limit. Overflow fails the utterance and discards its queued audio.
 
 The local worker defaults to one active utterance, 60 seconds of input audio, and a 5 second inactivity timeout while waiting for a request. From receipt of a valid finish request, the worker has 2 seconds to observe the half-close, drain pending audio, and finish inference. The test client applies a deadline to the entire RPC.
 
 ### Planned standalone worker contract
 
-- Keep `Recognize` and its existing message order. In the full worker, `UtteranceAccepted` will mean the worker has reserved capacity and created the native Sherpa stream. If native stream creation fails, the worker returns an error before acceptance and releases the reservation after cleanup.
 - Add a separate unary `GetStatus` RPC for the scheduler to poll. It will report worker lifecycle, capacity, active utterances, audio backlog, ready queue depth, and batch activity. Define the message fields, units, and freshness when specifying the status RPC.
 
 ## Client WebSocket proposal
