@@ -21,6 +21,8 @@ A reservation counts against capacity while the stream is opening. If the open f
 
 The worker reads and validates incoming audio while inference drains a FIFO queue for each utterance. The queue defaults to 1,000 ms (32,000 bytes) of pending PCM. The chunk already handed to inference is separate from that limit. Overflow fails the utterance and discards its queued audio.
 
+Sherpa readiness determines which utterances share a decode batch. If processing a chunk takes several decode steps, the worker can combine those updates into one partial snapshot after the chunk's ready work drains.
+
 The local worker defaults to one active utterance, 60 seconds of input audio, and a 5 second inactivity timeout while waiting for a request. From receipt of a valid finish request, the worker has 2 seconds to observe the half-close, drain pending audio, and finish inference. The test client applies a deadline to the entire RPC.
 
 ### Planned standalone worker contract
