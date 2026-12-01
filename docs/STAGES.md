@@ -8,7 +8,7 @@
 - **Future:** deliberately deferred beyond the initial foundation.
 - **Untested target:** a measurement objective, not an achieved result.
 
-The handoff recorded the design. The first implementation now covers the standalone worker and v1 gRPC contract. See the [run instructions](../README.md) and [streaming contract](STREAMING_CONTRACT.md).
+The first implementation slice proves a WAV client can stream through gRPC to Sherpa and receive partial/final transcripts. The agreed implementation boundary is to complete and benchmark the standalone worker before gateway integration. See the [run instructions](../README.md) and [streaming contract](STREAMING_CONTRACT.md).
 
 ## Problem statement
 
@@ -44,37 +44,45 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 **Exit:** repeatable CPU integration test processes a short known audio fixture and validates protocol/result shape. Record exact model/runtime versions and measured baseline; do not assert a WER target before corpus selection.
 
-## Stage 3 — Gateway and worker allocation
+## Stage 3 - Complete standalone worker inference architecture
+
+**Problem:** the current worker decodes one stream as chunks arrive and lacks the ready queue, batched inference, and full ownership/lifecycle components in the worker HLD.
+
+**Planned solution:** create native stream state before acceptance; add bounded per-utterance audio buffers, a no-duplicate ready queue, FIFO batches up to four with zero intentional wait, and an inference coordinator. Run all native operations through one dedicated executor thread, with one batch at a time. Sherpa `decode_streams` support for four ready streaming Zipformer streams has been verified locally.
+
+**Exit:** stream lifecycle, batch membership, cancellation, queue bounds, and exactly-once capacity release are verified; native integration exercises multiple live streams; behavior and resource use are benchmarked and recorded. All batch, buffer, capacity, and timing values remain configurable and provisional until measured.
+
+## Stage 4 - Worker operations and observability
+
+**Problem:** a correct inference core still needs to be discoverable, observable, and safely drained as workers start, stall, or stop.
+
+**Planned solution:** implement worker lifecycle management, readiness/liveness, graceful draining, etcd registration and lease renewal, status/load reporting, inference watchdog, structured logs, and Prometheus metrics.
+
+**Exit:** worker startup, registration, stalled inference, draining, and cleanup paths are observable and verified; benchmark report captures hardware, model, configuration, latency, throughput, CPU, and memory before gateway integration.
+
+## Stage 5 - Gateway and worker allocation
 
 **Problem:** clients need a stable WebSocket endpoint and bounded placement behavior as workers appear, fill, or disappear.
 
-**Planned solution:** implement FastAPI WebSocket session handling, etcd worker registration/discovery adapter, local registry snapshots, eligibility filter, round-robin strategy, gRPC channel/client, bounded acceptance/allocation timeouts, and pre-forward retry. Buffer audio up to a configured limit until `UtteranceAccepted`; then stream ordered audio.
+**Planned solution:** implement FastAPI WebSocket session handling, etcd worker discovery snapshots, eligibility filtering, round-robin selection, gRPC client/channel, bounded allocation deadlines, and pre-forward retry. Buffer audio within a configured limit until the worker accepts; then forward ordered audio.
 
-**Exit:** fake-adapter tests cover success, rejection, timeout/cancel, second-candidate retry before forwarding, and explicit failure after forwarding begins; local Compose integration proves gateway-to-worker allocation. No transparent post-forward reassignment.
+**Exit:** gateway tests cover success, rejection, timeout/cancel, retry before forwarding, and explicit failure after forwarding begins; local integration proves gateway-to-worker allocation. No transparent post-forward reassignment.
 
-## Stage 4 — VAD, utterance lifecycle, and safe cleanup
+## Stage 6 - VAD and end-to-end utterance lifecycle
 
 **Problem:** speech segmentation and disconnect/cancel paths can leak native state or capacity.
 
 **Planned solution:** integrate Silero VAD FP32 through ONNX Runtime behind a VAD port; coordinate segmentation and utterance start/finish; enforce audio inactivity/duration limits; implement explicit state transitions, idempotent cleanup, safe executor ownership, and reservation release exactly once.
 
-**Exit:** deterministic VAD adapter tests plus native integration fixtures; cancellation, finalization, overflow, disconnect, and native-operation-in-flight cases release bounded resources and do not emit stale results.
+**Exit:** VAD fixtures cover speech/silence/boundaries; cancellation and finalization do not leak resources or emit stale results; WebSocket end-to-end recognition works.
 
-## Stage 5 — Worker batching and capacity behavior
+## Stage 7 - System load evaluation and tuning
 
-**Problem:** per-stream inference work must be scheduled fairly while preserving each stream's recognition state.
+**Problem:** performance claims need representative workloads, client-side headroom, and repeatable measurements.
 
-**Planned solution:** implement a no-duplicate ready queue, configurable FIFO batch policy, atomic admission controller, one worker-local native executor initially, bounded audio backlog, effective batch metrics, and graceful worker draining. Verify Sherpa concurrency/state safety before changing executor parallelism.
+**Planned solution:** build an asyncio load generator for paced audio, speech/silence turns, connection ramps/churn, transcript collection, latency percentiles, failures, and WER where references exist. Extend measurements from the standalone worker to the integrated gateway and worker system.
 
-**Exit:** policy tests prove queue membership, capacity, and fairness invariants; native integration measures throughput and latency over controlled batch/workload settings. FIFO is an initial policy, not presumed optimal.
-
-## Stage 6 — Observability, load evaluation, and tuning
-
-**Problem:** performance claims are meaningless without representative workloads, client-side headroom, and reproducible measurements.
-
-**Planned solution:** instrument gateway and worker with Prometheus metrics and structured JSON logs; provide optional Grafana dashboards; build custom asyncio load generator for paced audio, speech/silence turns, connection ramps/churn, transcript collection, latency percentiles, failures, and WER where references exist. Run generator independently when capacity results matter.
-
-**Exit:** documented test environment, corpus/model/config, throughput/concurrency, p50/p95/p99, first-partial latency, WER, failure rate, CPU and memory; tune provisional limits from evidence. A roughly 300 ms first-useful-partial objective is an untested target only.
+**Exit:** document corpus/model/config, concurrency, throughput, p50/p95/p99, first-partial latency, WER, failures, CPU, and memory. Treat the 300 ms first-partial goal as untested until measured.
 
 ## Stage 7 — Advanced reliability (future)
 

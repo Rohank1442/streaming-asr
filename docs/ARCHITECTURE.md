@@ -6,7 +6,7 @@ This document records decisions visible in the referenced design conversation. *
 
 No implementation or compatibility tests have been performed as part of this document handoff.
 
-The implementation now has a standalone worker slice. Its wire rules and the proposed WebSocket shape are in [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md). The standalone worker uses one recognition slot by default. The topology and limits below describe the distributed system under design.
+The implementation currently has a standalone gRPC-to-Sherpa worker slice and WAV smoke client. The full standalone worker described below is the next implementation target and must be completed and benchmarked before gateway integration. Its wire rules and the proposed WebSocket shape are in [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md).
 
 ## 1. System purpose
 
@@ -57,10 +57,12 @@ services/gateway/src/asr_gateway/
 
 - Validate protocol and utterance state transitions.
 - Atomically reserve/release capacity and enforce admission limits.
-- Maintain utterance buffers and ready-queue membership without duplicates.
-- Coordinate batching and native recognizer execution.
+- Create each native recognition stream before returning `UtteranceAccepted`.
+- Maintain bounded per-utterance audio buffers and ready-queue membership without duplicates.
+- Coordinate FIFO batches of up to four ready streams with zero intentional batching delay.
+- Execute one inference batch at a time through one dedicated executor thread; that executor exclusively owns all native recognizer operations and stream state.
 - Register/renew its discovery lease and report health/load.
-- Drain gracefully and expose readiness/metrics.
+- Watch inference progress, report status, drain gracefully, and expose readiness/metrics.
 
 Suggested boundaries:
 
@@ -77,13 +79,16 @@ services/worker/src/asr_worker/
   observability/ (metrics, watchdog)
 ```
 
+This is the target organization, not a requirement to create every module at once. Implement the worker in increments, and finish the standalone worker—including discovery, health/status, draining, logs, metrics, and an independent benchmark—before starting gateway integration. Keep one shared Zipformer recognizer per process and separate native stream state per utterance.
+
 Suggested shared packages: `packages/asr_contracts` for versioned `.proto` and generated bindings; `packages/asr_common` only for truly shared audio/identifier/logging/clock primitives. Gateway-specific session logic and worker inference details stay private to their services.
 
 ## 4. State, scheduling, and resource ownership
 
 - Use explicit state enums and legal transition methods for sessions, utterances, and worker lifecycle; terminal utterances cannot reactivate.
 - Distinguish logical cancellation from physical cleanup. Stop new audio and future scheduling, let in-flight native work finish safely, discard canceled results, free recognition state, and release the reservation exactly once.
-- Keep native recognizer state under exclusive, explicit ownership. Select executor/thread behavior only after library thread-safety and concurrency characteristics are verified.
+- Keep all native recognizer operations and state under the exclusive ownership of one dedicated inference executor thread per worker. The native runtime may use its configured compute threads internally. Permit only one inference batch at a time.
+- Feed audio to each stream, check readiness, and enqueue eligible streams exactly once. Select up to four in FIFO order and call Sherpa's multi-stream decode operation. The batch limit is a worker policy; benchmark it before tuning.
 - Use composition and narrow Protocol-style ports for replaceable policies/adapters. Start with round-robin worker selection over eligible snapshots and FIFO batch selection as the initial simple policies (initial choice, not benchmark-proven optimal).
 - Worker capacity reservations must be atomic. A draining/unhealthy worker cannot accept new allocations.
 
@@ -152,14 +157,22 @@ The conversation has not recorded a detailed A5.3 approval. The following is the
 | Worker acceptance timeout | 100 ms | Provisional; from conversation |
 | Total allocation timeout | 200 ms | Provisional; from conversation |
 | Worker status RPC timeout | 300 ms | Provisional; from conversation |
+| Worker inference batch policy | FIFO, max batch 4, zero intentional wait | Provisional HLD starting point; benchmark and tune |
+| Worker executor threads | 1 application thread | Exclusive owner of native recognizer state |
+| Native model compute threads | 2 | Provisional HLD value; validate on target hardware |
+| Worker pending audio | 1,000 ms per utterance | Provisional HLD bound; overflow fails explicitly |
+| Worker capacity headroom | 20% | Provisional HLD policy; capacity is benchmark-determined |
+| etcd worker lease TTL | 5 s | Provisional HLD value; renew every 1 s |
+| Worker health watchdog interval | 250 ms | Provisional HLD value |
+| Inference stall threshold | 2 s | Provisional HLD value |
 | Audio inactivity timeout | 5 s | Provisional; from conversation |
 | Finalization timeout | 2 s | Provisional; from conversation |
 | Maximum utterance duration | 60 s | Provisional; from conversation |
-| Shutdown grace | 10 s | Conservative starting point; validate with native call behavior |
+| Worker drain timeout | 30 s | Provisional HLD value; validate with native call behavior |
 | gRPC message size | 1 MiB | Provisional ceiling; chunk design should keep messages much smaller |
 | VAD/inference executor workers | 1 per process initially | Avoid hidden oversubscription; tune from profiling |
 
-Memory estimate for PCM16 mono 16 kHz is 32 KiB/sec. The pre-accept buffer cap should be computed from the validated audio format, not assumed for arbitrary input. Worker audio backlog and recognition-state memory also need explicit limits before production use.
+Memory estimate for PCM16 mono 16 kHz is 32 KiB/sec. The pre-accept buffer cap should be computed from the validated audio format, not assumed for arbitrary input. The worker's 1,000 ms pending-audio bound is likewise computed from the validated format. Capacity remains configurable and must be set from measured memory and inference behavior; 20% headroom is an initial policy, not a capacity result.
 
 The earlier communication proposal also mentioned `max_allocation_attempts: 2`, no chunk ACK, `fail_on_sequence_violation: true`, and preserving the session after utterance failure. Those values/behaviors are carried forward as provisional configuration defaults where appropriate.
 
