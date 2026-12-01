@@ -7,6 +7,7 @@ from typing import Protocol
 
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.metrics import WorkerMetrics
 from asr_worker.worker_registration import WorkerRegistration
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ async def run_worker(
     active_since: Callable[[], float | None],
     wait_for_cleanup: Callable[[], Awaitable[None]],
     registration: WorkerRegistration | None = None,
+    metrics: WorkerMetrics | None = None,
 ) -> None:
     """Wait for shutdown or a supervisor failure, then drain through one path."""
     ready = False
@@ -65,7 +67,9 @@ async def run_worker(
             tasks.append(asyncio.create_task(registration.maintain()))
         lifecycle.mark_ready()
         ready = True
-        logger.info("worker listening on %s", settings.address, extra=context)
+        logger.info(
+            "worker listening on %s", settings.address, extra={**context, "event": "worker_ready"}
+        )
         tasks.append(asyncio.create_task(wait_for_server()))
         tasks.append(
             asyncio.create_task(
@@ -80,14 +84,20 @@ async def run_worker(
         for task in tasks:
             if task in done:
                 task.result()
-    except Exception:
+    except Exception as exc:
         failed = True
-        logger.exception("worker runtime failed", extra=context)
+        stalled = isinstance(exc, InferenceStalled)
+        if stalled and metrics is not None:
+            metrics.native_stall()
+        logger.exception(
+            "worker runtime failed",
+            extra={**context, "event": "inference_stalled" if stalled else "worker_failed"},
+        )
         raise
     finally:
         if ready:
             lifecycle.start_draining()
-            logger.info("worker draining", extra=context)
+            logger.info("worker draining", extra={**context, "event": "worker_draining"})
         else:
             lifecycle.mark_failed()
         try:
@@ -105,6 +115,6 @@ async def run_worker(
             raise
         if ready and not failed:
             lifecycle.mark_stopped()
-            logger.info("worker stopped", extra=context)
+            logger.info("worker stopped", extra={**context, "event": "worker_stopped"})
         else:
             lifecycle.mark_failed()

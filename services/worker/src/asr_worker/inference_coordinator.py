@@ -1,21 +1,26 @@
 """Schedule audio decoding across utterances on one native executor."""
 
 import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
 from asr_worker.domain.errors import InferenceFailed
 from asr_worker.inference_executor import InferenceExecutor
+from asr_worker.metrics import WorkerMetrics
 from asr_worker.recognizer import BatchRecognizer, BatchRecognitionStream
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 from asr_worker.scheduling.ready_queue import ReadyQueue
+
+logger = logging.getLogger(__name__)
 
 
 class NativeUtterance:
     """A reservation handle with native state accessed only on the executor."""
 
-    def __init__(self) -> None:
+    def __init__(self, utterance_id: str = "") -> None:
+        self.utterance_id = utterance_id
         self._stream: BatchRecognitionStream | None = None
         self.finalizing = False
         self.cleanup_task: asyncio.Task[None] | None = None
@@ -40,6 +45,7 @@ class NativeUtterance:
 class _DecodeWork:
     result: asyncio.Future[str]
     latest: str = ""
+    ready_at: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,11 +59,16 @@ class InferenceCoordinator:
     """Own the ready queue and one outstanding operation per utterance on the event loop."""
 
     def __init__(
-        self, recognizer: BatchRecognizer, executor: InferenceExecutor, policy: FifoBatchPolicy
+        self,
+        recognizer: BatchRecognizer,
+        executor: InferenceExecutor,
+        policy: FifoBatchPolicy,
+        metrics: WorkerMetrics | None = None,
     ) -> None:
         self._recognizer = recognizer
         self._executor = executor
         self._policy = policy
+        self._metrics = metrics
         self._ready: ReadyQueue[NativeUtterance] = ReadyQueue()
         self._pending: dict[NativeUtterance, _DecodeWork] = {}
         self._changed = asyncio.Event()
@@ -123,6 +134,15 @@ class InferenceCoordinator:
     def discard(self, utterance: NativeUtterance) -> None:
         if self._ready.discard(utterance):
             self._changed.set()
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug(
+                    "utterance removed from ready queue",
+                    extra={
+                        "event": "ready_queue_discarded",
+                        "utterance_id": utterance.utterance_id,
+                        "ready_queue_depth": len(self._ready),
+                    },
+                )
         work = self._pending.pop(utterance, None)
         if work is not None:
             work.result.cancel()
@@ -149,7 +169,18 @@ class InferenceCoordinator:
         return _DecodeResult(text=stream.get_result())
 
     def _mark_ready(self, utterance: NativeUtterance, *, now: float) -> None:
-        self._ready.enqueue(utterance, ready_at=now)
+        if not self._ready.enqueue(utterance, ready_at=now):
+            return
+        self._pending[utterance].ready_at = now
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "utterance ready for decode",
+                extra={
+                    "event": "utterance_ready",
+                    "utterance_id": utterance.utterance_id,
+                    "ready_queue_depth": len(self._ready),
+                },
+            )
         self._changed.set()
         if self._dispatcher is None:
             self._dispatcher = asyncio.create_task(self._dispatch())
@@ -175,24 +206,58 @@ class InferenceCoordinator:
     async def _run_batch(self) -> None:
         loop = asyncio.get_running_loop()
         selected: list[tuple[NativeUtterance, _DecodeWork]] = []
+        dispatched_at: float | None = None
+        succeeded = False
 
         def prepare() -> Callable[[], list[_DecodeResult]] | None:
-            for handle in self._policy.take_batch(self._ready, now=loop.time()):
+            nonlocal dispatched_at
+            now = loop.time()
+            for handle in self._policy.take_batch(self._ready, now=now):
                 work = self._pending[handle]
                 if not work.result.done():
                     selected.append((handle, work))
             if not selected:
                 return None
             self._active_batch_size = len(selected)
+            if self._metrics is not None:
+                self._metrics.batch_started(
+                    len(selected), (now - work.ready_at for _, work in selected)
+                )
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug(
+                    "decode batch dispatched",
+                    extra={
+                        "event": "batch_dispatched",
+                        "batch_size": len(selected),
+                        "utterance_ids": [handle.utterance_id for handle, _ in selected],
+                        "ready_queue_depth": len(self._ready),
+                    },
+                )
+            dispatched_at = loop.time()
             return partial(self._decode_batch, [handle for handle, _ in selected])
 
         try:
             results = await self._executor.run_prepared(prepare)
+            succeeded = results is not None
         except Exception as exc:
             for _, work in selected:
                 self._fail(work, "native batch decode failed", exc)
             return
         finally:
+            if dispatched_at is not None:
+                elapsed = loop.time() - dispatched_at
+                if self._metrics is not None:
+                    self._metrics.batch_finished(len(selected), elapsed, succeeded=succeeded)
+                if logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(
+                        "decode batch returned",
+                        extra={
+                            "event": "batch_finished",
+                            "batch_size": len(selected),
+                            "execution_seconds": elapsed,
+                            "outcome": "ok" if succeeded else "error",
+                        },
+                    )
             self._active_batch_size = 0
         if results is None:
             return

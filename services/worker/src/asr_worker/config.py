@@ -31,10 +31,16 @@ class WorkerSettings:
     etcd_request_timeout_seconds: float = 1.0
     watchdog_interval_seconds: float = 0.25
     inference_stall_seconds: float = 2.0
+    metrics_port: int | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
             raise ValueError("port must be between 1 and 65535")
+        if self.metrics_port is not None:
+            if not 1 <= self.metrics_port <= 65535:
+                raise ValueError("metrics_port must be between 1 and 65535")
+            if self.metrics_port == self.port:
+                raise ValueError("metrics_port must differ from the gRPC port")
         if self.capacity < 1 or self.max_audio_seconds < 1:
             raise ValueError("capacity and max_audio_seconds must be positive")
         if type(self.max_pending_audio_ms) is not int or self.max_pending_audio_ms < 1:

@@ -51,8 +51,16 @@ class InferenceWorker:
         self._lifecycle.require_ready()
         if self._active >= self._capacity:
             raise WorkerFull("worker has no available recognition slots")
-        utterance = NativeUtterance()
+        utterance = NativeUtterance(utterance_id)
         self._active += 1
+        logger.info(
+            "worker capacity reserved",
+            extra={
+                "event": "allocation_reserved",
+                "utterance_id": utterance_id,
+                "occupied_slots": self._active,
+            },
+        )
         try:
             await self._coordinator.open(utterance)
         except asyncio.CancelledError:
@@ -83,10 +91,20 @@ class InferenceWorker:
         try:
             await self._coordinator.close(utterance)
         except Exception:
-            logger.exception("recognizer cleanup failed", extra={"utterance_id": utterance_id})
+            logger.exception(
+                "recognizer cleanup failed",
+                extra={"event": "cleanup_failed", "utterance_id": utterance_id},
+            )
         finally:
             self._active -= 1
-            logger.info("worker capacity released", extra={"utterance_id": utterance_id})
+            logger.info(
+                "worker capacity released",
+                extra={
+                    "event": "capacity_released",
+                    "utterance_id": utterance_id,
+                    "occupied_slots": self._active,
+                },
+            )
 
     async def wait_for_cleanup(self) -> None:
         while self._cleanup:

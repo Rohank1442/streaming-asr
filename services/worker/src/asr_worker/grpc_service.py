@@ -1,5 +1,6 @@
 """Map v1 gRPC messages and statuses to the worker application."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
@@ -18,6 +19,7 @@ from asr_worker.domain.errors import (
     WorkerUnavailable,
 )
 from asr_worker.domain.lifecycle import WorkerState
+from asr_worker.metrics import WorkerMetrics
 from asr_worker.recognition_session import (
     Allocate,
     Audio,
@@ -73,8 +75,11 @@ def _map_event(event: RecognitionEvent) -> pb.RecognizeEvent:
 
 
 class RecognitionService:
-    def __init__(self, application: RecognitionApplication) -> None:
+    def __init__(
+        self, application: RecognitionApplication, metrics: WorkerMetrics | None = None
+    ) -> None:
         self._application = application
+        self._metrics = metrics
 
     async def recognize(
         self, requests: AsyncIterator[pb.RecognizeRequest], context: grpc.aio.ServicerContext
@@ -82,26 +87,41 @@ class RecognitionService:
         async def emit(event: RecognitionEvent) -> None:
             await context.write(_map_event(event))
 
+        code = grpc.StatusCode.OK
         try:
             async with aclosing(_map_requests(requests)) as mapped:
                 await self._application.recognize(mapped, emit)
+        except asyncio.CancelledError:
+            code = grpc.StatusCode.CANCELLED
+            raise
         except InvalidAudio as exc:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            code = grpc.StatusCode.INVALID_ARGUMENT
+            await context.abort(code, str(exc))
         except InvalidSequence as exc:
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            code = grpc.StatusCode.FAILED_PRECONDITION
+            await context.abort(code, str(exc))
         except (AudioLimitExceeded, WorkerFull) as exc:
-            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, str(exc))
+            code = grpc.StatusCode.RESOURCE_EXHAUSTED
+            await context.abort(code, str(exc))
         except WorkerUnavailable as exc:
-            await context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+            code = grpc.StatusCode.UNAVAILABLE
+            await context.abort(code, str(exc))
         except RecognitionTimeout as exc:
-            await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, str(exc))
+            code = grpc.StatusCode.DEADLINE_EXCEEDED
+            await context.abort(code, str(exc))
         except StreamCreationFailed as exc:
-            await context.abort(grpc.StatusCode.INTERNAL, str(exc))
+            code = grpc.StatusCode.INTERNAL
+            await context.abort(code, str(exc))
         except InferenceFailed:
-            await context.abort(grpc.StatusCode.INTERNAL, "recognition failed")
+            code = grpc.StatusCode.INTERNAL
+            await context.abort(code, "recognition failed")
         except Exception:
+            code = grpc.StatusCode.INTERNAL
             logger.exception("unexpected recognition RPC failure")
-            await context.abort(grpc.StatusCode.INTERNAL, "recognition failed")
+            await context.abort(code, "recognition failed")
+        finally:
+            if self._metrics is not None:
+                self._metrics.recognition_finished(code.name.lower())
 
     async def get_status(
         self, _request: pb.GetStatusRequest, _context: grpc.aio.ServicerContext

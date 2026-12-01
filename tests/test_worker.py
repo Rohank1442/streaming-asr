@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 import tempfile
 import unittest
 import wave
@@ -11,6 +12,7 @@ from pathlib import Path
 from threading import Event, get_ident
 
 import grpc
+import httpx
 
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
@@ -20,6 +22,9 @@ from asr_worker.domain.errors import WorkerFull
 from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.inference_coordinator import InferenceCoordinator
 from asr_worker.inference_executor import InferenceExecutor
+from asr_worker.metrics import WorkerMetrics
+from asr_worker.metrics_endpoint import serve_metrics
+from asr_worker.recognition_session import RecognitionApplication
 from asr_worker.recognizer import BatchRecognitionStream
 from asr_worker.smoke import transcribe
 from asr_worker.worker import InferenceWorker
@@ -151,9 +156,13 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         settings = WorkerSettings(
             Path("."), inactivity_seconds=0.5, finalization_seconds=0.5, max_pending_audio_ms=60
         )
-        self.coordinator = InferenceCoordinator(self.fake, self.executor, settings.batch_policy)
+        self.metrics = WorkerMetrics()
+        self.coordinator = InferenceCoordinator(
+            self.fake, self.executor, settings.batch_policy, self.metrics
+        )
         self.worker = InferenceWorker(self.coordinator, settings.capacity, self.lifecycle)
-        self.server = make_server(self.worker, settings)
+        self.application = RecognitionApplication(self.worker, settings, self.metrics)
+        self.server = make_server(self.application, settings, self.metrics)
         port = self.server.add_insecure_port("127.0.0.1:0")
         self.target = f"127.0.0.1:{port}"
         await self.server.start()
@@ -177,8 +186,10 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await call.read()).HasField("accepted"))
         return call
 
-    async def expect_allocation_error(self, code: grpc.StatusCode) -> grpc.aio.AioRpcError:
-        call = self.rpc(iter([allocate()]), timeout=3)
+    async def expect_allocation_error(
+        self, code: grpc.StatusCode, request: pb.RecognizeRequest | None = None
+    ) -> grpc.aio.AioRpcError:
+        call = self.rpc(iter([request if request is not None else allocate()]), timeout=3)
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await call.read()
         self.assertEqual(exc.exception.code(), code)
@@ -186,6 +197,55 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def status(self) -> pb.GetStatusResponse:
         return await self.status_rpc(pb.GetStatusRequest(), timeout=1)
+
+    async def test_metrics_track_busy_decode_and_completed_recognition(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            _, metrics_port = probe.getsockname()
+        async with (
+            serve_metrics(
+                metrics_port,
+                self.metrics,
+                self.application.status,
+                lambda: self.executor.active_since,
+            ),
+            httpx.AsyncClient(base_url=f"http://127.0.0.1:{metrics_port}", timeout=1) as client,
+        ):
+            self.fake.unblock.clear()
+            call = await self.open_utterance()
+            await call.write(chunk())
+            self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+            response = await client.get("/metrics")
+            response.raise_for_status()
+            self.assertIn("version=0.0.4", response.headers["content-type"])
+            self.assertIn("asr_worker_occupied_slots 1\n", response.text)
+            self.assertIn("asr_worker_active_batch_size 1\n", response.text)
+            self.assertIn("asr_worker_batch_size_count 1\n", response.text)
+            self.assertIn("asr_worker_batch_execution_seconds_count 0\n", response.text)
+
+            self.fake.unblock.set()
+            self.assertTrue((await call.read()).HasField("partial"))
+            await call.write(finish())
+            await call.done_writing()
+            self.assertTrue((await call.read()).HasField("final"))
+            self.assertIs(await call.read(), grpc.aio.EOF)
+            await self.expect_allocation_error(grpc.StatusCode.INVALID_ARGUMENT, allocate(8000))
+            response = await client.get("/metrics")
+            response.raise_for_status()
+            for sample in (
+                "asr_worker_occupied_slots 0",
+                "asr_worker_active_batch_size 0",
+                "asr_worker_native_in_flight_seconds 0.0",
+                "asr_worker_ready_queue_wait_seconds_count 2",
+                "asr_worker_decoded_stream_steps_total 2",
+                'asr_worker_decode_batches_total{outcome="ok"} 2',
+                'asr_worker_recognitions_total{code="ok"} 1',
+                'asr_worker_recognitions_total{code="invalid_argument"} 1',
+                "asr_worker_first_partial_seconds_count 1",
+                "asr_worker_finalization_seconds_count 1",
+            ):
+                self.assertIn(sample + "\n", response.text)
+            self.assertNotIn("utterance_id", response.text)
 
     async def status_with_pending_bytes(self, pending: int) -> pb.GetStatusResponse:
         async with asyncio.timeout(2):

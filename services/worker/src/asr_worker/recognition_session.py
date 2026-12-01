@@ -16,6 +16,7 @@ from asr_worker.domain.errors import (
 )
 from asr_worker.domain.utterance import BYTES_PER_SECOND, CHANNELS, SAMPLE_RATE_HZ, Utterance
 from asr_worker.inference_coordinator import NativeUtterance
+from asr_worker.metrics import WorkerMetrics
 from asr_worker.worker import InferenceWorker, WorkerStatus
 
 logger = logging.getLogger(__name__)
@@ -60,12 +61,24 @@ class RecognitionEvent:
 Emit = Callable[[RecognitionEvent], Awaitable[None]]
 
 
+@dataclass(slots=True)
+class _UtteranceTiming:
+    first_audio_at: float | None = None
+    finish_at: float | None = None
+
+
 class RecognitionApplication:
     """Own the request lifecycle and audio buffers on the worker event loop."""
 
-    def __init__(self, worker: InferenceWorker, settings: WorkerSettings) -> None:
+    def __init__(
+        self,
+        worker: InferenceWorker,
+        settings: WorkerSettings,
+        metrics: WorkerMetrics | None = None,
+    ) -> None:
         self._worker = worker
         self._settings = settings
+        self._metrics = metrics
         self._utterances: dict[NativeUtterance, Utterance] = {}
 
     def status(self) -> WorkerStatus:
@@ -76,6 +89,7 @@ class RecognitionApplication:
         utterance_id = ""
         reservation: NativeUtterance | None = None
         completed = False
+        timing = _UtteranceTiming()
         state = Utterance(
             max_audio_bytes=self._settings.max_audio_seconds * BYTES_PER_SECOND,
             max_pending_audio_bytes=self._settings.max_pending_audio_ms * BYTES_PER_SECOND // 1_000,
@@ -87,26 +101,43 @@ class RecognitionApplication:
             if not _UTTERANCE_ID.fullmatch(first.utterance_id):
                 raise InvalidAudio("utterance_id must be 1-64 ASCII letters, digits, _ or -")
             utterance_id = first.utterance_id
-            logger.info("received AllocateUtterance", extra={"utterance_id": utterance_id})
+            logger.info(
+                "received AllocateUtterance",
+                extra={"utterance_id": utterance_id, "event": "allocation_received"},
+            )
             self._validate_format(first)
             reservation = await self._worker.allocate(utterance_id)
             state.accept()
             self._utterances[reservation] = state
             logger.info(
                 "worker capacity reserved and native stream open; sending UtteranceAccepted",
-                extra={"utterance_id": utterance_id},
+                extra={"utterance_id": utterance_id, "event": "utterance_accepted"},
             )
             await emit(RecognitionEvent(utterance_id, EventKind.ACCEPTED))
-            text = await self._recognize_audio(requests, emit, utterance_id, reservation, state)
+            text = await self._recognize_audio(
+                requests, emit, utterance_id, reservation, state, timing
+            )
             state.complete()
-            logger.info("sending final transcript", extra={"utterance_id": utterance_id})
             await emit(RecognitionEvent(utterance_id, EventKind.FINAL, text))
+            if timing.finish_at is not None and self._metrics is not None:
+                self._metrics.finalization(asyncio.get_running_loop().time() - timing.finish_at)
+            logger.info(
+                "sent final transcript",
+                extra={"utterance_id": utterance_id, "event": "final_sent"},
+            )
             completed = True
         except asyncio.CancelledError:
             state.cancel()
+            logger.info(
+                "utterance cancelled",
+                extra={"utterance_id": utterance_id, "event": "utterance_cancelled"},
+            )
             raise
         except InferenceFailed:
-            logger.exception("recognition failed", extra={"utterance_id": utterance_id})
+            logger.exception(
+                "recognition failed",
+                extra={"utterance_id": utterance_id, "event": "inference_failed"},
+            )
             raise
         finally:
             state.fail()
@@ -114,7 +145,7 @@ class RecognitionApplication:
                 self._utterances.pop(reservation, None)
                 logger.info(
                     "closing recognizer stream and releasing capacity",
-                    extra={"utterance_id": utterance_id},
+                    extra={"utterance_id": utterance_id, "event": "cleanup_started"},
                 )
                 cleanup = self._worker.start_cleanup(reservation, utterance_id)
                 # The worker owns cleanup so a transport can return a failure immediately.
@@ -128,16 +159,21 @@ class RecognitionApplication:
         utterance_id: str,
         reservation: NativeUtterance,
         state: Utterance,
+        timing: _UtteranceTiming,
     ) -> str:
         audio_ready = asyncio.Event()
         finalization = asyncio.timeout(None)
         try:
             async with finalization:
                 reader = asyncio.create_task(
-                    self._receive_audio(requests, utterance_id, state, audio_ready, finalization)
+                    self._receive_audio(
+                        requests, utterance_id, state, audio_ready, finalization, timing
+                    )
                 )
                 consumer = asyncio.create_task(
-                    self._consume_audio(emit, utterance_id, reservation, state, audio_ready, reader)
+                    self._consume_audio(
+                        emit, utterance_id, reservation, state, audio_ready, reader, timing
+                    )
                 )
                 try:
                     _, text = await asyncio.gather(reader, consumer)
@@ -158,10 +194,15 @@ class RecognitionApplication:
         state: Utterance,
         audio_ready: asyncio.Event,
         finalization: asyncio.Timeout,
+        timing: _UtteranceTiming,
     ) -> None:
+        loop = asyncio.get_running_loop()
         while (request := await self._read(requests)) is not None:
             if isinstance(request, Audio):
                 state.add_audio(request.sequence, request.pcm)
+                if timing.first_audio_at is None:
+                    timing.first_audio_at = loop.time()
+                self._log_buffer("audio_buffered", utterance_id, request.sequence, state)
                 audio_ready.set()
                 continue
 
@@ -170,12 +211,15 @@ class RecognitionApplication:
             count = request.expected_chunk_count
             logger.info(
                 "received FinishUtterance; validating chunk count",
-                extra={"utterance_id": utterance_id, "expected_chunk_count": count},
+                extra={
+                    "utterance_id": utterance_id,
+                    "expected_chunk_count": count,
+                    "event": "finish_received",
+                },
             )
             state.begin_finalization(count)
-            finalization.reschedule(
-                asyncio.get_running_loop().time() + self._settings.finalization_seconds
-            )
+            timing.finish_at = loop.time()
+            finalization.reschedule(timing.finish_at + self._settings.finalization_seconds)
             if await anext(requests, None) is not None:
                 raise InvalidSequence("no messages are allowed after FinishUtterance")
             audio_ready.set()
@@ -191,6 +235,7 @@ class RecognitionApplication:
         state: Utterance,
         audio_ready: asyncio.Event,
         reader: asyncio.Task[None],
+        timing: _UtteranceTiming,
     ) -> str:
         previous = ""
         while True:
@@ -204,24 +249,37 @@ class RecognitionApplication:
                 audio_ready.clear()
                 continue
 
-            trace_chunk = chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0
-            if trace_chunk:
-                logger.info(
-                    "passing audio chunk to Sherpa",
-                    extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
-                )
+            self._log_buffer("audio_dequeued", utterance_id, chunk.sequence, state)
             text = await self._worker.accept_audio(reservation, chunk.pcm)
-            if trace_chunk:
-                logger.info(
-                    "Sherpa processed audio chunk",
-                    extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
-                )
             if reader.done():
                 reader.result()
             if text and text != previous:
-                previous = text
-                logger.info("sending partial transcript", extra={"utterance_id": utterance_id})
                 await emit(RecognitionEvent(utterance_id, EventKind.PARTIAL, text))
+                if not previous and timing.first_audio_at is not None and self._metrics is not None:
+                    self._metrics.first_partial(
+                        asyncio.get_running_loop().time() - timing.first_audio_at
+                    )
+                logger.log(
+                    logging.DEBUG if previous else logging.INFO,
+                    "sent partial transcript",
+                    extra={"utterance_id": utterance_id, "event": "partial_sent"},
+                )
+                previous = text
+
+    @staticmethod
+    def _log_buffer(
+        event: str, utterance_id: str, sequence: int | None, state: Utterance
+    ) -> None:
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "utterance audio buffer changed",
+                extra={
+                    "event": event,
+                    "utterance_id": utterance_id,
+                    "chunk_sequence": sequence,
+                    "pending_audio_bytes": state.pending_audio_bytes,
+                },
+            )
 
     async def _read(self, requests: AsyncIterator[Request]) -> Request | None:
         try:

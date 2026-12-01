@@ -8,7 +8,9 @@ from pathlib import Path
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.errors import WorkerUnavailable
 from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
+from asr_worker.metrics import WorkerMetrics
 from asr_worker.runtime import InferenceStalled, run_worker
+from asr_worker.worker import WorkerStatus
 from asr_worker.worker_registration import (
     WORKER_PREFIX,
     Lease,
@@ -104,6 +106,7 @@ class WorkerRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.lifecycle = WorkerLifecycle()
         self.settings = WorkerSettings(Path("."), watchdog_interval_seconds=0.01)
+        self.metrics = WorkerMetrics()
         self.server = FakeServer(self.settings)
         self.registry = FakeRegistry()
         self.registration = registration_for(self.registry)
@@ -125,6 +128,7 @@ class WorkerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             active_since=lambda: self.active_since,
             wait_for_cleanup=self.cleanup,
             registration=self.registration,
+            metrics=self.metrics,
         )
 
     async def test_register_before_ready_and_keep_renewing_until_drain_finishes(self) -> None:
@@ -221,6 +225,10 @@ class WorkerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.registry.revocations, [42])
         self.assertTrue(self.cleanup_started.is_set())
         self.assertEqual(self.lifecycle.state, WorkerState.FAILED)
+        metrics = self.metrics.render(
+            WorkerStatus(WorkerState.FAILED, 1, 0, 0, 0, 0), native_in_flight_seconds=0.0
+        )
+        self.assertIn("asr_worker_native_stalls_total 1\n", metrics)
 
 
 class WorkerRegistrationTests(unittest.IsolatedAsyncioTestCase):

@@ -13,6 +13,7 @@ from asr_worker.config import (
     DEFAULT_SHUTDOWN_GRACE_SECONDS,
     WorkerSettings,
 )
+from asr_worker.log_context import worker_instance_id
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 
@@ -24,9 +25,22 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        if hasattr(record, "utterance_id"):
-            values["utterance_id"] = record.utterance_id
-        for field in ("instance_id", "chunk_sequence", "expected_chunk_count"):
+        instance_id = getattr(record, "instance_id", worker_instance_id.get())
+        if instance_id is not None:
+            values["instance_id"] = instance_id
+        for field in (
+            "event",
+            "utterance_id",
+            "utterance_ids",
+            "chunk_sequence",
+            "expected_chunk_count",
+            "pending_audio_bytes",
+            "ready_queue_depth",
+            "batch_size",
+            "execution_seconds",
+            "occupied_slots",
+            "outcome",
+        ):
             if hasattr(record, field):
                 values[field] = getattr(record, field)
         if record.exc_info:
@@ -75,10 +89,14 @@ def main() -> int:
     parser.add_argument("--etcd-request-timeout-seconds", type=float, default=argparse.SUPPRESS)
     parser.add_argument("--watchdog-interval-seconds", type=float, default=argparse.SUPPRESS)
     parser.add_argument("--inference-stall-seconds", type=float, default=argparse.SUPPRESS)
+    parser.add_argument("--metrics-port", type=int, help="enable loopback HTTP /metrics")
+    parser.add_argument(
+        "--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="INFO"
+    )
     args = vars(parser.parse_args())
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    logging.basicConfig(level=args.pop("log_level"), handlers=[handler])
     try:
         batch_policy = FifoBatchPolicy(args.pop("max_batch_size"), args.pop("batch_wait_ms"))
         asyncio.run(serve(WorkerSettings(**args, batch_policy=batch_policy)))
