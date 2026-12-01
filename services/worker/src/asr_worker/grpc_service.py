@@ -43,8 +43,13 @@ class RecognitionService:
             if not _UTTERANCE_ID.fullmatch(allocate.utterance_id):
                 raise InvalidAudio("utterance_id must be 1-64 ASCII letters, digits, _ or -")
             utterance_id = allocate.utterance_id
+            logger.info("received AllocateUtterance", extra={"utterance_id": utterance_id})
             self._validate_format(allocate.audio_format)
             reservation = self._worker.reserve()
+            logger.info(
+                "worker capacity reserved; sending UtteranceAccepted",
+                extra={"utterance_id": utterance_id},
+            )
             yield pb.RecognizeEvent(utterance_id=utterance_id, accepted=pb.UtteranceAccepted())
             async for event in self._recognize_audio(requests, utterance_id, reservation, state):
                 yield event
@@ -64,7 +69,15 @@ class RecognitionService:
         finally:
             if reservation is not None:
                 state.abort()
+                logger.info(
+                    "closing recognizer stream and releasing capacity",
+                    extra={"utterance_id": utterance_id},
+                )
                 await asyncio.shield(self._worker.start_cleanup(reservation, utterance_id))
+                logger.info(
+                    "recognizer stream closed; capacity released",
+                    extra={"utterance_id": utterance_id},
+                )
 
     async def _recognize_audio(
         self,
@@ -78,9 +91,20 @@ class RecognitionService:
             if request.HasField("audio"):
                 chunk = request.audio
                 state.add_audio(chunk.sequence if chunk.HasField("sequence") else None, chunk.pcm)
+                if chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0:
+                    logger.info(
+                        "passing audio chunk to Sherpa",
+                        extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
+                    )
                 text = await self._worker.accept_audio(reservation, chunk.pcm)
+                if chunk.sequence == 0 or (chunk.sequence + 1) % 50 == 0:
+                    logger.info(
+                        "Sherpa processed audio chunk",
+                        extra={"utterance_id": utterance_id, "chunk_sequence": chunk.sequence},
+                    )
                 if text and text != previous:
                     previous = text
+                    logger.info("sending partial transcript", extra={"utterance_id": utterance_id})
                     yield pb.RecognizeEvent(
                         utterance_id=utterance_id, partial=pb.Transcript(text=text)
                     )
@@ -90,9 +114,14 @@ class RecognitionService:
                 raise InvalidSequence("expected AudioChunk or FinishUtterance")
             finish = request.finish
             count = finish.expected_chunk_count if finish.HasField("expected_chunk_count") else None
+            logger.info(
+                "received FinishUtterance; validating chunk count",
+                extra={"utterance_id": utterance_id, "expected_chunk_count": count},
+            )
             state.begin_finalization(count)
             text = await self._finish(requests, reservation)
             state.complete()
+            logger.info("sending final transcript", extra={"utterance_id": utterance_id})
             yield pb.RecognizeEvent(utterance_id=utterance_id, final=pb.Transcript(text=text))
             return
 

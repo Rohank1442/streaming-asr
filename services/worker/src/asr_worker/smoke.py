@@ -20,6 +20,7 @@ CHUNK_FRAMES = SAMPLE_RATE_HZ // 50
 async def wav_requests(
     audio: wave.Wave_read, utterance_id: str, accepted: asyncio.Event
 ) -> AsyncIterator[pb.RecognizeRequest]:
+    print(f"[client] sending allocation for utterance {utterance_id}", flush=True)
     yield pb.RecognizeRequest(
         allocate=pb.AllocateUtterance(
             utterance_id=utterance_id,
@@ -31,6 +32,7 @@ async def wav_requests(
         )
     )
     await accepted.wait()
+    print("[client] worker accepted allocation; streaming 20 ms audio chunks", flush=True)
     loop = asyncio.get_running_loop()
     started = loop.time()
     frames = 0
@@ -38,8 +40,11 @@ async def wav_requests(
     while pcm := audio.readframes(CHUNK_FRAMES):
         frames += len(pcm) // SAMPLE_BYTES
         await asyncio.sleep(max(0.0, started + frames / SAMPLE_RATE_HZ - loop.time()))
+        if sequence == 0 or (sequence + 1) % 50 == 0:
+            print(f"[client] sending audio chunk {sequence}", flush=True)
         yield pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
         sequence += 1
+    print(f"[client] sending finish; total audio chunks={sequence}", flush=True)
     yield pb.RecognizeRequest(finish=pb.FinishUtterance(expected_chunk_count=sequence))
 
 
@@ -55,18 +60,20 @@ async def transcribe(path: Path, target: str, show: Callable[[str], None] = prin
             raise ValueError("expected a nonempty mono 16 kHz PCM16 WAV file")
         timeout = audio.getnframes() / SAMPLE_RATE_HZ + 10.0
         async with grpc.aio.insecure_channel(target) as channel:
+            print(f"[client] opening gRPC stream to {target}", flush=True)
             call = recognition_rpc(channel)(wav_requests(audio, utterance_id, accepted), timeout)
             async for event in call:
                 if event.utterance_id != utterance_id or final_text is not None:
                     raise ValueError("worker returned an unexpected event")
                 if event.HasField("accepted") and not accepted.is_set():
+                    print("[client] received UtteranceAccepted", flush=True)
                     accepted.set()
                 elif accepted.is_set() and event.HasField("partial"):
                     saw_partial = saw_partial or bool(event.partial.text.strip())
-                    show(f"partial: {event.partial.text}")
+                    show(f"[client] received partial: {event.partial.text}")
                 elif accepted.is_set() and event.HasField("final"):
                     final_text = event.final.text.strip()
-                    show(f"final:   {final_text}")
+                    show(f"[client] received final:   {final_text}")
                 else:
                     raise ValueError("worker returned an event out of order")
     if not saw_partial or not final_text:

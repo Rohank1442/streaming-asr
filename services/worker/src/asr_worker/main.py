@@ -20,6 +20,9 @@ class JsonFormatter(logging.Formatter):
         }
         if hasattr(record, "utterance_id"):
             values["utterance_id"] = record.utterance_id
+        for field in ("chunk_sequence", "expected_chunk_count"):
+            if hasattr(record, field):
+                values[field] = getattr(record, field)
         if record.exc_info:
             values["exception"] = self.formatException(record.exc_info)
         return json.dumps(values)
