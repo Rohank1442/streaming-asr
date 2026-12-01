@@ -104,3 +104,4 @@ Evaluate target-specific TLS/authentication, secrets management, resource reques
 - A timeout/cancellation can leave native work running temporarily; capacity must not be released while the operation still owns state.
 - Audio format, model sample-rate constraints, VAD policy, and client message schema need explicit agreement before protocol code is finalized.
 
+

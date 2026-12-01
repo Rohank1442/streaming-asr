@@ -1,108 +1,195 @@
 # Implementation Plan and Verification Strategy
 
-## Scope
+## Scope and current position
 
-This plan describes the intended implementation order. The standalone gRPC worker, WAV client, and worker protocol tests cover the first slice of steps 0–3. See the [run instructions](../README.md) for setup. The verification lists below describe completion criteria for each full step.
+Implement and benchmark the complete standalone worker before building the gateway. The existing WAV client -> gRPC worker -> Sherpa path is the working baseline, not the completed worker HLD. Follow the worker HLD in the project docs and implement one focused slice at a time. Do not start a later slice until the current slice's behavior and manual check are understood.
 
-## A6 — Incremental implementation plan
+The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
-### 0. Confirm inputs and baseline
+## Worker implementation sequence
 
-- Review `AGENTS.md` and `docs/ARCHITECTURE.md`.
-- Select and document client audio format, sample rate, channel count, PCM encoding, WebSocket request/event schema, and VAD segmentation semantics.
-- Choose a small redistributable audio fixture with a reference transcript and record licensing/source.
-- Record machine OS, CPU, RAM, Python version, Docker availability, and constraints.
-- Carry A5.3 defaults as configurable provisional values; create no production claims.
+### W0. Confirm worker contract and baseline
 
-**Verify:** written contract examples and config table are internally consistent; unknowns are marked. No tests are implied here.
+- Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/STAGES.md`, and `docs/STREAMING_CONTRACT.md`.
+- Record the current worker behavior and files before changing them.
+- Keep the current WAV client, model, 20 ms input chunks, partial/final behavior, and baseline report as the comparison point.
+- Confirm the worker RPC operations and status surface required by the HLD; update the contract before changing the wire schema.
 
-### 1. Establish repository and quality tooling
+**Check:** the current direct gRPC worker smoke run is repeatable; known limitations are listed. No architecture code is changed in this step.
 
-- Create the monorepo directories only as code is added: `services/gateway`, `services/worker`, `packages/asr_contracts`, `packages/asr_common`, and a later `tools/loadgen`.
-- Configure a `uv` workspace and lockfile; target Python 3.11 initially.
-- Add Ruff format/lint, mypy, pytest, pytest-asyncio, and CI checks. Keep generated code in a separate package area.
-- Add typed Pydantic Settings/YAML configuration and an example local config based on A5.3.
+### W1. Model-independent worker domain and lifecycle
 
-**Verify:** clean environment can resolve the lock; formatting, lint, type-check and empty test suite run in CI; malformed or missing critical config fails at startup.
+- Define explicit worker lifecycle states: starting, ready, draining, stopped, and failed.
+- Define utterance states and legal transitions for allocation, active audio, queued inference, finalizing, completed, canceled, and failed.
+- Define typed errors for invalid state, invalid audio, capacity exhaustion, unavailable worker, timeout, and inference failure.
+- Keep domain objects independent of gRPC, etcd, and Sherpa.
 
-### 2. Define wire contract and pure domain behavior
+**Check:** unit tests exercise legal and illegal transitions, terminal behavior, and idempotent cancellation/cleanup using no model or network.
 
-- Define versioned Protobuf messages/RPC for allocate/accept, start/audio/finish, partial/final, error, and worker status as needed.
-- Define legal session/utterance/worker transitions and typed domain errors.
-- Implement sequence and expected chunk-count checks, cancellation semantics, capacity reservation invariants, worker eligibility, and round-robin selection as framework-independent code.
-- Keep ports small: worker client, discovery, VAD, recognizer, registration, clock where timing matters.
+### W2. Sherpa recognizer port and adapter
 
-**Verify:** unit tests cover valid/invalid ordering, missing/duplicate chunks, terminal state behavior, capacity exhaustion, concurrent reservation atomicity, draining exclusion, fairness/cursor behavior, and deterministic deadlines using a fake clock. Protobuf generation is reproducible.
+- Keep one shared streaming Zipformer recognizer per worker process.
+- Create a distinct native stream per utterance.
+- Implement adapter operations needed by orchestration: create stream, accept PCM, check readiness, decode a ready group, read result, finish input, drain final decoding, and close stream.
+- Keep Sherpa-specific types and calls inside the adapter.
+- Confirm configured native compute thread count separately from the single application executor thread.
 
-### 3. Build worker recognition vertical slice
+**Check:** adapter tests with a fake recognizer cover operation order; a real-model check confirms create/feed/read/finalize/close behavior. Record Sherpa and model versions.
 
-- Implement `grpc.aio` service and message mapping.
-- Implement admission controller and utterance manager with bounded audio/state memory.
-- Implement a `Recognizer` adapter for Sherpa-ONNX streaming Zipformer RNN-T, loading model artifacts from a configured path.
-- Use one executor/thread of native work initially; confirm native library state/thread-safety and cancellation behavior before increasing concurrency.
-- Implement structured logs, readiness/liveness, registration/lease lifecycle, and graceful draining.
+### W3. Dedicated inference executor and native ownership
 
-**Verify:** fake recognizer integration tests exercise RPC protocol and cleanup; native CPU smoke test loads exact model/runtime and processes a fixture with partial and final result; failure tests cover invalid model/config, cancellation, timeout, sequence violation, capacity rejection, and shutdown while work is pending. Record exact versions and resource use.
+- Add one dedicated executor thread per worker process.
+- Route every native recognizer operation—including stream creation, audio feed, readiness, decode, result retrieval, finalization, and close—through that executor.
+- Permit one inference batch operation at a time.
+- Make cancellation wait for in-flight native work before closing state or releasing capacity.
+- Prevent unbounded executor submissions; coordinate work through the worker's bounded queues.
 
-### 4. Build gateway and allocation flow
+**Check:** deterministic tests prove native calls are serialized on the executor and cancellation does not close a stream during an active call.
 
-- Implement FastAPI/Uvicorn routes: WebSocket `/v1/asr/stream`, HTTP `/health/live`, `/health/ready`, `/metrics`.
-- Build a gateway composition root; WebSocket adapter delegates to session/application services.
-- Implement discovery adapter/cache (`aetcd` is a candidate), lease/watch recovery, worker health/load freshness, and eligibility filtering behind ports.
-- Implement gRPC client/channel lifecycle and allocator with total deadline, bounded attempts, cancellation, and acceptance handling.
-- Buffer within a strict per-utterance limit until acceptance; forward sequenced audio only after acceptance. Do not retry elsewhere after audio forwarding begins.
+### W4. Bounded audio buffers and utterance manager
 
-**Verify:** unit tests with fakes for discovery changes/stale workers, no eligible worker, rejection, timeout and cancel, pre-audio retry, no post-audio retry, bounded buffer overflow, WebSocket disconnect, and session preservation after utterance failure. Integration test against etcd + worker in Compose.
+- Give every utterance its own bounded pending-audio buffer; begin with the HLD's provisional 1,000 ms limit.
+- Validate PCM format, chunk size, monotonically increasing sequence numbers, expected count at finish, and duration.
+- Preserve audio ordering and fail explicitly on overflow; never silently drop audio.
+- Keep buffer and utterance metadata owned by the asyncio event loop.
 
-### 5. Add VAD and end-to-end utterance lifecycle
+**Check:** tests cover ordering, malformed data, missing/duplicate chunks, buffer bounds, final count mismatch, and cleanup after rejection.
 
-- Implement Silero VAD FP32/ONNX Runtime adapter and isolate native calls through a measured executor boundary.
-- Wire audio normalization/format validation, speech start/end decisions, utterance allocation/finalization, partial/final forwarding, and timeouts.
-- Make cleanup idempotent and retain capacity while native work still owns the recognizer state.
+### W5. Atomic admission and acceptance guarantee
 
-**Verify:** VAD fixtures cover speech, silence, boundary, and noisy cases; tests exercise disconnect during allocation/inference, inactivity, max duration, finalization timeout, stale result suppression, and exactly-once release. Measure CPU, event-loop lag, memory, and VAD delay.
+- Reserve worker capacity atomically before creating an utterance.
+- Create the native stream through the dedicated executor before sending `UtteranceAccepted`.
+- Treat acceptance as a guarantee that capacity and native stream state are ready for audio.
+- If stream creation fails, return a clear gRPC error and release the reservation exactly once.
+- Keep capacity configurable; choose its working value from memory and inference measurements, with the provisional 20% headroom policy.
 
-### 6. Add batching and worker limits
+**Check:** tests cover concurrent reservations, full capacity, stream-creation failure, and exactly-once release. A client must observe acceptance before it sends audio.
 
-- Implement ready queue with no duplicate entries and pluggable `BatchPolicy`; begin FIFO.
-- Add explicit batch-size and batch-wait limits as configurable values; select conservative defaults only after initial measurements.
-- Add audio backlog and recognition-state memory limits; expose queue and batch metrics.
-- Preserve exclusive state ownership and benchmark executor settings before raising capacity.
+### W6. Ready queue and FIFO batch policy
 
-**Verify:** deterministic tests for queue order, no duplicates, readiness changes, cancellation while queued, max batch, wait bounds, capacity and draining; native tests compare latency/throughput at controlled batch sizes.
+- Enqueue an utterance only when its native stream is ready to decode.
+- Prevent duplicate queue membership and remove canceled/finished streams safely.
+- Use FIFO selection, maximum batch size four, and zero intentional batching wait.
+- Keep batch size and wait policy configurable; do not assume four is optimal.
 
-### 7. Observability and workload evaluation
+**Check:** policy tests cover FIFO order, duplicate prevention, cancellation while queued, fewer than four streams, and the four-stream limit.
 
-- Add Prometheus metrics for connected sessions, event-loop lag, VAD latency/queue wait, allocation latency/failures, first-partial latency, worker allocations, ready queue depth, batch execution/effective size, backlog, memory, CPU/GPU, throughput, and errors.
-- Add structured JSON logs with session/utterance/worker/instance IDs; never add these IDs as metric labels.
-- Create optional Grafana dashboards and a custom asyncio load generator with real-time-paced audio, silence/speech patterns, ramp/churn, response handling, percentiles, failure accounting, and WER where reference transcripts are available.
-- Run load generator independently for meaningful cluster-capacity measurements.
+### W7. Inference coordinator and partial transcripts
 
-**Verify:** dashboards show expected data without high-cardinality labels; benchmark runs are reproducible and record hardware, model, versions, config, corpus, warm-up, duration, and client-side CPU/network headroom. Report p50/p95/p99, first useful partial latency, WER, throughput, failures, memory, CPU/GPU. Treat ~300 ms first useful partial as an untested objective, not a pass/fail claim until methodology is defined.
+- Coordinate audio feed, readiness checks, queue insertion, batch selection, executor submission, result retrieval, and requeueing.
+- Decode only streams Sherpa reports ready; call its multi-stream decode operation for each selected batch.
+- Emit changed, nonempty transcript snapshots for each utterance whose result changed.
+- Keep one utterance's failure isolated where possible and discard results after cancellation.
 
-### 8. Containerize and document operations
+**Check:** fake-based async tests cover two or more utterances interleaving, partial updates, readiness changes, and batch execution. A real-model test feeds four independent streams and confirms each receives its own result.
 
-- Create separate gateway/worker Dockerfiles and a Compose setup for etcd and services; optional Prometheus/Grafana profiles.
-- Mount model artifacts through configured paths; add health checks, non-secret sample config, and graceful shutdown behavior.
-- Document local startup, fixture/model acquisition, configuration, logs/metrics, and cleanup.
+### W8. Finish, cancellation, and cleanup
 
-**Verify:** clean local environment can build and start the Compose topology; health/readiness status reflects dependencies and model loading; worker disappearance/drain is handled; shutdown exits within documented grace in ordinary conditions. This verifies local development only, not production readiness.
+- On finish, validate the expected chunk count and stop accepting further audio.
+- Feed any required tail padding, mark input finished, drain all remaining ready decode work, and obtain the final transcript.
+- Emit one final result, close native state, and release capacity only after native work is done.
+- On cancellation or failure, stop future scheduling, await in-flight native work, suppress stale output, close state, and release capacity exactly once.
+
+**Check:** tests cover normal finish, empty final transcript, finish during queued/in-flight work, client cancellation, timeout, late messages, and cleanup failures.
+
+### W9. gRPC transport integration
+
+- Adapt the existing versioned gRPC stream to the worker application services without embedding policy in the transport handler.
+- Preserve message ordering, sequence/count validation, deadlines, cancellation, status codes, and the no-per-chunk-ACK contract.
+- Add a status RPC/message if required by the HLD; define its fields and freshness in the contract first.
+- Keep the WAV smoke client as the manual end-to-end entry point.
+
+**Check:** in-process gRPC integration tests cover acceptance, audio, partial/final, rejection, timeout, and cancellation. Manual run against the real model shows the request/response path in terminal logs.
+
+### W10. Lifecycle, health, etcd registration, and status
+
+- Add startup/readiness checks after model load and gRPC bind.
+- Add graceful draining: stop new reservations, continue or safely cancel existing work within the configurable HLD timeout, and then stop.
+- Add etcd registration with a provisional 5 s lease and 1 s renewal interval; handle renewal loss and shutdown cleanup.
+- Add worker status/load reporting for capacity, active utterances, pending audio, ready queue depth, and current batch state.
+- Add a watchdog with provisional 250 ms polling and 2 s inference-stall threshold.
+
+**Check:** tests or controlled local integration cover startup failure, lease renewal/loss, status values, stall detection, draining, and clean shutdown. Values remain configurable and provisional.
+
+### W11. Worker observability
+
+- Emit structured logs for worker instance and utterance lifecycle, allocation, acceptance, buffer/queue changes, batch selection/execution, partial/final output, cancellation, and capacity release.
+- Add Prometheus metrics for capacity, active streams, pending audio, ready queue depth, batch size/wait/execution, inference progress, errors, and latency.
+- Never use utterance/session IDs as Prometheus labels.
+
+**Check:** manual run makes the flow understandable from logs; a metrics scrape returns bounded-cardinality worker metrics.
+
+### W12. Standalone worker benchmark and exit gate
+
+- Benchmark the worker independently of the gateway with real-time-paced audio and controlled concurrent utterances.
+- Compare single-stream behavior to batches of two and four; record actual effective batch size, first-partial latency, throughput, RTF, WER where references exist, CPU, memory, failures, and queue delay.
+- Record hardware, OS, Python, package/model versions, configuration, warm-up, workload, and run duration.
+- Tune capacity and provisional limits only from these measurements.
+
+**Exit gate:** protocol and lifecycle invariants pass; multi-stream native integration works; logs/metrics expose the worker flow; benchmark results are recorded. Only then begin gateway integration.
+
+## After the worker: gateway and full system
+
+### G1. Gateway domain and WebSocket contract
+
+- Define session and utterance lifecycle, typed client events/errors, and WebSocket request/audio format.
+- Keep session policy independent of FastAPI and gRPC.
+
+**Check:** examples cover session start, audio, partial/final, utterance error, input end, and session end.
+
+### G2. Worker discovery and selection
+
+- Implement etcd watch/cache, lease expiry handling, worker eligibility, load snapshot freshness, and round-robin selection.
+- Keep the registry and selection policy behind small ports.
+
+**Check:** fake registry tests cover add/remove, stale workers, no eligible capacity, and selection fairness.
+
+### G3. Gateway allocation and worker gRPC client
+
+- Manage gRPC channels and allocate an utterance with an overall deadline.
+- Buffer a bounded amount of audio while waiting for acceptance.
+- Retry another worker only before any audio has been forwarded; never transparently move an active stream.
+
+**Check:** test accepted/rejected allocation, timeout/cancel, bounded buffer overflow, pre-forward retry, and no post-forward retry.
+
+### G4. VAD and session orchestration
+
+- Integrate Silero VAD FP32 through ONNX Runtime behind a VAD port.
+- Coordinate speech start/end, worker allocation, sequenced audio, finish, partial/final forwarding, and session disconnect cleanup.
+- Permit new utterance allocation while a prior utterance finalizes, as previously selected.
+
+**Check:** VAD fixtures cover speech, silence, boundaries, and noise; end-to-end tests cover disconnects, errors, and utterance/session isolation.
+
+### G5. Full-system load evaluation and packaging
+
+- Add an asyncio load generator for pacing, speech/silence turns, ramps/churn, transcript capture, percentiles, failures, and WER.
+- Add Compose services for gateway, worker, and etcd; Prometheus/Grafana remain optional local services.
+- Measure the integrated path independently from the standalone worker benchmark.
+
+**Check:** report p50/p95/p99, first-partial latency, WER, throughput, errors, CPU, and memory with full environment details. The 300 ms first-partial objective remains untested until measured.
+
+## Development and commit rhythm
+
+- Implement one W-step at a time, keeping each code change focused and reviewable.
+- Before each code slice, explain its purpose, files/boundaries, relationship to the current pipeline, and manual check; wait for the user's approval before editing code.
+- After each approved slice, summarize behavior, verification evidence, and remaining worker gaps.
+- Create separate Git commits for logical changes when repository permissions allow.
+- Do not claim throughput, latency, accuracy, scalability, or resilience improvements without measurements.
 
 ## Test pyramid
 
-| Layer | Primary focus | External dependencies |
+| Layer | Primary focus | Dependencies |
 |---|---|---|
-| Unit | Domain transitions, sequence rules, scheduling, capacity, timeout logic | Fakes only |
-| Async component | Gateway/worker orchestration and cancellation | Fake ports/in-process gRPC where suitable |
-| Contract | Protobuf compatibility, message mapping, error/status behavior | Generated contracts |
-| Integration | etcd watches/leases, real gRPC, ONNX/Sherpa adapters | Compose/native packages/model fixture |
-| End-to-end | WebSocket → allocation → streaming recognition → final result | Full local stack |
-| Load/accuracy | Sustainable capacity, latency distribution, WER, churn | Independent load generator, corpus, target hardware |
+| Unit | Domain transitions, buffers, queue, admission, batch policy | Fakes only |
+| Async component | Coordinator, cancellation, event-loop ownership | Fake ports |
+| Contract | Protobuf and gRPC order/status semantics | Generated contracts |
+| Native integration | Sherpa adapter and multi-stream decode | Model and native packages |
+| End-to-end | WAV client -> gRPC worker -> Sherpa -> final | Worker process and model |
+| Load/accuracy | Sustainable capacity, latency distribution, WER | Independent load generator and corpus |
 
 ## Acceptance discipline
 
 - A passing unit test does not establish native model compatibility or performance.
-- A local Compose run does not establish production security, high availability, or multi-host behavior.
-- Keep expected values and thresholds in source control, with a note explaining the measurement method and hardware.
-- Do not add per-chunk ACKs, post-forward retries, advanced replay, or new infrastructure without an explicit design decision and testable requirement.
-
+- A local run does not establish production security, high availability, GPU support, or multi-host capacity.
+- Keep measurements reproducible and record hardware, model, versions, configuration, corpus, warm-up, duration, and load-generator headroom.
+- Do not add per-chunk ACKs, post-forward retries, replay, Kafka, Redis, or other infrastructure without an explicit design decision.

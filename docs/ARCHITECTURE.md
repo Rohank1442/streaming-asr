@@ -191,3 +191,4 @@ Use p50/p95/p99 latency, first-partial time, WER, allocation failures, queue del
 - Benchmark provisional limits; define test corpus and WER procedure; clarify deployment target beyond local Compose.
 - Specify TLS/authentication, network exposure, secrets, worker lease TTL/renew interval, load report freshness, and draining behavior before production use.
 
+
