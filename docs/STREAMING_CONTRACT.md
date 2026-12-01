@@ -42,6 +42,8 @@ The local worker defaults to one active utterance, 60 seconds of input audio, an
 
 Each call samples current event loop state without acquiring the inference executor. A full or draining worker can still return status while its gRPC server is accepting calls. The snapshot is advisory. Allocation still checks capacity and lifecycle atomically. The caller applies its own RPC deadline and measures snapshot age using its local monotonic clock from poll start. The provisional RPC timeout is 300 ms.
 
+With discovery enabled, a worker becomes ready after it binds its gRPC listener and registers its leased entry. Shutdown, confirmed lease loss, or an inference stall puts the worker into draining and stops new allocations. On orderly shutdown the worker renews its lease through RPC drain, then revokes it before waiting for remaining native cleanup.
+
 ## Client WebSocket proposal
 
 The gateway slice will implement this proposal after its VAD framing and endpoint behavior are confirmed. The first worker slice uses the gRPC contract above.

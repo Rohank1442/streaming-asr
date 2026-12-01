@@ -114,7 +114,7 @@ Suggested shared packages: `packages/asr_contracts` for versioned `.proto` and g
 | Contract | Protocol Buffers | Selected; schema/version policy not yet exercised |
 | VAD | Silero VAD FP32 using ONNX Runtime | Selected direction; model/package versions unverified |
 | ASR | Sherpa-ONNX with streaming Zipformer RNN-T | Selected direction; exact model and native compatibility unverified |
-| Discovery | etcd; `aetcd` initial async Python-client candidate | Candidate; leases, watches, transactions, reconnect behavior require validation |
+| Discovery | etcd v3 HTTP gateway via `httpx` for worker registration; `aetcd` candidate for gateway discovery | Worker registration uses leased keys; gateway watch and reconnect behavior require validation |
 | Audio/config | NumPy; Pydantic Settings plus YAML | Selected direction; exact schema/precedence unresolved |
 | Dependencies | `uv` | Selected direction; lock/build setup not implemented |
 | Observability | Prometheus, Grafana, structured JSON logs | Selected direction; metric names and dashboards to be implemented |

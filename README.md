@@ -42,6 +42,18 @@ uv run --package asr-worker asr-smoke models/zipformer-en-20m/0.wav --expect-con
 
 The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed under [CC BY 4.0 by OpenSLR](https://www.openslr.org/12). The [upstream model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16) includes the fixture and reference transcript. The smoke check verifies that the stream emits nonempty partial and final transcripts and looks for a known phrase. It is a functional check on one utterance.
 
+## Register with etcd
+
+To enable discovery, point the worker at a local etcd v3 server with its HTTP gateway enabled:
+
+```powershell
+uv run --package asr-worker asr-worker --model-dir $model --etcd-endpoint http://127.0.0.1:2379
+```
+
+The worker reports `STARTING` until the listener and registration are ready. It registers under `/streaming-asr/v1/workers/<instance_id>`. The value contains the process instance ID and the gRPC address used by callers. The listener defaults to loopback. When using a wildcard `--bind-host`, supply a reachable `--advertise-address` such as `worker.local:50051`.
+
+The provisional defaults are a 5 second lease, renewal every 1 second, a 1 second etcd request timeout, and 30 seconds for gRPC drain. The watchdog checks for an outstanding native call every 0.25 seconds and triggers drain if it has run for 2 seconds. These settings have corresponding CLI flags. The drain deadline bounds RPC grace. A native call still owns its stream until it returns, and a permanently stuck call requires a process supervisor restart.
+
 ## Run the worker tests
 
 ```powershell
@@ -49,3 +61,10 @@ uv run pytest -q
 ```
 
 The tests use a deterministic recognizer behind the same local gRPC API. Model files are required only for the separate WAV smoke check.
+
+With an etcd test server running, exercise the real lease API:
+
+```powershell
+$env:ASR_TEST_ETCD_ENDPOINT = 'http://127.0.0.1:2379'
+uv run pytest -q tests/test_etcd_registrar.py
+```
