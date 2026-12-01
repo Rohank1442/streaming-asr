@@ -19,7 +19,8 @@ from asr_worker.domain.errors import (
     WorkerUnavailable,
 )
 from asr_worker.domain.utterance import BYTES_PER_SECOND, CHANNELS, SAMPLE_RATE_HZ, Utterance
-from asr_worker.worker import InferenceWorker, NativeUtterance
+from asr_worker.inference_coordinator import NativeUtterance
+from asr_worker.worker import InferenceWorker
 
 logger = logging.getLogger(__name__)
 _UTTERANCE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")

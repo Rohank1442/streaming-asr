@@ -4,6 +4,9 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from asr_worker.scheduling.batch_policy import FifoBatchPolicy
+
+DEFAULT_BATCH_POLICY = FifoBatchPolicy()
 DEFAULT_MAX_PENDING_AUDIO_MS = 1_000
 
 
@@ -17,6 +20,7 @@ class WorkerSettings:
     finalization_seconds: float = 2.0
     shutdown_grace_seconds: float = 10.0
     max_pending_audio_ms: int = DEFAULT_MAX_PENDING_AUDIO_MS
+    batch_policy: FifoBatchPolicy = DEFAULT_BATCH_POLICY
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:

@@ -7,7 +7,8 @@ import logging
 from pathlib import Path
 
 from asr_worker.bootstrap import serve
-from asr_worker.config import DEFAULT_MAX_PENDING_AUDIO_MS, WorkerSettings
+from asr_worker.config import DEFAULT_BATCH_POLICY, DEFAULT_MAX_PENDING_AUDIO_MS, WorkerSettings
+from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 
 class JsonFormatter(logging.Formatter):
@@ -33,6 +34,18 @@ def main() -> int:
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--port", type=int, default=50051)
     parser.add_argument("--capacity", type=int, default=1)
+    parser.add_argument(
+        "--max-batch-size",
+        type=int,
+        default=DEFAULT_BATCH_POLICY.max_batch_size,
+        help="maximum ready streams per decode call (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--batch-wait-ms",
+        type=float,
+        default=DEFAULT_BATCH_POLICY.batch_wait_ms,
+        help="maximum intentional wait to form a batch in milliseconds (default: %(default)s)",
+    )
     parser.add_argument("--max-audio-seconds", type=int, default=60)
     parser.add_argument(
         "--max-pending-audio-ms",
@@ -43,12 +56,13 @@ def main() -> int:
     parser.add_argument("--inactivity-seconds", type=float, default=5.0)
     parser.add_argument("--finalization-seconds", type=float, default=2.0)
     parser.add_argument("--shutdown-grace-seconds", type=float, default=10.0)
-    args = parser.parse_args()
+    args = vars(parser.parse_args())
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=logging.INFO, handlers=[handler])
     try:
-        asyncio.run(serve(WorkerSettings(**vars(args))))
+        batch_policy = FifoBatchPolicy(args.pop("max_batch_size"), args.pop("batch_wait_ms"))
+        asyncio.run(serve(WorkerSettings(**args, batch_policy=batch_policy)))
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, RuntimeError, ImportError) as exc:

@@ -10,6 +10,7 @@ from asr_contracts.v1.rpc import register_recognition_handler
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.grpc_service import RecognitionService
+from asr_worker.inference_coordinator import InferenceCoordinator
 from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.worker import InferenceWorker
 
@@ -41,7 +42,8 @@ async def serve(settings: WorkerSettings) -> None:
             logger.info("loading Sherpa model from %s", settings.model_dir)
             recognizer = await executor.run(partial(SherpaRecognizer, settings.model_dir))
             logger.info("Sherpa model loaded; creating gRPC worker")
-            worker = InferenceWorker(recognizer, executor, settings.capacity, lifecycle)
+            coordinator = InferenceCoordinator(recognizer, executor, settings.batch_policy)
+            worker = InferenceWorker(coordinator, settings.capacity, lifecycle)
             server = make_server(worker, settings)
             server.add_insecure_port(settings.address)
             await server.start()
@@ -53,6 +55,7 @@ async def serve(settings: WorkerSettings) -> None:
                 lifecycle.start_draining()
                 await server.stop(settings.shutdown_grace_seconds)
                 await worker.wait_for_cleanup()
+                await coordinator.wait_for_idle()
                 cleanup_complete = True
     except asyncio.CancelledError:
         # Ctrl+C cancels the serve task even when the drain finishes successfully.

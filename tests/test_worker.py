@@ -6,6 +6,7 @@ import asyncio
 import tempfile
 import unittest
 import wave
+from collections.abc import Sequence
 from pathlib import Path
 from threading import Event, get_ident
 
@@ -17,7 +18,9 @@ from asr_worker.bootstrap import make_server
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.errors import WorkerFull
 from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.inference_coordinator import InferenceCoordinator
 from asr_worker.inference_executor import InferenceExecutor
+from asr_worker.recognizer import BatchRecognitionStream
 from asr_worker.smoke import transcribe
 from asr_worker.worker import InferenceWorker
 
@@ -50,24 +53,52 @@ class FakeRecognizer:
     def record(self, operation: str) -> None:
         self.calls.append((operation, get_ident()))
 
+    def decode_batch(self, streams: Sequence[BatchRecognitionStream]) -> None:
+        self.record("decode")
+        self.started.set()
+        if not self.unblock.wait(3):
+            raise RuntimeError("test did not unblock the fake recognizer")
+        if self.fail_decode:
+            raise TimeoutError("native recognizer failed")
+        for stream in streams:
+            if not isinstance(stream, FakeStream) or not stream.is_ready():
+                raise AssertionError("batch contains an unready stream")
+            stream.decode()
+
 
 class FakeStream:
     def __init__(self, owner: FakeRecognizer) -> None:
         self.owner = owner
+        self.ready = False
+        self.text = ""
 
-    def accept_audio(self, pcm: bytes) -> str:
+    def feed_audio(self, pcm: bytes) -> None:
         self.owner.record("audio")
         self.owner.audio.append(pcm)
-        self.owner.started.set()
-        if not self.owner.unblock.wait(3):
-            raise RuntimeError("test did not unblock the fake recognizer")
-        if self.owner.fail_decode:
-            raise TimeoutError("native recognizer failed")
-        return "hello"
+        self.ready = True
+
+    def is_ready(self) -> bool:
+        return self.ready
+
+    def get_result(self) -> str:
+        return self.text
+
+    def decode(self) -> None:
+        self.ready = False
+        self.text = "hello"
+
+    def accept_audio(self, pcm: bytes) -> str:
+        self.feed_audio(pcm)
+        self.owner.decode_batch([self])
+        return self.get_result()
+
+    def finish_input(self) -> None:
+        self.text = "hello world"
 
     def finish(self) -> str:
         self.owner.record("finish")
-        return "hello world"
+        self.finish_input()
+        return self.get_result()
 
     def close(self) -> None:
         self.owner.record("close")
@@ -103,7 +134,8 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         settings = WorkerSettings(
             Path("."), inactivity_seconds=0.5, finalization_seconds=0.5, max_pending_audio_ms=60
         )
-        self.worker = InferenceWorker(self.fake, self.executor, settings.capacity, self.lifecycle)
+        self.coordinator = InferenceCoordinator(self.fake, self.executor, settings.batch_policy)
+        self.worker = InferenceWorker(self.coordinator, settings.capacity, self.lifecycle)
         self.server = make_server(self.worker, settings)
         port = self.server.add_insecure_port("127.0.0.1:0")
         self.target = f"127.0.0.1:{port}"
@@ -118,6 +150,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.channel.close()
         await self.server.stop(0)
         await self.worker.wait_for_cleanup()
+        await self.coordinator.wait_for_idle()
 
     async def open_utterance(self) -> grpc.aio.StreamStreamCall:
         call = self.rpc(timeout=3)
@@ -153,7 +186,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call.read()).final.text, "hello world")
         self.assertEqual(await call.code(), grpc.StatusCode.OK)
         self.assertEqual(
-            [name for name, _ in self.fake.calls], ["open", "audio", "finish", "close"]
+            [name for name, _ in self.fake.calls], ["open", "audio", "decode", "finish", "close"]
         )
 
     async def test_open_failure_reports_internal_before_acceptance_and_releases_slot(self) -> None:
@@ -283,7 +316,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         retry.cancel()
 
     async def test_two_streams_share_one_native_thread(self) -> None:
-        worker = InferenceWorker(self.fake, self.executor, 2, self.lifecycle)
+        worker = InferenceWorker(self.coordinator, 2, self.lifecycle)
         first, second = await asyncio.gather(worker.allocate("first"), worker.allocate("second"))
         try:
             await asyncio.gather(worker.accept_audio(first, PCM), worker.accept_audio(second, PCM))
@@ -294,7 +327,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(
-            [operation for operation, _ in self.fake.calls],
+            [operation for operation, _ in self.fake.calls if operation != "decode"],
             ["open", "open", "audio", "audio", "finish", "finish", "close", "close"],
         )
         native_threads = {thread_id for _, thread_id in self.fake.calls}
