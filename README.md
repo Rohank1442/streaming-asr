@@ -30,6 +30,8 @@ Invoke-WebRequest "$source/test_wavs/0.wav" -OutFile "$model/0.wav" -ErrorAction
 uv run --package asr-worker asr-worker --model-dir $model
 ```
 
+Use `--max-pending-audio-ms` to change how much PCM can wait for inference per utterance. The default is 1,000 ms. If a chunk would exceed the limit, the worker fails the utterance with `RESOURCE_EXHAUSTED`.
+
 In a second PowerShell terminal at the repository root, run:
 
 ```powershell

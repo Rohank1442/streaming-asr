@@ -15,14 +15,15 @@ One bidirectional `Recognize` call handles one utterance.
 | 5 | Caller → worker | `FinishUtterance` | Supply the total number of chunks sent, then half-close the request stream. Keep reading responses. |
 | 6 | Worker → caller | Final `Transcript` | Exactly one result on success, followed by OK status. A valid audio stream can have an empty final transcript. |
 
-Partials can arrive between chunks. A partial does not acknowledge any chunk. Gaps, duplicates, omitted sequence or count fields, an empty utterance, extra messages after finish, or an early half-close fail with `FAILED_PRECONDITION`. Invalid format or malformed PCM returns `INVALID_ARGUMENT`. Chunk size, duration, or capacity limits return `RESOURCE_EXHAUSTED`. Inactivity and finalization timeouts return `DEADLINE_EXCEEDED`. A draining worker returns `UNAVAILABLE`. Inference errors return `INTERNAL`. Canceling the call stops the utterance. Its capacity becomes available after native work and cleanup complete.
+Partials can arrive between chunks. A partial does not acknowledge any chunk. Gaps, duplicates, omitted sequence or count fields, an empty utterance, extra messages after finish, or an early half-close fail with `FAILED_PRECONDITION`. Invalid format or malformed PCM returns `INVALID_ARGUMENT`. Chunk size, duration, pending audio, and capacity limits return `RESOURCE_EXHAUSTED`. Inactivity and finalization timeouts return `DEADLINE_EXCEEDED`. A draining worker returns `UNAVAILABLE`. Inference errors return `INTERNAL`. Canceling the call stops the utterance. Its capacity becomes available after native work and cleanup complete.
 
-The local worker defaults to one active utterance, 60 seconds of input audio, a 5 second per-read inactivity timeout, and 2 seconds to half-close and run finalization. The test client applies a deadline to the entire RPC. The worker feeds each chunk through the recognizer before reading the next one, with no separate application audio queue.
+The worker reads and validates incoming audio while inference drains a FIFO queue for each utterance. The queue defaults to 1,000 ms (32,000 bytes) of pending PCM. The chunk already handed to inference is separate from that limit. Overflow fails the utterance and discards its queued audio.
+
+The local worker defaults to one active utterance, 60 seconds of input audio, and a 5 second inactivity timeout while waiting for a request. From receipt of a valid finish request, the worker has 2 seconds to observe the half-close, drain pending audio, and finish inference. The test client applies a deadline to the entire RPC.
 
 ### Planned standalone worker contract
 
 - Keep `Recognize` and its existing message order. In the full worker, `UtteranceAccepted` will mean the worker has reserved capacity and created the native Sherpa stream. If native stream creation fails, the worker returns an error before acceptance and releases the reservation after cleanup.
-- Keep ordered audio and the finish count check. The full worker will buffer pending audio within a per-utterance limit and return `RESOURCE_EXHAUSTED` on overflow. Cancellation continues through the gRPC call lifecycle.
 - Add a separate unary `GetStatus` RPC for the scheduler to poll. It will report worker lifecycle, capacity, active utterances, audio backlog, ready queue depth, and batch activity. Define the message fields, units, and freshness when specifying the status RPC.
 
 ## Client WebSocket proposal
