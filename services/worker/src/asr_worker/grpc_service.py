@@ -9,16 +9,16 @@ import grpc
 
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_worker.config import WorkerSettings
-from asr_worker.utterance import (
-    BYTES_PER_SECOND,
-    CHANNELS,
-    SAMPLE_RATE_HZ,
+from asr_worker.domain.errors import (
     AudioLimitExceeded,
     InvalidAudio,
     InvalidSequence,
-    Utterance,
+    RecognitionTimeout,
+    WorkerFull,
+    WorkerUnavailable,
 )
-from asr_worker.worker import InferenceWorker, NativeUtterance, WorkerDraining, WorkerFull
+from asr_worker.domain.utterance import BYTES_PER_SECOND, CHANNELS, SAMPLE_RATE_HZ, Utterance
+from asr_worker.worker import InferenceWorker, NativeUtterance
 
 logger = logging.getLogger(__name__)
 _UTTERANCE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -46,6 +46,7 @@ class RecognitionService:
             logger.info("received AllocateUtterance", extra={"utterance_id": utterance_id})
             self._validate_format(allocate.audio_format)
             reservation = self._worker.reserve()
+            state.accept()
             logger.info(
                 "worker capacity reserved; sending UtteranceAccepted",
                 extra={"utterance_id": utterance_id},
@@ -53,22 +54,26 @@ class RecognitionService:
             yield pb.RecognizeEvent(utterance_id=utterance_id, accepted=pb.UtteranceAccepted())
             async for event in self._recognize_audio(requests, utterance_id, reservation, state):
                 yield event
+        except (asyncio.CancelledError, GeneratorExit):
+            state.cancel()
+            raise
         except InvalidAudio as exc:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except InvalidSequence as exc:
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
         except (AudioLimitExceeded, WorkerFull) as exc:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, str(exc))
-        except WorkerDraining as exc:
+        except WorkerUnavailable as exc:
             await context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
-        except TimeoutError as exc:
+        except RecognitionTimeout as exc:
             await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, str(exc))
         except Exception:
             logger.exception("recognition failed", extra={"utterance_id": utterance_id})
             await context.abort(grpc.StatusCode.INTERNAL, "recognition failed")
         finally:
+            # Completed or canceled utterances keep their terminal state on cleanup.
+            state.fail()
             if reservation is not None:
-                state.abort()
                 logger.info(
                     "closing recognizer stream and releasing capacity",
                     extra={"utterance_id": utterance_id},
@@ -134,7 +139,7 @@ class RecognitionService:
             async with asyncio.timeout(self._settings.inactivity_seconds):
                 return await anext(requests, None)
         except TimeoutError as exc:
-            raise TimeoutError("audio input timed out") from exc
+            raise RecognitionTimeout("audio input timed out") from exc
 
     async def _finish(
         self, requests: AsyncIterator[pb.RecognizeRequest], reservation: NativeUtterance
@@ -145,7 +150,7 @@ class RecognitionService:
                     raise InvalidSequence("no messages are allowed after FinishUtterance")
                 return await self._worker.finish(reservation)
         except TimeoutError as exc:
-            raise TimeoutError("utterance finalization timed out") from exc
+            raise RecognitionTimeout("utterance finalization timed out") from exc
 
     @staticmethod
     def _validate_format(audio: pb.AudioFormat) -> None:

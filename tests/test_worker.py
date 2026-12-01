@@ -16,6 +16,7 @@ from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc
 from asr_worker.bootstrap import make_server
 from asr_worker.config import WorkerSettings
+from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.smoke import transcribe
 from asr_worker.worker import InferenceWorker
 
@@ -28,6 +29,7 @@ class FakeRecognizer:
         self.started = Event()
         self.unblock = Event()
         self.unblock.set()
+        self.fail_decode = False
 
     def open_stream(self) -> FakeStream:
         return FakeStream(self)
@@ -41,6 +43,8 @@ class FakeStream:
         self.owner.started.set()
         if not self.owner.unblock.wait(3):
             raise RuntimeError("test did not unblock the fake recognizer")
+        if self.owner.fail_decode:
+            raise TimeoutError("native recognizer failed")
         return "hello"
 
     def finish(self) -> str:
@@ -75,12 +79,14 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.fake = FakeRecognizer()
         self.executor = ThreadPoolExecutor(max_workers=1)
+        self.lifecycle = WorkerLifecycle()
         settings = WorkerSettings(Path("."), inactivity_seconds=0.5, finalization_seconds=0.5)
-        self.worker = InferenceWorker(self.fake, self.executor, capacity=settings.capacity)
+        self.worker = InferenceWorker(self.fake, self.executor, settings.capacity, self.lifecycle)
         self.server = make_server(self.worker, settings)
         port = self.server.add_insecure_port("127.0.0.1:0")
         self.target = f"127.0.0.1:{port}"
         await self.server.start()
+        self.lifecycle.mark_ready()
         self.channel = grpc.aio.insecure_channel(self.target)
         self.rpc = recognition_rpc(self.channel)
 
@@ -105,7 +111,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                 audio.writeframes(PCM * 3)
             output: list[str] = []
             final = await transcribe(path, self.target, show=output.append)
-        self.assertEqual(output, ["partial: hello", "final:   hello world"])
+        self.assertEqual(
+            output, ["[client] received partial: hello", "[client] received final:   hello world"]
+        )
         self.assertEqual(final, "hello world")
         self.assertTrue(self.fake.closed.is_set())
 
@@ -157,6 +165,36 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(grpc.aio.AioRpcError) as exc:
             await call.read()
         self.assertEqual(exc.exception.code(), grpc.StatusCode.DEADLINE_EXCEEDED)
+
+    async def test_draining_rejects_new_allocations_and_keeps_accepted_streams(self) -> None:
+        call = await self.open_utterance()
+        self.lifecycle.start_draining()
+
+        rejected = self.rpc(iter([allocate()]), timeout=3)
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await rejected.read()
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.UNAVAILABLE)
+
+        await call.write(chunk())
+        self.assertTrue((await call.read()).HasField("partial"))
+        await call.write(finish())
+        await call.done_writing()
+        self.assertEqual((await call.read()).final.text, "hello world")
+        self.assertEqual(await call.code(), grpc.StatusCode.OK)
+
+    async def test_native_failure_reports_internal_and_releases_capacity(self) -> None:
+        self.fake.fail_decode = True
+        call = await self.open_utterance()
+
+        with self.assertLogs("asr_worker.grpc_service", level="ERROR"):
+            await call.write(chunk())
+            with self.assertRaises(grpc.aio.AioRpcError) as exc:
+                await call.read()
+        self.assertEqual(exc.exception.code(), grpc.StatusCode.INTERNAL)
+        await self.worker.wait_for_cleanup()
+        self.assertTrue(self.fake.closed.is_set())
+        retry = await self.open_utterance()
+        retry.cancel()
 
     async def test_finish_requires_half_close(self) -> None:
         call = await self.open_utterance()

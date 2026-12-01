@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import sherpa_onnx
 
-from asr_worker.utterance import SAMPLE_RATE_HZ
+from asr_worker.domain.utterance import SAMPLE_RATE_HZ
 
 MODEL_FILES = (
     "tokens.txt",

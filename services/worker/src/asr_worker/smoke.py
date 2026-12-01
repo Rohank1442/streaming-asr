@@ -12,7 +12,7 @@ import grpc
 
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc
-from asr_worker.utterance import CHANNELS, SAMPLE_BYTES, SAMPLE_RATE_HZ
+from asr_worker.domain.utterance import CHANNELS, SAMPLE_BYTES, SAMPLE_RATE_HZ
 
 CHUNK_FRAMES = SAMPLE_RATE_HZ // 50
 

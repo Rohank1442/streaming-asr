@@ -8,6 +8,7 @@ import grpc
 
 from asr_contracts.v1.rpc import register_recognition_handler
 from asr_worker.config import WorkerSettings
+from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.grpc_service import RecognitionService
 from asr_worker.worker import InferenceWorker
 
@@ -30,22 +31,39 @@ def make_server(worker: InferenceWorker, settings: WorkerSettings) -> grpc.aio.S
 
 
 async def serve(settings: WorkerSettings) -> None:
-    from asr_worker.sherpa import SherpaRecognizer
+    lifecycle = WorkerLifecycle()
+    cleanup_complete = False
+    try:
+        from asr_worker.sherpa import SherpaRecognizer
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-native") as executor:
-        logger.info("loading Sherpa model from %s", settings.model_dir)
-        recognizer = await asyncio.get_running_loop().run_in_executor(
-            executor, SherpaRecognizer, settings.model_dir
-        )
-        logger.info("Sherpa model loaded; creating gRPC worker")
-        worker = InferenceWorker(recognizer, executor, settings.capacity)
-        server = make_server(worker, settings)
-        server.add_insecure_port(settings.address)
-        await server.start()
-        logger.info("worker listening on %s", settings.address)
-        try:
-            await server.wait_for_termination()
-        finally:
-            worker.start_draining()
-            await server.stop(settings.shutdown_grace_seconds)
-            await worker.wait_for_cleanup()
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-native") as executor:
+            logger.info("loading Sherpa model from %s", settings.model_dir)
+            recognizer = await asyncio.get_running_loop().run_in_executor(
+                executor, SherpaRecognizer, settings.model_dir
+            )
+            logger.info("Sherpa model loaded; creating gRPC worker")
+            worker = InferenceWorker(recognizer, executor, settings.capacity, lifecycle)
+            server = make_server(worker, settings)
+            server.add_insecure_port(settings.address)
+            await server.start()
+            lifecycle.mark_ready()
+            logger.info("worker listening on %s", settings.address)
+            try:
+                await server.wait_for_termination()
+            finally:
+                lifecycle.start_draining()
+                await server.stop(settings.shutdown_grace_seconds)
+                await worker.wait_for_cleanup()
+                cleanup_complete = True
+    except asyncio.CancelledError:
+        # Ctrl+C cancels the serve task even when the drain finishes successfully.
+        if cleanup_complete:
+            lifecycle.mark_stopped()
+        else:
+            lifecycle.mark_failed()
+        raise
+    except Exception:
+        lifecycle.mark_failed()
+        raise
+    else:
+        lifecycle.mark_stopped()
