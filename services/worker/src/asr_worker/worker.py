@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable
 from functools import partial
 
-from asr_worker.domain.errors import InferenceFailed, WorkerFull
+from asr_worker.domain.errors import InferenceFailed, StreamCreationFailed, WorkerFull
 from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.recognizer import Recognizer, RecognitionStream
@@ -20,15 +20,21 @@ class NativeUtterance:
         self._stream: RecognitionStream | None = None
         self.cleanup_task: asyncio.Task[None] | None = None
 
-    def accept_audio(self, recognizer: Recognizer, pcm: bytes) -> str:
-        if self._stream is None:
-            self._stream = recognizer.open_stream()
-        return self._stream.accept_audio(pcm)
+    def open(self, recognizer: Recognizer) -> None:
+        if self._stream is not None:
+            raise RuntimeError("native stream is already open")
+        self._stream = recognizer.open_stream()
+
+    def accept_audio(self, pcm: bytes) -> str:
+        return self._require_stream().accept_audio(pcm)
 
     def finish(self) -> str:
+        return self._require_stream().finish()
+
+    def _require_stream(self) -> RecognitionStream:
         if self._stream is None:
             raise RuntimeError("native stream was not opened")
-        return self._stream.finish()
+        return self._stream
 
     def close(self) -> None:
         stream, self._stream = self._stream, None
@@ -53,15 +59,25 @@ class InferenceWorker:
         self._active = 0
         self._cleanup: set[asyncio.Task[None]] = set()
 
-    def reserve(self) -> NativeUtterance:
+    async def allocate(self, utterance_id: str) -> NativeUtterance:
+        """Reserve capacity and open native state before handing ownership to the caller."""
         self._lifecycle.require_ready()
         if self._active >= self._capacity:
             raise WorkerFull("worker has no available recognition slots")
+        utterance = NativeUtterance()
         self._active += 1
-        return NativeUtterance()
+        try:
+            await self._executor.run(partial(utterance.open, self._recognizer))
+        except asyncio.CancelledError:
+            self.start_cleanup(utterance, utterance_id)
+            raise
+        except Exception as exc:
+            self.start_cleanup(utterance, utterance_id)
+            raise StreamCreationFailed("could not open native recognition stream") from exc
+        return utterance
 
     async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
-        return await self._run_inference(partial(utterance.accept_audio, self._recognizer, pcm))
+        return await self._run_inference(partial(utterance.accept_audio, pcm))
 
     async def finish(self, utterance: NativeUtterance) -> str:
         return await self._run_inference(utterance.finish)

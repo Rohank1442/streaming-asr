@@ -14,6 +14,7 @@ from asr_worker.domain.errors import (
     InvalidAudio,
     InvalidSequence,
     RecognitionTimeout,
+    StreamCreationFailed,
     WorkerFull,
     WorkerUnavailable,
 )
@@ -48,10 +49,10 @@ class RecognitionService:
             utterance_id = allocate.utterance_id
             logger.info("received AllocateUtterance", extra={"utterance_id": utterance_id})
             self._validate_format(allocate.audio_format)
-            reservation = self._worker.reserve()
+            reservation = await self._worker.allocate(utterance_id)
             state.accept()
             logger.info(
-                "worker capacity reserved; sending UtteranceAccepted",
+                "worker capacity reserved and native stream open; sending UtteranceAccepted",
                 extra={"utterance_id": utterance_id},
             )
             await context.write(
@@ -76,6 +77,11 @@ class RecognitionService:
             await context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
         except RecognitionTimeout as exc:
             await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, str(exc))
+        except StreamCreationFailed as exc:
+            logger.exception(
+                "could not allocate recognition stream", extra={"utterance_id": utterance_id}
+            )
+            await context.abort(grpc.StatusCode.INTERNAL, str(exc))
         except Exception:
             logger.exception("recognition failed", extra={"utterance_id": utterance_id})
             await context.abort(grpc.StatusCode.INTERNAL, "recognition failed")

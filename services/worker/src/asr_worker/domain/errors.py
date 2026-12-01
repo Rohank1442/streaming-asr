@@ -31,3 +31,7 @@ class RecognitionTimeout(TimeoutError):
 
 class InferenceFailed(RuntimeError):
     """A native recognition operation failed unexpectedly."""
+
+
+class StreamCreationFailed(InferenceFailed):
+    """The worker could not create native state for a new utterance."""

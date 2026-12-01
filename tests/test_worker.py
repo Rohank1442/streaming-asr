@@ -27,15 +27,24 @@ PCM = b"\0\0" * 320
 class FakeRecognizer:
     def __init__(self) -> None:
         self.closed = Event()
+        self.opening = Event()
+        self.allow_open = Event()
+        self.allow_open.set()
         self.started = Event()
         self.unblock = Event()
         self.unblock.set()
+        self.fail_open = False
         self.fail_decode = False
         self.calls: list[tuple[str, int]] = []
         self.audio: list[bytes] = []
 
     def open_stream(self) -> FakeStream:
         self.record("open")
+        self.opening.set()
+        if not self.allow_open.wait(3):
+            raise RuntimeError("test did not unblock stream creation")
+        if self.fail_open:
+            raise RuntimeError("native stream creation failed")
         return FakeStream(self)
 
     def record(self, operation: str) -> None:
@@ -104,6 +113,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.rpc = recognition_rpc(self.channel)
 
     async def asyncTearDown(self) -> None:
+        self.fake.allow_open.set()
         self.fake.unblock.set()
         await self.channel.close()
         await self.server.stop(0)
@@ -114,6 +124,68 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await call.write(allocate())
         self.assertTrue((await call.read()).HasField("accepted"))
         return call
+
+    async def expect_allocation_error(self, code: grpc.StatusCode) -> grpc.aio.AioRpcError:
+        call = self.rpc(iter([allocate()]), timeout=3)
+        with self.assertRaises(grpc.aio.AioRpcError) as exc:
+            await call.read()
+        self.assertEqual(exc.exception.code(), code)
+        return exc.exception
+
+    async def test_acceptance_waits_for_stream_open_and_reserves_capacity(self) -> None:
+        self.fake.allow_open.clear()
+        call = self.rpc(timeout=3)
+        await call.write(allocate())
+        acceptance = asyncio.create_task(call.read())
+        try:
+            self.assertTrue(await asyncio.to_thread(self.fake.opening.wait, 1))
+            await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+            self.assertFalse(acceptance.done())
+            self.assertEqual([name for name, _ in self.fake.calls], ["open"])
+        finally:
+            self.fake.allow_open.set()
+
+        self.assertTrue((await acceptance).HasField("accepted"))
+        await call.write(chunk())
+        await call.write(finish())
+        await call.done_writing()
+        self.assertTrue((await call.read()).HasField("partial"))
+        self.assertEqual((await call.read()).final.text, "hello world")
+        self.assertEqual(await call.code(), grpc.StatusCode.OK)
+        self.assertEqual(
+            [name for name, _ in self.fake.calls], ["open", "audio", "finish", "close"]
+        )
+
+    async def test_open_failure_reports_internal_before_acceptance_and_releases_slot(self) -> None:
+        self.fake.fail_open = True
+        with self.assertLogs("asr_worker.grpc_service", level="ERROR"):
+            error = await self.expect_allocation_error(grpc.StatusCode.INTERNAL)
+        self.assertEqual(error.details(), "could not open native recognition stream")
+        await self.worker.wait_for_cleanup()
+        self.assertEqual([name for name, _ in self.fake.calls], ["open"])
+
+        self.fake.fail_open = False
+        retry = await self.open_utterance()
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        retry.cancel()
+
+    async def test_canceling_during_open_releases_capacity_after_stream_closes(self) -> None:
+        self.fake.allow_open.clear()
+        call = self.rpc(timeout=3)
+        await call.write(allocate())
+        self.assertTrue(await asyncio.to_thread(self.fake.opening.wait, 1))
+        call.cancel()
+        self.assertEqual(await call.code(), grpc.StatusCode.CANCELLED)
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        self.assertFalse(self.fake.closed.is_set())
+
+        self.fake.allow_open.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual([name for name, _ in self.fake.calls], ["open", "close"])
+        retry = await self.open_utterance()
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
+        retry.cancel()
 
     async def test_smoke_client_receives_partial_then_final(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -161,10 +233,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
         call.cancel()
 
-        rejected = self.rpc(iter([allocate()]), timeout=3)
-        with self.assertRaises(grpc.aio.AioRpcError) as exc:
-            await rejected.read()
-        self.assertEqual(exc.exception.code(), grpc.StatusCode.RESOURCE_EXHAUSTED)
+        await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
         self.assertFalse(self.fake.closed.is_set())
 
         self.fake.unblock.set()
@@ -215,7 +284,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_two_streams_share_one_native_thread(self) -> None:
         worker = InferenceWorker(self.fake, self.executor, 2, self.lifecycle)
-        first, second = worker.reserve(), worker.reserve()
+        first, second = await asyncio.gather(worker.allocate("first"), worker.allocate("second"))
         try:
             await asyncio.gather(worker.accept_audio(first, PCM), worker.accept_audio(second, PCM))
             await asyncio.gather(worker.finish(first), worker.finish(second))
@@ -226,7 +295,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             [operation for operation, _ in self.fake.calls],
-            ["open", "audio", "open", "audio", "finish", "finish", "close", "close"],
+            ["open", "open", "audio", "audio", "finish", "finish", "close", "close"],
         )
         native_threads = {thread_id for _, thread_id in self.fake.calls}
         self.assertEqual(len(native_threads), 1)
@@ -234,7 +303,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_canceling_cleanup_wait_does_not_cancel_owned_cleanup(self) -> None:
         self.fake.unblock.clear()
-        utterance = self.worker.reserve()
+        utterance = await self.worker.allocate("test")
         audio = asyncio.create_task(self.worker.accept_audio(utterance, PCM))
         try:
             self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
@@ -253,17 +322,17 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(cleanup.done())
             self.assertFalse(self.fake.closed.is_set())
             with self.assertRaises(WorkerFull):
-                self.worker.reserve()
+                await self.worker.allocate("blocked")
         finally:
             self.fake.unblock.set()
             await self.worker.start_cleanup(utterance, "test")
 
         self.assertTrue(self.fake.closed.is_set())
         self.assertEqual([operation for operation, _ in self.fake.calls].count("close"), 1)
-        replacement = self.worker.reserve()
+        replacement = await self.worker.allocate("replacement")
         try:
             with self.assertRaises(WorkerFull):
-                self.worker.reserve()
+                await self.worker.allocate("blocked")
         finally:
             await self.worker.start_cleanup(replacement, "replacement")
 
@@ -278,10 +347,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         call = await self.open_utterance()
         self.lifecycle.start_draining()
 
-        rejected = self.rpc(iter([allocate()]), timeout=3)
-        with self.assertRaises(grpc.aio.AioRpcError) as exc:
-            await rejected.read()
-        self.assertEqual(exc.exception.code(), grpc.StatusCode.UNAVAILABLE)
+        await self.expect_allocation_error(grpc.StatusCode.UNAVAILABLE)
 
         await call.write(chunk())
         self.assertTrue((await call.read()).HasField("partial"))
