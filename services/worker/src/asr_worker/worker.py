@@ -2,12 +2,23 @@
 
 import asyncio
 import logging
+from dataclasses import dataclass
 
 from asr_worker.domain.errors import StreamCreationFailed, WorkerFull
-from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
 from asr_worker.inference_coordinator import InferenceCoordinator, NativeUtterance
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerStatus:
+    state: WorkerState
+    capacity: int
+    occupied_slots: int
+    pending_audio_bytes: int
+    ready_queue_depth: int
+    active_batch_size: int
 
 
 class InferenceWorker:
@@ -24,6 +35,16 @@ class InferenceWorker:
         self._lifecycle = lifecycle
         self._active = 0
         self._cleanup: set[asyncio.Task[None]] = set()
+
+    def status(self, *, pending_audio_bytes: int) -> WorkerStatus:
+        return WorkerStatus(
+            state=self._lifecycle.state,
+            capacity=self._capacity,
+            occupied_slots=self._active,
+            pending_audio_bytes=pending_audio_bytes,
+            ready_queue_depth=self._coordinator.ready_queue_depth,
+            active_batch_size=self._coordinator.active_batch_size,
+        )
 
     async def allocate(self, utterance_id: str) -> NativeUtterance:
         """Reserve capacity and open native state before handing ownership to the caller."""

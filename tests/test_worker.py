@@ -13,7 +13,7 @@ from threading import Event, get_ident
 import grpc
 
 from asr_contracts.v1 import recognition_pb2 as pb
-from asr_contracts.v1.rpc import recognition_rpc
+from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
 from asr_worker.bootstrap import make_server
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.errors import WorkerFull
@@ -160,6 +160,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.lifecycle.mark_ready()
         self.channel = grpc.aio.insecure_channel(self.target)
         self.rpc = recognition_rpc(self.channel)
+        self.status_rpc = worker_status_rpc(self.channel)
 
     async def asyncTearDown(self) -> None:
         self.fake.allow_open.set()
@@ -183,6 +184,59 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(exc.exception.code(), code)
         return exc.exception
 
+    async def status(self) -> pb.GetStatusResponse:
+        return await self.status_rpc(pb.GetStatusRequest(), timeout=1)
+
+    async def status_with_pending_bytes(self, pending: int) -> pb.GetStatusResponse:
+        async with asyncio.timeout(2):
+            while True:
+                snapshot = await self.status()
+                if snapshot.pending_audio_bytes == pending:
+                    return snapshot
+                await asyncio.sleep(0.01)
+
+    async def test_status_reports_load_and_draining_while_decode_is_blocked(self) -> None:
+        self.assertEqual(
+            await self.status(),
+            pb.GetStatusResponse(state=pb.WORKER_LIFECYCLE_STATE_READY, capacity=1),
+        )
+
+        self.fake.unblock.clear()
+        call = await self.open_utterance()
+        await call.write(chunk())
+        self.assertTrue(await asyncio.to_thread(self.fake.started.wait, 1))
+        await call.write(chunk(1))
+        await call.write(chunk(2))
+        self.assertEqual(
+            await self.status_with_pending_bytes(2 * len(PCM)),
+            pb.GetStatusResponse(
+                state=pb.WORKER_LIFECYCLE_STATE_READY,
+                capacity=1,
+                occupied_slots=1,
+                pending_audio_bytes=2 * len(PCM),
+                active_batch_size=1,
+            ),
+        )
+
+        self.lifecycle.start_draining()
+        await self.expect_allocation_error(grpc.StatusCode.UNAVAILABLE)
+        draining = await self.status()
+        self.assertEqual(draining.state, pb.WORKER_LIFECYCLE_STATE_DRAINING)
+        self.assertEqual(draining.occupied_slots, 1)
+        self.assertEqual(draining.active_batch_size, 1)
+
+        call.cancel()
+        canceled = await self.status_with_pending_bytes(0)
+        self.assertEqual(canceled.occupied_slots, 1)
+        self.assertEqual(canceled.active_batch_size, 1)
+        self.fake.unblock.set()
+        self.assertTrue(await asyncio.to_thread(self.fake.closed.wait, 1))
+        await self.worker.wait_for_cleanup()
+        self.assertEqual(
+            await self.status(),
+            pb.GetStatusResponse(state=pb.WORKER_LIFECYCLE_STATE_DRAINING, capacity=1),
+        )
+
     async def test_acceptance_waits_for_stream_open_and_reserves_capacity(self) -> None:
         self.fake.allow_open.clear()
         call = self.rpc(timeout=3)
@@ -193,6 +247,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
             await self.expect_allocation_error(grpc.StatusCode.RESOURCE_EXHAUSTED)
             self.assertFalse(acceptance.done())
             self.assertEqual([name for name, _ in self.fake.calls], ["open"])
+            status = await self.status()
+            self.assertEqual(status.occupied_slots, 1)
+            self.assertEqual(status.active_batch_size, 0)
         finally:
             self.fake.allow_open.set()
 
@@ -210,7 +267,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_open_failure_reports_internal_before_acceptance_and_releases_slot(self) -> None:
         self.fake.fail_open = True
-        with self.assertLogs("asr_worker.grpc_service", level="ERROR"):
+        with self.assertLogs("asr_worker.recognition_session", level="ERROR"):
             error = await self.expect_allocation_error(grpc.StatusCode.INTERNAL)
         self.assertEqual(error.details(), "could not open native recognition stream")
         await self.worker.wait_for_cleanup()
@@ -412,7 +469,7 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.fake.fail_decode = True
         call = await self.open_utterance()
 
-        with self.assertLogs("asr_worker.grpc_service", level="ERROR"):
+        with self.assertLogs("asr_worker.recognition_session", level="ERROR"):
             await call.write(chunk())
             with self.assertRaises(grpc.aio.AioRpcError) as exc:
                 await call.read()

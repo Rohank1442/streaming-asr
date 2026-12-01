@@ -6,12 +6,13 @@ from functools import partial
 
 import grpc
 
-from asr_contracts.v1.rpc import register_recognition_handler
+from asr_contracts.v1.rpc import register_worker_handlers
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.lifecycle import WorkerLifecycle
 from asr_worker.grpc_service import RecognitionService
 from asr_worker.inference_coordinator import InferenceCoordinator
 from asr_worker.inference_executor import InferenceExecutor
+from asr_worker.recognition_session import RecognitionApplication
 from asr_worker.worker import InferenceWorker
 
 MAX_MESSAGE_BYTES = 1024 * 1024
@@ -25,10 +26,11 @@ def make_server(worker: InferenceWorker, settings: WorkerSettings) -> grpc.aio.S
             ("grpc.max_receive_message_length", MAX_MESSAGE_BYTES),
             ("grpc.max_send_message_length", MAX_MESSAGE_BYTES),
         ),
-        # Include room to send structured rejections under ordinary overload.
+        # Leave room for status requests and structured allocation rejections.
         maximum_concurrent_rpcs=settings.capacity + 8,
     )
-    register_recognition_handler(server, RecognitionService(worker, settings).recognize)
+    service = RecognitionService(RecognitionApplication(worker, settings))
+    register_worker_handlers(server, service.recognize, service.get_status)
     return server
 
 

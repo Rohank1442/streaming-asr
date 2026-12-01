@@ -4,6 +4,7 @@ package streaming_asr.worker.v1;
 
 service RecognitionWorker {
   rpc Recognize(stream RecognizeRequest) returns (stream RecognizeEvent);
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
 }
 
 enum AudioEncoding {
@@ -52,4 +53,24 @@ message RecognizeEvent {
     Transcript partial = 3;
     Transcript final = 4;
   }
+}
+
+enum WorkerLifecycleState {
+  WORKER_LIFECYCLE_STATE_UNSPECIFIED = 0;
+  WORKER_LIFECYCLE_STATE_STARTING = 1;
+  WORKER_LIFECYCLE_STATE_READY = 2;
+  WORKER_LIFECYCLE_STATE_DRAINING = 3;
+  WORKER_LIFECYCLE_STATE_STOPPED = 4;
+  WORKER_LIFECYCLE_STATE_FAILED = 5;
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  WorkerLifecycleState state = 1;
+  uint32 capacity = 2;
+  uint32 occupied_slots = 3;
+  uint64 pending_audio_bytes = 4;
+  uint32 ready_queue_depth = 5;
+  uint32 active_batch_size = 6;
 }

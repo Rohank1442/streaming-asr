@@ -171,11 +171,14 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.coordinator, "_mark_ready", side_effect=signal_enqueue):
             pending = asyncio.create_task(self.coordinator.accept_audio(first, b"\x01\0"))
             await asyncio.wait_for(enqueued.wait(), 1)
+            self.assertEqual(self.coordinator.ready_queue_depth, 1)
+            self.assertEqual(self.coordinator.active_batch_size, 0)
             pending.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await pending
 
         await asyncio.wait_for(self.coordinator.wait_for_idle(), 0.5)
+        self.assertEqual(self.coordinator.ready_queue_depth, 0)
         self.assertEqual(self.recognizer.batches, [])
 
     async def test_canceling_one_batch_member_discards_its_result_and_requeue(self) -> None:
@@ -185,6 +188,7 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         surviving = asyncio.create_task(self.coordinator.accept_audio(second, b"\x01\0"))
         try:
             self.assertTrue(await asyncio.to_thread(self.recognizer.decode_started.wait, 1))
+            self.assertEqual(self.coordinator.active_batch_size, 2)
             canceled.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await canceled
@@ -193,6 +197,7 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(await asyncio.wait_for(surviving, 2), "stream 1 step 1")
         await self.coordinator.wait_for_idle()
+        self.assertEqual(self.coordinator.active_batch_size, 0)
         self.assertEqual(self.recognizer.batches, [[0, 1]])
 
     async def test_failed_batch_does_not_stop_other_utterances(self) -> None:

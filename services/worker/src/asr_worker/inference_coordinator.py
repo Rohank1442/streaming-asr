@@ -62,6 +62,15 @@ class InferenceCoordinator:
         self._pending: dict[NativeUtterance, _DecodeWork] = {}
         self._changed = asyncio.Event()
         self._dispatcher: asyncio.Task[None] | None = None
+        self._active_batch_size = 0
+
+    @property
+    def ready_queue_depth(self) -> int:
+        return len(self._ready)
+
+    @property
+    def active_batch_size(self) -> int:
+        return self._active_batch_size
 
     async def open(self, utterance: NativeUtterance) -> None:
         await self._executor.run(partial(utterance.open, self._recognizer))
@@ -174,6 +183,7 @@ class InferenceCoordinator:
                     selected.append((handle, work))
             if not selected:
                 return None
+            self._active_batch_size = len(selected)
             return partial(self._decode_batch, [handle for handle, _ in selected])
 
         try:
@@ -182,6 +192,8 @@ class InferenceCoordinator:
             for _, work in selected:
                 self._fail(work, "native batch decode failed", exc)
             return
+        finally:
+            self._active_batch_size = 0
         if results is None:
             return
 
