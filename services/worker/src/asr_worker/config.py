@@ -3,11 +3,13 @@
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 DEFAULT_BATCH_POLICY = FifoBatchPolicy()
 DEFAULT_MAX_PENDING_AUDIO_MS = 1_000
+DEFAULT_SHUTDOWN_GRACE_SECONDS = 30.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,9 +20,17 @@ class WorkerSettings:
     max_audio_seconds: int = 60
     inactivity_seconds: float = 5.0
     finalization_seconds: float = 2.0
-    shutdown_grace_seconds: float = 10.0
+    shutdown_grace_seconds: float = DEFAULT_SHUTDOWN_GRACE_SECONDS
     max_pending_audio_ms: int = DEFAULT_MAX_PENDING_AUDIO_MS
     batch_policy: FifoBatchPolicy = DEFAULT_BATCH_POLICY
+    bind_host: str = "127.0.0.1"
+    advertise_address: str | None = None
+    etcd_endpoint: str | None = None
+    etcd_lease_ttl_seconds: int = 5
+    etcd_renew_interval_seconds: float = 1.0
+    etcd_request_timeout_seconds: float = 1.0
+    watchdog_interval_seconds: float = 0.25
+    inference_stall_seconds: float = 2.0
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -29,11 +39,62 @@ class WorkerSettings:
             raise ValueError("capacity and max_audio_seconds must be positive")
         if type(self.max_pending_audio_ms) is not int or self.max_pending_audio_ms < 1:
             raise ValueError("max_pending_audio_ms must be a positive integer")
-        for setting in ("inactivity_seconds", "finalization_seconds", "shutdown_grace_seconds"):
+        if type(self.etcd_lease_ttl_seconds) is not int or self.etcd_lease_ttl_seconds < 1:
+            raise ValueError("etcd_lease_ttl_seconds must be a positive integer")
+        for setting in (
+            "inactivity_seconds",
+            "finalization_seconds",
+            "shutdown_grace_seconds",
+            "etcd_renew_interval_seconds",
+            "etcd_request_timeout_seconds",
+            "watchdog_interval_seconds",
+            "inference_stall_seconds",
+        ):
             value = getattr(self, setting)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{setting} must be finite and positive")
+        if self.etcd_renew_interval_seconds >= self.etcd_lease_ttl_seconds:
+            raise ValueError("etcd_renew_interval_seconds must be shorter than the lease TTL")
+        if not self.bind_host or any(char.isspace() for char in self.bind_host):
+            raise ValueError("bind_host must be a hostname or IP address")
+        if self.etcd_endpoint is not None:
+            url = urlsplit(self.etcd_endpoint)
+            if (
+                url.scheme not in ("http", "https")
+                or not url.hostname
+                or not url.port
+                or url.username is not None
+                or url.path not in ("", "/")
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError("etcd_endpoint must be an HTTP(S) URL with a host and port")
+            self._validate_advertise_address(self.registration_address)
+        elif self.advertise_address is not None:
+            self._validate_advertise_address(self.advertise_address)
 
     @property
     def address(self) -> str:
-        return f"127.0.0.1:{self.port}"
+        host = self.bind_host
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        return f"{host}:{self.port}"
+
+    @property
+    def registration_address(self) -> str:
+        return self.advertise_address if self.advertise_address is not None else self.address
+
+    @staticmethod
+    def _validate_advertise_address(address: str) -> None:
+        url = urlsplit(f"//{address}")
+        if (
+            not url.hostname
+            or not url.port
+            or url.hostname in ("0.0.0.0", "::", "*")
+            or url.username is not None
+            or url.path
+            or url.query
+            or url.fragment
+            or any(char.isspace() for char in address)
+        ):
+            raise ValueError("advertise_address must be a reachable host and port")

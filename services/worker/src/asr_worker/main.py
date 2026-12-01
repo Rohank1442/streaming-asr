@@ -7,7 +7,12 @@ import logging
 from pathlib import Path
 
 from asr_worker.bootstrap import serve
-from asr_worker.config import DEFAULT_BATCH_POLICY, DEFAULT_MAX_PENDING_AUDIO_MS, WorkerSettings
+from asr_worker.config import (
+    DEFAULT_BATCH_POLICY,
+    DEFAULT_MAX_PENDING_AUDIO_MS,
+    DEFAULT_SHUTDOWN_GRACE_SECONDS,
+    WorkerSettings,
+)
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 
@@ -21,7 +26,7 @@ class JsonFormatter(logging.Formatter):
         }
         if hasattr(record, "utterance_id"):
             values["utterance_id"] = record.utterance_id
-        for field in ("chunk_sequence", "expected_chunk_count"):
+        for field in ("instance_id", "chunk_sequence", "expected_chunk_count"):
             if hasattr(record, field):
                 values[field] = getattr(record, field)
         if record.exc_info:
@@ -33,6 +38,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--port", type=int, default=50051)
+    parser.add_argument("--bind-host", default=argparse.SUPPRESS)
+    parser.add_argument("--advertise-address", default=argparse.SUPPRESS)
     parser.add_argument("--capacity", type=int, default=1)
     parser.add_argument(
         "--max-batch-size",
@@ -55,7 +62,19 @@ def main() -> int:
     )
     parser.add_argument("--inactivity-seconds", type=float, default=5.0)
     parser.add_argument("--finalization-seconds", type=float, default=2.0)
-    parser.add_argument("--shutdown-grace-seconds", type=float, default=10.0)
+    parser.add_argument(
+        "--shutdown-grace-seconds", type=float, default=DEFAULT_SHUTDOWN_GRACE_SECONDS
+    )
+    parser.add_argument(
+        "--etcd-endpoint",
+        default=argparse.SUPPRESS,
+        help="etcd v3 HTTP(S) endpoint, for example http://127.0.0.1:2379",
+    )
+    parser.add_argument("--etcd-lease-ttl-seconds", type=int, default=argparse.SUPPRESS)
+    parser.add_argument("--etcd-renew-interval-seconds", type=float, default=argparse.SUPPRESS)
+    parser.add_argument("--etcd-request-timeout-seconds", type=float, default=argparse.SUPPRESS)
+    parser.add_argument("--watchdog-interval-seconds", type=float, default=argparse.SUPPRESS)
+    parser.add_argument("--inference-stall-seconds", type=float, default=argparse.SUPPRESS)
     args = vars(parser.parse_args())
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -66,7 +85,7 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
-        logging.getLogger(__name__).error("worker startup failed: %s", exc)
+        logging.getLogger(__name__).error("worker failed: %s", exc)
         return 1
     return 0
 

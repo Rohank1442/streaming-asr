@@ -1,0 +1,110 @@
+"""Start, supervise, and drain a worker listener and its discovery lease."""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from typing import Protocol
+
+from asr_worker.config import WorkerSettings
+from asr_worker.domain.lifecycle import WorkerLifecycle
+from asr_worker.worker_registration import WorkerRegistration
+
+logger = logging.getLogger(__name__)
+
+
+class WorkerServer(Protocol):
+    def add_insecure_port(self, address: str) -> int: ...
+
+    async def start(self) -> None: ...
+
+    async def wait_for_termination(self) -> bool: ...
+
+    async def stop(self, grace: float | None) -> None: ...
+
+
+class InferenceStalled(RuntimeError):
+    """A submitted native call exceeded the configured stall threshold."""
+
+
+async def watch_inference(
+    active_since: Callable[[], float | None], *, poll_seconds: float, stall_seconds: float
+) -> None:
+    loop = asyncio.get_running_loop()
+    while True:
+        await asyncio.sleep(poll_seconds)
+        started_at = active_since()
+        if started_at is not None and loop.time() - started_at >= stall_seconds:
+            raise InferenceStalled(f"native inference call exceeded {stall_seconds:g} seconds")
+
+
+async def run_worker(
+    server: WorkerServer,
+    lifecycle: WorkerLifecycle,
+    settings: WorkerSettings,
+    *,
+    instance_id: str,
+    active_since: Callable[[], float | None],
+    wait_for_cleanup: Callable[[], Awaitable[None]],
+    registration: WorkerRegistration | None = None,
+) -> None:
+    """Wait for shutdown or a supervisor failure, then drain through one path."""
+    ready = False
+    failed = False
+    tasks: list[asyncio.Task[None]] = []
+    context = {"instance_id": instance_id}
+
+    async def wait_for_server() -> None:
+        await server.wait_for_termination()
+
+    try:
+        if server.add_insecure_port(settings.address) != settings.port:
+            raise RuntimeError(f"could not bind worker listener at {settings.address}")
+        await server.start()
+        if registration is not None:
+            await registration.register()
+            tasks.append(asyncio.create_task(registration.maintain()))
+        lifecycle.mark_ready()
+        ready = True
+        logger.info("worker listening on %s", settings.address, extra=context)
+        tasks.append(asyncio.create_task(wait_for_server()))
+        tasks.append(
+            asyncio.create_task(
+                watch_inference(
+                    active_since,
+                    poll_seconds=settings.watchdog_interval_seconds,
+                    stall_seconds=settings.inference_stall_seconds,
+                )
+            )
+        )
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in tasks:
+            if task in done:
+                task.result()
+    except Exception:
+        failed = True
+        logger.exception("worker runtime failed", extra=context)
+        raise
+    finally:
+        if ready:
+            lifecycle.start_draining()
+            logger.info("worker draining", extra=context)
+        else:
+            lifecycle.mark_failed()
+        try:
+            try:
+                await server.stop(settings.shutdown_grace_seconds if ready else None)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                if registration is not None:
+                    await registration.close()
+            await wait_for_cleanup()
+        except BaseException:
+            lifecycle.mark_failed()
+            raise
+        if ready and not failed:
+            lifecycle.mark_stopped()
+            logger.info("worker stopped", extra=context)
+        else:
+            lifecycle.mark_failed()

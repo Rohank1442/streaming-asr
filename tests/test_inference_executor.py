@@ -32,9 +32,12 @@ class InferenceExecutorTests(unittest.IsolatedAsyncioTestCase):
                 running = asyncio.create_task(executor.run(first_call))
                 try:
                     await asyncio.wait_for(started.wait(), 2)
+                    started_at = executor.active_since
+                    self.assertIsNotNone(started_at)
                     running.cancel()
                     with self.assertRaises(asyncio.CancelledError):
                         await running
+                    self.assertEqual(executor.active_since, started_at)
 
                     waiting = asyncio.create_task(executor.run(canceled_call))
                     following = asyncio.create_task(executor.run(next_call))
@@ -48,6 +51,7 @@ class InferenceExecutorTests(unittest.IsolatedAsyncioTestCase):
                     unblock.set()
 
                 self.assertEqual(await asyncio.wait_for(following, 2), "done")
+                self.assertIsNone(executor.active_since)
                 self.assertEqual(submit.call_count, 2)
 
         canceled_call.assert_not_called()
