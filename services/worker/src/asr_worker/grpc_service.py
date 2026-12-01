@@ -95,10 +95,6 @@ class RecognitionService:
                     extra={"utterance_id": utterance_id},
                 )
                 await asyncio.shield(self._worker.start_cleanup(reservation, utterance_id))
-                logger.info(
-                    "recognizer stream closed; capacity released",
-                    extra={"utterance_id": utterance_id},
-                )
 
     async def _recognize_audio(
         self,

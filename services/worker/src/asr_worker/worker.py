@@ -65,6 +65,7 @@ class InferenceWorker:
             logger.exception("recognizer cleanup failed", extra={"utterance_id": utterance_id})
         finally:
             self._active -= 1
+            logger.info("worker capacity released", extra={"utterance_id": utterance_id})
 
     async def wait_for_cleanup(self) -> None:
         while self._cleanup:
