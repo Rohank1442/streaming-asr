@@ -30,6 +30,24 @@ class InferenceExecutor:
 
     async def run(self, operation: Callable[[], Result]) -> Result:
         await self._slot.acquire()
+        return await self._submit(operation)
+
+    async def run_prepared(
+        self, prepare: Callable[[], Callable[[], Result] | None]
+    ) -> Result | None:
+        """Choose work on the event loop once the native slot is available."""
+        await self._slot.acquire()
+        try:
+            operation = prepare()
+        except BaseException:
+            self._slot.release()
+            raise
+        if operation is None:
+            self._slot.release()
+            return None
+        return await self._submit(operation)
+
+    async def _submit(self, operation: Callable[[], Result]) -> Result:
         try:
             pending = asyncio.get_running_loop().run_in_executor(self._pool, operation)
         except BaseException:
