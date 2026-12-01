@@ -27,9 +27,20 @@ After the client half-closes and accepted audio drains, the worker adds the mode
 
 The local worker defaults to one active utterance, 60 seconds of input audio, and a 5 second inactivity timeout while waiting for a request. From receipt of a valid finish request, the worker has 2 seconds to observe the half-close, drain pending audio, and finish inference. The test client applies a deadline to the entire RPC.
 
-### Planned standalone worker contract
+### Worker status
 
-- Add a separate unary `GetStatus` RPC for the scheduler to poll. It will report worker lifecycle, capacity, active utterances, audio backlog, ready queue depth, and batch activity. Define the message fields, units, and freshness when specifying the status RPC.
+`RecognitionWorker.GetStatus` is a unary RPC with an empty `GetStatusRequest`. It returns one `GetStatusResponse` snapshot for the worker process.
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `state` | lifecycle enum | Starting, ready, draining, stopped, or failed. Only ready workers admit new utterances. |
+| `capacity` | slots | Configured limit on reserved utterances. |
+| `occupied_slots` | slots | Reservations held during native stream opening, recognition, finalization, or cleanup. |
+| `pending_audio_bytes` | bytes | PCM waiting in the utterance buffers. Excludes audio already handed to inference and model tail padding. |
+| `ready_queue_depth` | utterances | Streams waiting to be selected for a decode batch. |
+| `active_batch_size` | utterances | Streams in the submitted decode batch. Zero when no decode batch is outstanding. |
+
+Each call samples current event loop state without acquiring the inference executor. A full or draining worker can still return status while its gRPC server is accepting calls. The snapshot is advisory. Allocation still checks capacity and lifecycle atomically. The caller applies its own RPC deadline and measures snapshot age using its local monotonic clock from poll start. The provisional RPC timeout is 300 ms.
 
 ## Client WebSocket proposal
 

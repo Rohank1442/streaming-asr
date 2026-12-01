@@ -19,7 +19,7 @@ The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming 
 
 **Baseline recorded:** the WAV smoke client streamed `test_wavs/0.wav` to the local CPU worker with Sherpa-ONNX 1.12.29 and the English Zipformer 20M model. The client sent 332 chunks at a nominal 20 ms and received 13 partials and one final containing `yellow lamps`. See the separate [direct Sherpa benchmark](../outputs/baseline/zipformer-0-20ms.json) for model-only timings. The smoke run is a functional check with one utterance.
 
-The existing flow is assembled in `bootstrap.py`. `grpc_service.py` handles requests and emits transcript events, `utterance.py` validates audio and finish messages, and `worker.py` reserves capacity and submits native calls through its single-thread executor. `sherpa.py` creates the native stream on the first audio chunk and decodes that stream before the next chunk is read. The current contract covers `Recognize` with allocation, audio, finish, and gRPC cancellation. The [target worker contract](STREAMING_CONTRACT.md#planned-standalone-worker-contract) records the stronger acceptance guarantee and the planned status RPC.
+At this baseline, `bootstrap.py` assembled the worker, `grpc_service.py` handled requests and transcript events, and `utterance.py` validated audio and finish messages. `worker.py` reserved capacity and submitted native calls through one executor thread. Sherpa opened the native stream on the first audio chunk and decoded it before the worker read the next chunk. See the [worker gRPC contract](STREAMING_CONTRACT.md#worker-grpc) for the current recognition behavior and status RPC.
 
 ### W1. Model-independent worker domain and lifecycle
 
