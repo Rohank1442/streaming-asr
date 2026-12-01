@@ -19,6 +19,12 @@ Partials can arrive between chunks. A partial does not acknowledge any chunk. Ga
 
 The local worker defaults to one active utterance, 60 seconds of input audio, a 5 second per-read inactivity timeout, and 2 seconds to half-close and run finalization. The test client applies a deadline to the entire RPC. The worker feeds each chunk through the recognizer before reading the next one, with no separate application audio queue.
 
+### Planned standalone worker contract
+
+- Keep `Recognize` and its existing message order. In the full worker, `UtteranceAccepted` will mean the worker has reserved capacity and created the native Sherpa stream. If native stream creation fails, the worker returns an error before acceptance and releases the reservation after cleanup.
+- Keep ordered audio and the finish count check. The full worker will buffer pending audio within a per-utterance limit and return `RESOURCE_EXHAUSTED` on overflow. Cancellation continues through the gRPC call lifecycle.
+- Add a separate unary `GetStatus` RPC for the scheduler to poll. It will report worker lifecycle, capacity, active utterances, audio backlog, ready queue depth, and batch activity. Define the message fields, units, and freshness when specifying the status RPC.
+
 ## Client WebSocket proposal
 
 The gateway slice will implement this proposal after its VAD framing and endpoint behavior are confirmed. The first worker slice uses the gRPC contract above.

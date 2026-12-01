@@ -17,10 +17,14 @@ The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming 
 
 **Check:** the current direct gRPC worker smoke run is repeatable; known limitations are listed. No architecture code is changed in this step.
 
+**Baseline recorded:** the WAV smoke client streamed `test_wavs/0.wav` to the local CPU worker with Sherpa-ONNX 1.12.29 and the English Zipformer 20M model. The client sent 332 chunks at a nominal 20 ms and received 13 partials and one final containing `yellow lamps`. See the separate [direct Sherpa benchmark](../outputs/baseline/zipformer-0-20ms.json) for model-only timings. The smoke run is a functional check with one utterance.
+
+The existing flow is assembled in `bootstrap.py`. `grpc_service.py` handles requests and emits transcript events, `utterance.py` validates audio and finish messages, and `worker.py` reserves capacity and submits native calls through its single-thread executor. `sherpa.py` creates the native stream on the first audio chunk and decodes that stream before the next chunk is read. The current contract covers `Recognize` with allocation, audio, finish, and gRPC cancellation. The [target worker contract](STREAMING_CONTRACT.md#planned-standalone-worker-contract) records the stronger acceptance guarantee and the planned status RPC.
+
 ### W1. Model-independent worker domain and lifecycle
 
 - Define explicit worker lifecycle states: starting, ready, draining, stopped, and failed.
-- Define utterance states and legal transitions for allocation, active audio, queued inference, finalizing, completed, canceled, and failed.
+- Define utterance states and legal transitions for allocation, active audio, finalizing, completed, canceled, and failed. W6 tracks ready queue membership separately so a stream can be queued while accepting audio or finalizing.
 - Define typed errors for invalid state, invalid audio, capacity exhaustion, unavailable worker, timeout, and inference failure.
 - Keep domain objects independent of gRPC, etcd, and Sherpa.
 
