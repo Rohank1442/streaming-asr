@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
 
 from asr_worker.domain.utterance import SAMPLE_RATE_HZ
+from asr_worker.recognizer import BatchRecognitionStream
 
 MODEL_FILES = (
     "tokens.txt",
@@ -40,23 +42,47 @@ class SherpaRecognizer:
     def open_stream(self) -> SherpaStream:
         return SherpaStream(self._recognizer)
 
+    def decode_batch(self, streams: Sequence[BatchRecognitionStream]) -> None:
+        """Decode one step for distinct streams that the caller has checked for readiness."""
+        if not streams or len({id(stream) for stream in streams}) != len(streams):
+            raise ValueError("decode batch must contain at least one stream and no duplicates")
+
+        native_streams: list[sherpa_onnx.OnlineStream] = []
+        for stream in streams:
+            if not isinstance(stream, SherpaStream) or stream._recognizer is not self._recognizer:
+                raise ValueError("decode batch contains a stream from a different recognizer")
+            native_streams.append(stream._require_stream())
+        self._recognizer.decode_streams(native_streams)
+
 
 class SherpaStream:
     def __init__(self, recognizer: sherpa_onnx.OnlineRecognizer) -> None:
         self._recognizer = recognizer
         self._stream: sherpa_onnx.OnlineStream | None = recognizer.create_stream()
 
-    def accept_audio(self, pcm: bytes) -> str:
+    def feed_audio(self, pcm: bytes) -> None:
         stream = self._require_stream()
         samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
         stream.accept_waveform(SAMPLE_RATE_HZ, samples)
-        return self._decode_ready(stream)
 
-    def finish(self) -> str:
+    def is_ready(self) -> bool:
+        return self._recognizer.is_ready(self._require_stream())
+
+    def get_result(self) -> str:
+        return str(self._recognizer.get_result(self._require_stream())).strip()
+
+    def finish_input(self) -> None:
         stream = self._require_stream()
         stream.accept_waveform(SAMPLE_RATE_HZ, np.zeros(TAIL_PADDING_SAMPLES, dtype=np.float32))
         stream.input_finished()
-        return self._decode_ready(stream)
+
+    def accept_audio(self, pcm: bytes) -> str:
+        self.feed_audio(pcm)
+        return self._drain_ready()
+
+    def finish(self) -> str:
+        self.finish_input()
+        return self._drain_ready()
 
     def close(self) -> None:
         self._stream = None
@@ -66,7 +92,7 @@ class SherpaStream:
             raise RuntimeError("recognition stream is closed")
         return self._stream
 
-    def _decode_ready(self, stream: sherpa_onnx.OnlineStream) -> str:
-        while self._recognizer.is_ready(stream):
-            self._recognizer.decode_stream(stream)
-        return str(self._recognizer.get_result(stream)).strip()
+    def _drain_ready(self) -> str:
+        while self.is_ready():
+            self._recognizer.decode_stream(self._require_stream())
+        return self.get_result()
