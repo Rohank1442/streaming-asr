@@ -56,6 +56,8 @@ The provisional defaults are a 5 second lease, renewal every 1 second, a 1 secon
 
 ## Inspect worker metrics and logs
 
+The [worker flow walkthrough](docs/WORKER_FLOW.md) maps the HLD to functions, explains the runtime events, and provides commands for following a WAV request through the worker.
+
 Enable loopback metrics and detailed queue logs for a local run:
 
 ```powershell
