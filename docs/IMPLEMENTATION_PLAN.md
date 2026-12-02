@@ -132,6 +132,8 @@ At this baseline, `bootstrap.py` assembled the worker, `grpc_service.py` handled
 
 **Exit gate:** protocol and lifecycle invariants pass; multi-stream native integration works; logs/metrics expose the worker flow; benchmark results are recorded. Only then begin gateway integration.
 
+See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md).
+
 ## After the worker: gateway and full system
 
 ### G1. Gateway domain and WebSocket contract

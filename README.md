@@ -80,6 +80,10 @@ All metric names start with `asr_worker_`. Gauges use the same worker state as `
 
 Counters track recognized RPC outcomes, decode batch outcomes, completed decode steps across streams, and native stalls. The latency histograms describe the worker side of the RPC. The benchmark client measures its own end to end latency. JSON logs carry instance and utterance IDs for correlation. Metric labels only use fixed values for outcomes, status codes, and histogram buckets.
 
+## Benchmark the standalone worker
+
+See the [W12 benchmark](docs/WORKER_BENCHMARK.md) for the Windows runner, metric definitions, and measured results.
+
 ## Run the worker tests
 
 ```powershell
