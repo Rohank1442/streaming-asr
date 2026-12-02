@@ -50,3 +50,5 @@ class WorkerMetricsTests(unittest.TestCase):
         self.assertEqual(message["utterance_id"], "stream-7")
         self.assertEqual(message["event"], "audio_buffered")
         self.assertEqual(message["pending_audio_bytes"], 640)
+        self.assertEqual(message["thread"], record.threadName)
+        self.assertEqual(message["source"], f"{record.module}.{record.funcName}:1")

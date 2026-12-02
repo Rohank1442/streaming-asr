@@ -46,6 +46,7 @@ async def wav_requests(
         sequence += 1
     print(f"[client] sending finish; total audio chunks={sequence}", flush=True)
     yield pb.RecognizeRequest(finish=pb.FinishUtterance(expected_chunk_count=sequence))
+    print("[client] request input exhausted; gRPC half-closes input and keeps reading", flush=True)
 
 
 async def transcribe(path: Path, target: str, show: Callable[[str], None] = print) -> str:
@@ -59,6 +60,11 @@ async def transcribe(path: Path, target: str, show: Callable[[str], None] = prin
         if audio_format != (CHANNELS, SAMPLE_BYTES, SAMPLE_RATE_HZ) or not audio.getnframes():
             raise ValueError("expected a nonempty mono 16 kHz PCM16 WAV file")
         timeout = audio.getnframes() / SAMPLE_RATE_HZ + 10.0
+        print(
+            f"[client] WAV {path.name}: mono 16 kHz PCM16, "
+            f"{audio.getnframes() / SAMPLE_RATE_HZ:.3f} s; utterance={utterance_id}",
+            flush=True,
+        )
         async with grpc.aio.insecure_channel(target) as channel:
             print(f"[client] opening gRPC stream to {target}", flush=True)
             call = recognition_rpc(channel)(wav_requests(audio, utterance_id, accepted), timeout)
@@ -76,6 +82,7 @@ async def transcribe(path: Path, target: str, show: Callable[[str], None] = prin
                     show(f"[client] received final:   {final_text}")
                 else:
                     raise ValueError("worker returned an event out of order")
+            print(f"[client] utterance={utterance_id} RPC completed with OK status", flush=True)
     if not saw_partial or not final_text:
         raise ValueError("expected a nonempty partial followed by a nonempty final")
     return final_text

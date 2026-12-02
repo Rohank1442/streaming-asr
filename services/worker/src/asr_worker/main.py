@@ -23,6 +23,8 @@ class JsonFormatter(logging.Formatter):
             "timestamp": self.formatTime(record),
             "level": record.levelname,
             "logger": record.name,
+            "source": f"{record.module}.{record.funcName}:{record.lineno}",
+            "thread": record.threadName,
             "message": record.getMessage(),
         }
         instance_id = getattr(record, "instance_id", worker_instance_id.get())
@@ -37,9 +39,24 @@ class JsonFormatter(logging.Formatter):
             "pending_audio_bytes",
             "ready_queue_depth",
             "batch_size",
+            "active_batch_size",
             "execution_seconds",
             "occupied_slots",
             "outcome",
+            "operation",
+            "ready",
+            "text_length",
+            "audio_bytes",
+            "chunk_count",
+            "state",
+            "capacity",
+            "max_batch_size",
+            "batch_wait_ms",
+            "max_pending_audio_ms",
+            "status_code",
+            "reason",
+            "lease_id",
+            "ttl_seconds",
         ):
             if hasattr(record, field):
                 values[field] = getattr(record, field)
@@ -103,7 +120,9 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
-        logging.getLogger(__name__).error("worker failed: %s", exc)
+        logging.getLogger(__name__).error(
+            "worker failed: %s", exc, extra={"event": "worker_startup_failed"}
+        )
         return 1
     return 0
 

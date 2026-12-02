@@ -50,13 +50,32 @@ async def serve(settings: WorkerSettings) -> None:
     token = worker_instance_id.set(instance_id)
     context = {"instance_id": instance_id}
     try:
+        logger.info(
+            "assembling worker; one shared recognizer with a native stream per utterance",
+            extra={
+                **context,
+                "event": "worker_starting",
+                "state": lifecycle.state.name,
+                "capacity": settings.capacity,
+                "max_batch_size": settings.batch_policy.max_batch_size,
+                "batch_wait_ms": settings.batch_policy.batch_wait_ms,
+                "max_pending_audio_ms": settings.max_pending_audio_ms,
+            },
+        )
         from asr_worker.sherpa import SherpaRecognizer
 
         async with AsyncExitStack() as resources:
             executor = await resources.enter_async_context(InferenceExecutor())
-            logger.info("loading Sherpa model from %s", settings.model_dir, extra=context)
+            logger.info(
+                "loading Sherpa model from %s on the inference executor",
+                settings.model_dir,
+                extra={**context, "event": "model_loading"},
+            )
             recognizer = await executor.run(partial(SherpaRecognizer, settings.model_dir))
-            logger.info("Sherpa model loaded; creating gRPC worker", extra=context)
+            logger.info(
+                "Sherpa model loaded; creating gRPC worker",
+                extra={**context, "event": "model_loaded"},
+            )
             metrics = WorkerMetrics() if settings.metrics_port is not None else None
             coordinator = InferenceCoordinator(recognizer, executor, settings.batch_policy, metrics)
             worker = InferenceWorker(coordinator, settings.capacity, lifecycle)

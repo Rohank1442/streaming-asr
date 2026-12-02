@@ -123,7 +123,14 @@ class RecognitionApplication:
                 self._metrics.finalization(asyncio.get_running_loop().time() - timing.finish_at)
             logger.info(
                 "sent final transcript",
-                extra={"utterance_id": utterance_id, "event": "final_sent"},
+                extra={
+                    "utterance_id": utterance_id,
+                    "event": "final_sent",
+                    "text_length": len(text),
+                    "state": state.state.name,
+                    "chunk_count": state.chunk_count,
+                    "audio_bytes": state.audio_bytes,
+                },
             )
             completed = True
         except asyncio.CancelledError:
@@ -137,6 +144,19 @@ class RecognitionApplication:
             logger.exception(
                 "recognition failed",
                 extra={"utterance_id": utterance_id, "event": "inference_failed"},
+            )
+            raise
+        except Exception as exc:
+            logger.warning(
+                "utterance failed: %s",
+                exc,
+                extra={
+                    "utterance_id": utterance_id,
+                    "event": "utterance_failed",
+                    "state": state.state.name,
+                    "reason": str(exc),
+                    "pending_audio_bytes": state.pending_audio_bytes,
+                },
             )
             raise
         finally:
@@ -222,6 +242,15 @@ class RecognitionApplication:
             finalization.reschedule(timing.finish_at + self._settings.finalization_seconds)
             if await anext(requests, None) is not None:
                 raise InvalidSequence("no messages are allowed after FinishUtterance")
+            logger.info(
+                "client half-closed input; draining accepted PCM within finalization deadline",
+                extra={
+                    "event": "input_half_closed",
+                    "utterance_id": utterance_id,
+                    "state": state.state.name,
+                    "pending_audio_bytes": state.pending_audio_bytes,
+                },
+            )
             audio_ready.set()
             return
 
@@ -262,7 +291,11 @@ class RecognitionApplication:
                 logger.log(
                     logging.DEBUG if previous else logging.INFO,
                     "sent partial transcript",
-                    extra={"utterance_id": utterance_id, "event": "partial_sent"},
+                    extra={
+                        "utterance_id": utterance_id,
+                        "event": "partial_sent",
+                        "text_length": len(text),
+                    },
                 )
                 previous = text
 

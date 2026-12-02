@@ -58,6 +58,10 @@ class WorkerRegistration:
         self._expires_at = 0.0
 
     async def register(self) -> None:
+        logger.info(
+            "requesting etcd lease and writing worker discovery entry",
+            extra={"event": "registration_started", "instance_id": self._instance_id},
+        )
         loop = asyncio.get_running_loop()
         started_at = loop.time()
         try:
@@ -74,7 +78,15 @@ class WorkerRegistration:
             raise LeaseRegistryError("could not register worker in etcd") from exc
         if loop.time() >= self._expires_at:
             raise WorkerLeaseLost("worker lease expired during registration")
-        logger.info("worker registered in etcd", extra={"instance_id": self._instance_id})
+        logger.info(
+            "worker registered in etcd",
+            extra={
+                "event": "registration_completed",
+                "instance_id": self._instance_id,
+                "lease_id": lease.id,
+                "ttl_seconds": lease.ttl_seconds,
+            },
+        )
 
     async def maintain(self) -> None:
         lease = self._lease
@@ -100,12 +112,21 @@ class WorkerRegistration:
                     ) from exc
                 logger.warning(
                     "etcd lease renewal failed; retrying",
-                    extra={"instance_id": self._instance_id},
+                    extra={"instance_id": self._instance_id, "event": "lease_renewal_failed"},
                 )
                 continue
             if ttl <= 0 or loop.time() >= self._expires_at:
                 raise WorkerLeaseLost("worker lease expired or was revoked")
             self._expires_at = started_at + ttl
+            logger.debug(
+                "etcd lease renewed while event loop continues serving audio",
+                extra={
+                    "event": "lease_renewed",
+                    "instance_id": self._instance_id,
+                    "lease_id": lease.id,
+                    "ttl_seconds": ttl,
+                },
+            )
 
     async def close(self) -> None:
         lease, self._lease = self._lease, None
@@ -114,9 +135,13 @@ class WorkerRegistration:
         try:
             async with asyncio.timeout(self._request_timeout_seconds):
                 await self._registry.revoke(lease.id)
+            logger.info(
+                "etcd discovery lease revoked",
+                extra={"event": "lease_revoked", "instance_id": self._instance_id},
+            )
         except (LeaseRegistryError, TimeoutError):
             logger.warning(
                 "could not revoke etcd lease; waiting for expiry",
                 exc_info=True,
-                extra={"instance_id": self._instance_id},
+                extra={"instance_id": self._instance_id, "event": "lease_revoke_failed"},
             )

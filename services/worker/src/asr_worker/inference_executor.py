@@ -1,12 +1,16 @@
 """Submit native recognition work from one event loop to one dedicated thread."""
 
 import asyncio
+import logging
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from types import TracebackType
 from typing import Self, TypeVar
 
 Result = TypeVar("Result")
+logger = logging.getLogger(__name__)
 
 
 class InferenceExecutor:
@@ -21,6 +25,10 @@ class InferenceExecutor:
         return self._active_since
 
     async def __aenter__(self) -> Self:
+        logger.info(
+            "one dedicated thread owns model loading and all native stream operations",
+            extra={"event": "executor_started"},
+        )
         return self
 
     async def __aexit__(
@@ -33,8 +41,12 @@ class InferenceExecutor:
         self._pool.shutdown(wait=False)
         async with self._slot:
             pass
+        logger.info("native executor drained", extra={"event": "executor_stopped"})
 
     async def run(self, operation: Callable[[], Result]) -> Result:
+        logger.debug(
+            "requesting exclusive executor slot", extra={"event": "executor_slot_requested"}
+        )
         await self._slot.acquire()
         return await self._submit(operation)
 
@@ -42,6 +54,10 @@ class InferenceExecutor:
         self, prepare: Callable[[], Callable[[], Result] | None]
     ) -> Result | None:
         """Choose work on the event loop once the native slot is available."""
+        logger.debug(
+            "requesting executor slot before selecting the next batch",
+            extra={"event": "executor_slot_requested"},
+        )
         await self._slot.acquire()
         try:
             operation = prepare()
@@ -56,7 +72,10 @@ class InferenceExecutor:
     async def _submit(self, operation: Callable[[], Result]) -> Result:
         loop = asyncio.get_running_loop()
         try:
-            pending = loop.run_in_executor(self._pool, operation)
+            # Preserve the worker instance context in logs emitted by the native thread.
+            pending = loop.run_in_executor(
+                self._pool, copy_context().run, self._run_native, operation
+            )
         except BaseException:
             self._slot.release()
             raise
@@ -65,6 +84,28 @@ class InferenceExecutor:
         # A canceled caller can exit while the native call still owns the slot.
         pending.add_done_callback(self._release_slot)
         return await asyncio.shield(pending)
+
+    @staticmethod
+    def _run_native(operation: Callable[[], Result]) -> Result:
+        target = getattr(operation, "func", operation)
+        name = getattr(target, "__qualname__", type(target).__name__)
+        context = {"operation": name}
+        logger.debug("native call started", extra={**context, "event": "native_call_started"})
+        started = time.perf_counter()
+        try:
+            result = operation()
+        except BaseException:
+            logger.exception("native call failed", extra={**context, "event": "native_call_failed"})
+            raise
+        logger.debug(
+            "native call returned; releasing the executor slot on the event loop",
+            extra={
+                **context,
+                "event": "native_call_finished",
+                "execution_seconds": time.perf_counter() - started,
+            },
+        )
+        return result
 
     def _release_slot(self, pending: asyncio.Future[Result]) -> None:
         self._active_since = None

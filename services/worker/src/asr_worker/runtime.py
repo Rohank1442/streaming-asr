@@ -62,6 +62,11 @@ async def run_worker(
         if server.add_insecure_port(settings.address) != settings.port:
             raise RuntimeError(f"could not bind worker listener at {settings.address}")
         await server.start()
+        logger.info(
+            "gRPC listener bound at %s; completing startup before admitting utterances",
+            settings.address,
+            extra={**context, "event": "grpc_listening"},
+        )
         if registration is not None:
             await registration.register()
             tasks.append(asyncio.create_task(registration.maintain()))
@@ -97,18 +102,27 @@ async def run_worker(
     finally:
         if ready:
             lifecycle.start_draining()
-            logger.info("worker draining", extra={**context, "event": "worker_draining"})
+            logger.info(
+                "worker draining; rejecting new allocations and allowing accepted RPCs %.3f s",
+                settings.shutdown_grace_seconds,
+                extra={**context, "event": "worker_draining", "state": lifecycle.state.name},
+            )
         else:
             lifecycle.mark_failed()
         try:
             try:
                 await server.stop(settings.shutdown_grace_seconds if ready else None)
+                logger.info("gRPC listener stopped", extra={**context, "event": "grpc_stopped"})
             finally:
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
                 if registration is not None:
                     await registration.close()
+            logger.info(
+                "waiting for owned stream cleanup and any outstanding native work",
+                extra={**context, "event": "worker_cleanup_waiting"},
+            )
             await wait_for_cleanup()
         except BaseException:
             lifecycle.mark_failed()

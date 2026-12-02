@@ -84,10 +84,15 @@ class RecognitionService:
     async def recognize(
         self, requests: AsyncIterator[pb.RecognizeRequest], context: grpc.aio.ServicerContext
     ) -> None:
+        utterance_id = ""
+
         async def emit(event: RecognitionEvent) -> None:
+            nonlocal utterance_id
+            utterance_id = event.utterance_id
             await context.write(_map_event(event))
 
         code = grpc.StatusCode.OK
+        logger.debug("Recognize RPC opened", extra={"event": "rpc_started"})
         try:
             async with aclosing(_map_requests(requests)) as mapped:
                 await self._application.recognize(mapped, emit)
@@ -120,6 +125,14 @@ class RecognitionService:
             logger.exception("unexpected recognition RPC failure")
             await context.abort(code, "recognition failed")
         finally:
+            logger.info(
+                "Recognize handler finished with %s", code.name,
+                extra={
+                    "event": "rpc_finished",
+                    "utterance_id": utterance_id,
+                    "status_code": code.name,
+                },
+            )
             if self._metrics is not None:
                 self._metrics.recognition_finished(code.name.lower())
 
@@ -127,6 +140,18 @@ class RecognitionService:
         self, _request: pb.GetStatusRequest, _context: grpc.aio.ServicerContext
     ) -> pb.GetStatusResponse:
         snapshot = self._application.status()
+        logger.debug(
+            "GetStatus sampled event loop state",
+            extra={
+                "event": "status_sampled",
+                "state": snapshot.state.name,
+                "capacity": snapshot.capacity,
+                "occupied_slots": snapshot.occupied_slots,
+                "pending_audio_bytes": snapshot.pending_audio_bytes,
+                "ready_queue_depth": snapshot.ready_queue_depth,
+                "active_batch_size": snapshot.active_batch_size,
+            },
+        )
         return pb.GetStatusResponse(
             state=_LIFECYCLE_STATES[snapshot.state],
             capacity=snapshot.capacity,

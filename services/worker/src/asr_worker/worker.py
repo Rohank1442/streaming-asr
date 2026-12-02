@@ -4,7 +4,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
-from asr_worker.domain.errors import StreamCreationFailed, WorkerFull
+from asr_worker.domain.errors import StreamCreationFailed, WorkerFull, WorkerUnavailable
 from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
 from asr_worker.inference_coordinator import InferenceCoordinator, NativeUtterance
 
@@ -48,8 +48,31 @@ class InferenceWorker:
 
     async def allocate(self, utterance_id: str) -> NativeUtterance:
         """Reserve capacity and open native state before handing ownership to the caller."""
-        self._lifecycle.require_ready()
+        try:
+            self._lifecycle.require_ready()
+        except WorkerUnavailable:
+            logger.warning(
+                "allocation rejected because worker is %s",
+                self._lifecycle.state.name,
+                extra={
+                    "event": "allocation_rejected",
+                    "utterance_id": utterance_id,
+                    "state": self._lifecycle.state.name,
+                    "reason": "worker_unavailable",
+                },
+            )
+            raise
         if self._active >= self._capacity:
+            logger.warning(
+                "allocation rejected because all capacity is reserved",
+                extra={
+                    "event": "allocation_rejected",
+                    "utterance_id": utterance_id,
+                    "occupied_slots": self._active,
+                    "capacity": self._capacity,
+                    "reason": "worker_full",
+                },
+            )
             raise WorkerFull("worker has no available recognition slots")
         utterance = NativeUtterance(utterance_id)
         self._active += 1
@@ -59,6 +82,7 @@ class InferenceWorker:
                 "event": "allocation_reserved",
                 "utterance_id": utterance_id,
                 "occupied_slots": self._active,
+                "capacity": self._capacity,
             },
         )
         try:
@@ -67,6 +91,10 @@ class InferenceWorker:
             self.start_cleanup(utterance, utterance_id)
             raise
         except Exception as exc:
+            logger.exception(
+                "native stream creation failed; scheduling cleanup of the reservation",
+                extra={"event": "native_stream_open_failed", "utterance_id": utterance_id},
+            )
             self.start_cleanup(utterance, utterance_id)
             raise StreamCreationFailed("could not open native recognition stream") from exc
         return utterance

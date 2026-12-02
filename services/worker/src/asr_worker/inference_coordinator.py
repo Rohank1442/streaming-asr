@@ -29,6 +29,10 @@ class NativeUtterance:
         if self._stream is not None:
             raise RuntimeError("native stream is already open")
         self._stream = recognizer.open_stream()
+        logger.debug(
+            "native stream created for this utterance",
+            extra={"event": "native_stream_opened", "utterance_id": self.utterance_id},
+        )
 
     def require_stream(self) -> BatchRecognitionStream:
         if self._stream is None:
@@ -39,6 +43,10 @@ class NativeUtterance:
         stream, self._stream = self._stream, None
         if stream is not None:
             stream.close()
+            logger.debug(
+                "native stream closed; capacity can now be released",
+                extra={"event": "native_stream_closed", "utterance_id": self.utterance_id},
+            )
 
 
 @dataclass(slots=True)
@@ -84,6 +92,10 @@ class InferenceCoordinator:
         return self._active_batch_size
 
     async def open(self, utterance: NativeUtterance) -> None:
+        logger.debug(
+            "waiting for executor to create a native stream before acceptance",
+            extra={"event": "native_stream_open_requested", "utterance_id": utterance.utterance_id},
+        )
         await self._executor.run(partial(utterance.open, self._recognizer))
 
     async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
@@ -92,6 +104,10 @@ class InferenceCoordinator:
         )
 
     async def finish(self, utterance: NativeUtterance) -> str:
+        logger.info(
+            "pending audio drained; finishing native input and decoding remaining tail",
+            extra={"event": "native_finalization_started", "utterance_id": utterance.utterance_id},
+        )
         return await self._process(
             utterance, partial(self._finish_input, utterance), finalizing=True
         )
@@ -158,13 +174,32 @@ class InferenceCoordinator:
     def _feed_audio(utterance: NativeUtterance, pcm: bytes) -> _DecodeResult:
         stream = utterance.require_stream()
         stream.feed_audio(pcm)
-        return _DecodeResult(ready=stream.is_ready())
+        ready = stream.is_ready()
+        logger.debug(
+            "PCM fed to native stream; readiness determines whether decode work is queued",
+            extra={
+                "event": "native_audio_fed",
+                "utterance_id": utterance.utterance_id,
+                "audio_bytes": len(pcm),
+                "ready": ready,
+            },
+        )
+        return _DecodeResult(ready=ready)
 
     @staticmethod
     def _finish_input(utterance: NativeUtterance) -> _DecodeResult:
         stream = utterance.require_stream()
         stream.finish_input()
-        if stream.is_ready():
+        ready = stream.is_ready()
+        logger.debug(
+            "native tail padding added and input marked finished",
+            extra={
+                "event": "native_input_finished",
+                "utterance_id": utterance.utterance_id,
+                "ready": ready,
+            },
+        )
+        if ready:
             return _DecodeResult(ready=True)
         return _DecodeResult(text=stream.get_result())
 
@@ -192,6 +227,11 @@ class InferenceCoordinator:
                 now = loop.time()
                 dispatch_at = self._policy.next_dispatch_at(self._ready, now=now)
                 if dispatch_at is not None and dispatch_at > now:
+                    logger.debug(
+                        "waiting up to %.3f ms for more ready streams",
+                        (dispatch_at - now) * 1_000,
+                        extra={"event": "batch_waiting", "ready_queue_depth": len(self._ready)},
+                    )
                     self._changed.clear()
                     try:
                         async with asyncio.timeout_at(dispatch_at):
@@ -254,6 +294,7 @@ class InferenceCoordinator:
                         extra={
                             "event": "batch_finished",
                             "batch_size": len(selected),
+                            "utterance_ids": [handle.utterance_id for handle, _ in selected],
                             "execution_seconds": elapsed,
                             "outcome": "ok" if succeeded else "error",
                         },
@@ -265,6 +306,10 @@ class InferenceCoordinator:
         ready_at = loop.time()
         for (handle, work), result in zip(selected, results, strict=True):
             if work.result.done():
+                logger.debug(
+                    "discarding batch result because its caller has finished or cancelled",
+                    extra={"event": "decode_result_discarded", "utterance_id": handle.utterance_id},
+                )
                 continue
             if result.error is not None:
                 self._fail(work, "native transcript or readiness check failed", result.error)
@@ -280,9 +325,19 @@ class InferenceCoordinator:
         streams = [handle.require_stream() for handle in handles]
         self._recognizer.decode_batch(streams)
         results: list[_DecodeResult] = []
-        for stream in streams:
+        for handle, stream in zip(handles, streams, strict=True):
             try:
-                results.append(_DecodeResult(text=stream.get_result(), ready=stream.is_ready()))
+                result = _DecodeResult(text=stream.get_result(), ready=stream.is_ready())
+                results.append(result)
+                logger.debug(
+                    "decode step result read; ready streams return to the FIFO queue",
+                    extra={
+                        "event": "native_result_read",
+                        "utterance_id": handle.utterance_id,
+                        "ready": result.ready,
+                        "text_length": len(result.text),
+                    },
+                )
             except Exception as exc:
                 results.append(_DecodeResult(error=exc))
         return results
