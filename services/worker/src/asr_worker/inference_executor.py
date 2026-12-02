@@ -14,16 +14,21 @@ logger = logging.getLogger(__name__)
 
 
 class InferenceExecutor:
+    # Create one native thread and an asyncio submission lock. This executor serializes model
+    # loading and every native stream operation.
     def __init__(self) -> None:
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr-native")
         self._slot = asyncio.Lock()
         self._active_since: float | None = None
 
+    # Expose the outstanding native submission's start time so the watchdog and metrics can measure
+    # progress without entering the executor.
     @property
     def active_since(self) -> float | None:
         """Monotonic time of an outstanding native submission, or None when idle."""
         return self._active_since
 
+    # Enter bootstrap's managed executor lifetime and log its ownership of native operations.
     async def __aenter__(self) -> Self:
         logger.info(
             "one dedicated thread owns model loading and all native stream operations",
@@ -31,6 +36,8 @@ class InferenceExecutor:
         )
         return self
 
+    # Reject new submissions and wait for the active slot to drain when bootstrap closes the
+    # executor.
     async def __aexit__(
         self,
         exc_type: type[BaseException] | None,
@@ -43,6 +50,8 @@ class InferenceExecutor:
             pass
         logger.info("native executor drained", extra={"event": "executor_stopped"})
 
+    # Wait for the exclusive native slot, then submit a prepared operation such as stream opening,
+    # audio feeding, or closure.
     async def run(self, operation: Callable[[], Result]) -> Result:
         logger.debug(
             "requesting exclusive executor slot", extra={"event": "executor_slot_requested"}
@@ -50,6 +59,8 @@ class InferenceExecutor:
         await self._slot.acquire()
         return await self._submit(operation)
 
+    # Acquire the slot before selecting work on the event loop. The coordinator uses this to avoid
+    # selecting a batch while another native call owns the executor.
     async def run_prepared(
         self, prepare: Callable[[], Callable[[], Result] | None]
     ) -> Result | None:
@@ -69,6 +80,8 @@ class InferenceExecutor:
             return None
         return await self._submit(operation)
 
+    # Submit native work with copied log context and shield it from caller cancellation. Its
+    # completion callback retains the slot until native execution returns.
     async def _submit(self, operation: Callable[[], Result]) -> Result:
         loop = asyncio.get_running_loop()
         try:
@@ -85,6 +98,8 @@ class InferenceExecutor:
         pending.add_done_callback(self._release_slot)
         return await asyncio.shield(pending)
 
+    # Execute the supplied callable on the native thread while logging its operation, duration, and
+    # failures for the runtime trace.
     @staticmethod
     def _run_native(operation: Callable[[], Result]) -> Result:
         target = getattr(operation, "func", operation)
@@ -107,6 +122,8 @@ class InferenceExecutor:
         )
         return result
 
+    # Clear watchdog timing and release the submission lock only when the native future completes,
+    # including after its caller has canceled.
     def _release_slot(self, pending: asyncio.Future[Result]) -> None:
         self._active_since = None
         self._slot.release()

@@ -14,12 +14,17 @@ logger = logging.getLogger(__name__)
 
 
 class WorkerServer(Protocol):
+    # Define listener binding so the runtime can check the selected port before publishing
+    # readiness.
     def add_insecure_port(self, address: str) -> int: ...
 
+    # Define asynchronous listener startup behind the runtime's replaceable server boundary.
     async def start(self) -> None: ...
 
+    # Define the server-lifetime wait supervised alongside discovery renewal and inference progress.
     async def wait_for_termination(self) -> bool: ...
 
+    # Define listener shutdown with an optional grace period for draining accepted RPCs.
     async def stop(self, grace: float | None) -> None: ...
 
 
@@ -27,6 +32,8 @@ class InferenceStalled(RuntimeError):
     """A submitted native call exceeded the configured stall threshold."""
 
 
+# Poll the active native submission's age and fail supervision when it exceeds the configured stall
+# threshold.
 async def watch_inference(
     active_since: Callable[[], float | None], *, poll_seconds: float, stall_seconds: float
 ) -> None:
@@ -38,6 +45,8 @@ async def watch_inference(
             raise InferenceStalled(f"native inference call exceeded {stall_seconds:g} seconds")
 
 
+# Start the listener and optional lease before readiness, supervise their lifetime, then drain RPCs
+# and native cleanup through one shutdown path.
 async def run_worker(
     server: WorkerServer,
     lifecycle: WorkerLifecycle,
@@ -55,6 +64,8 @@ async def run_worker(
     tasks: list[asyncio.Task[None]] = []
     context = {"instance_id": instance_id}
 
+    # Adapt the server's termination wait into a supervisor task so listener shutdown wakes
+    # run_worker().
     async def wait_for_server() -> None:
         await server.wait_for_termination()
 

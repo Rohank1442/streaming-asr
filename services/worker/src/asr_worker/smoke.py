@@ -17,6 +17,8 @@ from asr_worker.domain.utterance import CHANNELS, SAMPLE_BYTES, SAMPLE_RATE_HZ
 CHUNK_FRAMES = SAMPLE_RATE_HZ // 50
 
 
+# Generate allocation, paced 20 ms PCM chunks after acceptance, and finish. Exhausting this iterator
+# half-closes gRPC input while responses remain readable.
 async def wav_requests(
     audio: wave.Wave_read, utterance_id: str, accepted: asyncio.Event
 ) -> AsyncIterator[pb.RecognizeRequest]:
@@ -49,6 +51,8 @@ async def wav_requests(
     print("[client] request input exhausted; gRPC half-closes input and keeps reading", flush=True)
 
 
+# Open one WAV utterance over gRPC, validate response order, print transcripts, and require a
+# nonempty partial and final for the smoke check.
 async def transcribe(path: Path, target: str, show: Callable[[str], None] = print) -> str:
     utterance_id = uuid4().hex
     accepted = asyncio.Event()
@@ -88,6 +92,8 @@ async def transcribe(path: Path, target: str, show: Callable[[str], None] = prin
     return final_text
 
 
+# Parse WAV client arguments, run transcribe(), and optionally check a phrase so a manual pipeline
+# run returns a clear success or failure exit code.
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav", type=Path)

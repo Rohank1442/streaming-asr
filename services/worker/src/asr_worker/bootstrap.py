@@ -25,6 +25,8 @@ MAX_MESSAGE_BYTES = 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
+# Build the gRPC server and register recognition/status handlers around the application. Called by
+# serve() after inference dependencies are assembled.
 def make_server(
     application: RecognitionApplication,
     settings: WorkerSettings,
@@ -44,6 +46,8 @@ def make_server(
     return server
 
 
+# Assemble and own the worker's dependencies, load Sherpa through the executor, and enter
+# run_worker(). The exit stack closes resources after RPC and native cleanup finish.
 async def serve(settings: WorkerSettings) -> None:
     lifecycle = WorkerLifecycle()
     instance_id = uuid4().hex
@@ -116,6 +120,8 @@ async def serve(settings: WorkerSettings) -> None:
                     request_timeout_seconds=settings.etcd_request_timeout_seconds,
                 )
 
+            # Wait for owned stream cleanup and the coordinator's dispatcher before runtime shutdown
+            # can finish.
             async def wait_for_cleanup() -> None:
                 await worker.wait_for_cleanup()
                 await coordinator.wait_for_idle()

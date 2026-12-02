@@ -21,6 +21,8 @@ class UtteranceState(Enum):
     CANCELED = auto()
     FAILED = auto()
 
+    # Identify completed, canceled, and failed utterances so repeated cleanup preserves their final
+    # state.
     @property
     def is_terminal(self) -> bool:
         return self in (UtteranceState.COMPLETED, UtteranceState.CANCELED, UtteranceState.FAILED)
@@ -42,19 +44,26 @@ class Utterance:
     chunk_count: int = field(init=False, default=0)
     audio_bytes: int = field(init=False, default=0)
 
+    # Expose this utterance's protocol state for lifecycle decisions and diagnostic logs.
     @property
     def state(self) -> UtteranceState:
         return self._state
 
+    # Report the PCM still waiting in this utterance's buffer for memory bounds, worker status, and
+    # logs.
     @property
     def pending_audio_bytes(self) -> int:
         return self._pending_audio_bytes
 
+    # Move ALLOCATING to ACTIVE after capacity and native stream creation succeed, enabling audio
+    # validation.
     def accept(self) -> None:
         if self._state is not UtteranceState.ALLOCATING:
             raise InvalidSequence("only an allocating utterance can be accepted")
         self._state = UtteranceState.ACTIVE
 
+    # Validate state, sequence, PCM shape, duration, and pending capacity before buffering a chunk.
+    # The receiver calls this before waking the inference consumer.
     def add_audio(self, sequence: int | None, pcm: bytes) -> None:
         if self._state is not UtteranceState.ACTIVE:
             raise InvalidSequence("audio requires an accepted utterance before FinishUtterance")
@@ -74,6 +83,8 @@ class Utterance:
         self.chunk_count += 1
         self.audio_bytes += size
 
+    # Remove the oldest buffered chunk and subtract its pending bytes as the consumer hands it to
+    # inference.
     def pop_audio(self) -> PendingAudio | None:
         if not self._pending:
             return None
@@ -81,6 +92,8 @@ class Utterance:
         self._pending_audio_bytes -= len(chunk.pcm)
         return chunk
 
+    # Validate the finish count and enter FINALIZING. The receiver then requires a client half-close
+    # and starts the finalization deadline.
     def begin_finalization(self, expected_chunk_count: int | None) -> None:
         if self._state is not UtteranceState.ACTIVE or not self.chunk_count:
             raise InvalidSequence("finalization requires an accepted utterance with audio")
@@ -88,6 +101,8 @@ class Utterance:
             raise InvalidSequence(f"expected FinishUtterance chunk count {self.chunk_count}")
         self._state = UtteranceState.FINALIZING
 
+    # Require FINALIZING with an empty PCM buffer before the application marks recognition
+    # successful and sends the final transcript.
     def complete(self) -> None:
         if self._state is not UtteranceState.FINALIZING:
             raise InvalidSequence("only a finalizing utterance can complete")
@@ -95,16 +110,22 @@ class Utterance:
             raise InvalidSequence("pending audio must be drained before completion")
         self._state = UtteranceState.COMPLETED
 
+    # Mark a live utterance canceled and discard queued PCM when the transport or caller cancels its
+    # work.
     def cancel(self) -> None:
         if not self._state.is_terminal:
             self._state = UtteranceState.CANCELED
             self._discard_pending()
 
+    # Mark a live utterance failed and discard queued PCM during the application's final cleanup
+    # path.
     def fail(self) -> None:
         if not self._state.is_terminal:
             self._state = UtteranceState.FAILED
             self._discard_pending()
 
+    # Clear buffered chunks and their byte accounting together when failure or cancellation ends
+    # audio processing.
     def _discard_pending(self) -> None:
         self._pending.clear()
         self._pending_audio_bytes = 0

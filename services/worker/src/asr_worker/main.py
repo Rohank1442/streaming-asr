@@ -18,6 +18,8 @@ from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 
 class JsonFormatter(logging.Formatter):
+    # Render one log record as JSON with source, thread, worker identity, and flow-specific fields
+    # so a request can be traced across worker modules.
     def format(self, record: logging.LogRecord) -> str:
         values = {
             "timestamp": self.formatTime(record),
@@ -65,6 +67,8 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(values)
 
 
+# Parse worker CLI options, configure structured logging, validate settings, and launch bootstrap.
+# Return an exit code for startup failure or shutdown.
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", required=True, type=Path)

@@ -22,15 +22,21 @@ _RPC_CODES = (
 
 
 class _Histogram:
+    # Prepare fixed buckets and a sum for one metric so observations can later be rendered as a
+    # Prometheus histogram.
     def __init__(self, bounds: tuple[float, ...]) -> None:
         self._bounds = bounds
         self._counts = [0] * (len(bounds) + 1)
         self._sum = 0.0
 
+    # Count one sample in its bucket and accumulate its value when worker flow events record timing
+    # or batch size.
     def observe(self, value: float) -> None:
         self._counts[bisect_left(self._bounds, value)] += 1
         self._sum += value
 
+    # Render cumulative bucket counts, total count, and sum in the format consumed by Prometheus and
+    # the standalone benchmark.
     def lines(self, name: str) -> Iterable[str]:
         yield f"# TYPE {name} histogram"
         cumulative = 0
@@ -46,6 +52,8 @@ class _Histogram:
 class WorkerMetrics:
     """Use fixed buckets and fixed label values, with no request IDs stored."""
 
+    # Create the worker's bounded set of counters and histograms for recognition, batching, queue
+    # delay, and latency.
     def __init__(self) -> None:
         self._batch_size = _Histogram((1, 2, 4, 8, 16, 32, 64))
         self._queue_wait = _Histogram(_TIME_BUCKETS)
@@ -57,29 +65,39 @@ class WorkerMetrics:
         self._decoded_stream_steps = 0
         self._native_stalls = 0
 
+    # Record the selected batch size and each stream's ready-queue delay when the coordinator
+    # dispatches native work.
     def batch_started(self, size: int, queue_waits: Iterable[float]) -> None:
         self._batch_size.observe(size)
         for wait in queue_waits:
             self._queue_wait.observe(wait)
 
+    # Record execution time and outcome, counting successful stream decode steps for inference
+    # progress.
     def batch_finished(self, size: int, seconds: float, *, succeeded: bool) -> None:
         self._batch_execution.observe(seconds)
         self._batches["ok" if succeeded else "error"] += 1
         if succeeded:
             self._decoded_stream_steps += size
 
+    # Record worker latency from the first valid audio chunk to the first nonempty partial response.
     def first_partial(self, seconds: float) -> None:
         self._first_partial.observe(seconds)
 
+    # Record worker latency from a valid finish request to emission of the final transcript.
     def finalization(self, seconds: float) -> None:
         self._finalization.observe(seconds)
 
+    # Count the recognition handler's mapped gRPC outcome when the transport finishes one utterance.
     def recognition_finished(self, code: str) -> None:
         self._rpc_counts[code] += 1
 
+    # Count a watchdog-detected native stall before the runtime starts its failure and drain path.
     def native_stall(self) -> None:
         self._native_stalls += 1
 
+    # Combine live worker load with accumulated counters and histograms into the metrics scrape
+    # response.
     def render(self, status: "WorkerStatus", *, native_in_flight_seconds: float) -> str:
         gauges = {
             "capacity_slots": status.capacity,

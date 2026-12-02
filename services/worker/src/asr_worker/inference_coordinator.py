@@ -19,12 +19,16 @@ logger = logging.getLogger(__name__)
 class NativeUtterance:
     """A reservation handle with native state accessed only on the executor."""
 
+    # Create a reservation handle that connects an utterance ID to its native stream, finalization
+    # flag, and owned cleanup task.
     def __init__(self, utterance_id: str = "") -> None:
         self.utterance_id = utterance_id
         self._stream: BatchRecognitionStream | None = None
         self.finalizing = False
         self.cleanup_task: asyncio.Task[None] | None = None
 
+    # Create this utterance's native stream on the executor. Admission waits for this operation
+    # before allowing acceptance.
     def open(self, recognizer: BatchRecognizer) -> None:
         if self._stream is not None:
             raise RuntimeError("native stream is already open")
@@ -34,11 +38,15 @@ class NativeUtterance:
             extra={"event": "native_stream_opened", "utterance_id": self.utterance_id},
         )
 
+    # Require an open native stream before feed, decode, or result operations access its state on
+    # the executor.
     def require_stream(self) -> BatchRecognitionStream:
         if self._stream is None:
             raise RuntimeError("native stream was not opened")
         return self._stream
 
+    # Detach and close native state on the executor. Clearing the handle makes repeated close calls
+    # safe.
     def close(self) -> None:
         stream, self._stream = self._stream, None
         if stream is not None:
@@ -66,6 +74,8 @@ class _DecodeResult:
 class InferenceCoordinator:
     """Own the ready queue and one outstanding operation per utterance on the event loop."""
 
+    # Connect the recognizer, executor, and batch policy, and initialize the event loop's ready
+    # queue and waiting operations.
     def __init__(
         self,
         recognizer: BatchRecognizer,
@@ -83,14 +93,18 @@ class InferenceCoordinator:
         self._dispatcher: asyncio.Task[None] | None = None
         self._active_batch_size = 0
 
+    # Expose how many native streams await a decode batch for worker status and metrics.
     @property
     def ready_queue_depth(self) -> int:
         return len(self._ready)
 
+    # Expose the number of streams in the currently submitted decode batch for load reporting.
     @property
     def active_batch_size(self) -> int:
         return self._active_batch_size
 
+    # Submit native stream creation through the exclusive executor as part of
+    # InferenceWorker.allocate().
     async def open(self, utterance: NativeUtterance) -> None:
         logger.debug(
             "waiting for executor to create a native stream before acceptance",
@@ -98,11 +112,15 @@ class InferenceCoordinator:
         )
         await self._executor.run(partial(utterance.open, self._recognizer))
 
+    # Process one dequeued PCM chunk and wait until its ready decode work drains, returning the
+    # snapshot used for partial emission.
     async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
         return await self._process(
             utterance, partial(self._feed_audio, utterance, pcm), finalizing=False
         )
 
+    # Finish native input and drain remaining tail work through the same scheduling path before
+    # returning the final snapshot.
     async def finish(self, utterance: NativeUtterance) -> str:
         logger.info(
             "pending audio drained; finishing native input and decoding remaining tail",
@@ -112,6 +130,8 @@ class InferenceCoordinator:
             utterance, partial(self._finish_input, utterance), finalizing=True
         )
 
+    # Track one pending operation per utterance, perform native preparation, and queue ready work.
+    # Wait for its future while the dispatcher advances shared batches.
     async def _process(
         self,
         utterance: NativeUtterance,
@@ -147,6 +167,8 @@ class InferenceCoordinator:
             if self._pending.get(utterance) is work:
                 self.discard(utterance)
 
+    # Remove queued membership and cancel the waiting operation when processing ends or cleanup
+    # begins. Already submitted native work retains executor ownership.
     def discard(self, utterance: NativeUtterance) -> None:
         if self._ready.discard(utterance):
             self._changed.set()
@@ -163,13 +185,18 @@ class InferenceCoordinator:
         if work is not None:
             work.result.cancel()
 
+    # Serialize native stream closure behind any active executor call so cleanup cannot free state
+    # still used by inference.
     async def close(self, utterance: NativeUtterance) -> None:
         await self._executor.run(utterance.close)
 
+    # Wait for the current dispatcher to exit before bootstrap completes worker shutdown.
     async def wait_for_idle(self) -> None:
         if self._dispatcher is not None:
             await asyncio.shield(self._dispatcher)
 
+    # Feed one PCM chunk and check native readiness on the executor. The result tells _process()
+    # whether to enqueue decoding.
     @staticmethod
     def _feed_audio(utterance: NativeUtterance, pcm: bytes) -> _DecodeResult:
         stream = utterance.require_stream()
@@ -186,6 +213,8 @@ class InferenceCoordinator:
         )
         return _DecodeResult(ready=ready)
 
+    # Add adapter tail padding, mark native input finished, and report readiness or the final
+    # snapshot to the finalization path.
     @staticmethod
     def _finish_input(utterance: NativeUtterance) -> _DecodeResult:
         stream = utterance.require_stream()
@@ -203,6 +232,8 @@ class InferenceCoordinator:
             return _DecodeResult(ready=True)
         return _DecodeResult(text=stream.get_result())
 
+    # Enqueue the stream once, record queue-entry time, and wake or start the dispatcher when native
+    # work becomes available.
     def _mark_ready(self, utterance: NativeUtterance, *, now: float) -> None:
         if not self._ready.enqueue(utterance, ready_at=now):
             return
@@ -220,6 +251,8 @@ class InferenceCoordinator:
         if self._dispatcher is None:
             self._dispatcher = asyncio.create_task(self._dispatch())
 
+    # Drive the ready queue until empty, respecting the batch wait policy and submitting one decode
+    # batch at a time.
     async def _dispatch(self) -> None:
         loop = asyncio.get_running_loop()
         try:
@@ -243,12 +276,16 @@ class InferenceCoordinator:
         finally:
             self._dispatcher = None
 
+    # Select and execute a batch, record timing, then requeue still-ready streams or complete each
+    # utterance's waiting future.
     async def _run_batch(self) -> None:
         loop = asyncio.get_running_loop()
         selected: list[tuple[NativeUtterance, _DecodeWork]] = []
         dispatched_at: float | None = None
         succeeded = False
 
+        # Choose valid queued work on the event loop only after the executor slot is acquired.
+        # Return the native decode callable for that exact selection.
         def prepare() -> Callable[[], list[_DecodeResult]] | None:
             nonlocal dispatched_at
             now = loop.time()
@@ -321,6 +358,8 @@ class InferenceCoordinator:
             else:
                 work.result.set_result(work.latest)
 
+    # Run one shared decode step on the native thread and read each stream's text and readiness for
+    # the event loop to route.
     def _decode_batch(self, handles: Sequence[NativeUtterance]) -> list[_DecodeResult]:
         streams = [handle.require_stream() for handle in handles]
         self._recognizer.decode_batch(streams)
@@ -342,6 +381,8 @@ class InferenceCoordinator:
                 results.append(_DecodeResult(error=exc))
         return results
 
+    # Deliver a native error through the pending future so its utterance fails through the normal
+    # application and transport cleanup path.
     @staticmethod
     def _fail(work: _DecodeWork, message: str, cause: Exception) -> None:
         if not work.result.done():

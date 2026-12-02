@@ -25,18 +25,26 @@ class Lease:
 
 
 class LeaseRegistry(Protocol):
+    # Define lease creation for the registration service so discovery entries have an expiry.
     async def grant(self, ttl_seconds: int) -> Lease: ...
 
+    # Define publishing a worker key/value attached to a lease through the replaceable registry
+    # boundary.
     async def put(self, key: bytes, value: bytes, lease_id: int) -> None: ...
 
+    # Define renewal and return its confirmed TTL so supervision can track when the worker's
+    # discovery lease expires.
     async def keep_alive(self, lease_id: int) -> int: ...
 
+    # Define removal of the discovery lease during worker shutdown.
     async def revoke(self, lease_id: int) -> None: ...
 
 
 class WorkerRegistration:
     """Renew while the lease is confirmed, and let expiry cover a missed revoke."""
 
+    # Prepare this instance's discovery record and lease deadlines using the injected registry and
+    # configured renewal policy.
     def __init__(
         self,
         registry: LeaseRegistry,
@@ -57,6 +65,8 @@ class WorkerRegistration:
         self._lease: Lease | None = None
         self._expires_at = 0.0
 
+    # Grant a usable lease and publish the worker entry within its lifetime. The runtime waits for
+    # this before marking the worker ready.
     async def register(self) -> None:
         logger.info(
             "requesting etcd lease and writing worker discovery entry",
@@ -88,6 +98,8 @@ class WorkerRegistration:
             },
         )
 
+    # Renew the lease while it remains confirmed, tolerate bounded transient errors, and fail
+    # runtime supervision when registration can no longer be trusted.
     async def maintain(self) -> None:
         lease = self._lease
         if lease is None:
@@ -128,6 +140,8 @@ class WorkerRegistration:
                 },
             )
 
+    # Revoke the owned lease during shutdown, with expiry covering a failed revoke. Clearing
+    # ownership makes repeated close calls safe.
     async def close(self) -> None:
         lease, self._lease = self._lease, None
         if lease is None or lease.id == 0:

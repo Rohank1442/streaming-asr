@@ -33,6 +33,8 @@ class WorkerSettings:
     inference_stall_seconds: float = 2.0
     metrics_port: int | None = None
 
+    # Validate settings as soon as the configuration is created so startup fails clearly for invalid
+    # limits, timeout relationships, or addresses.
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
             raise ValueError("port must be between 1 and 65535")
@@ -79,6 +81,7 @@ class WorkerSettings:
         elif self.advertise_address is not None:
             self._validate_advertise_address(self.advertise_address)
 
+    # Build the gRPC bind address used by the runtime, including brackets around IPv6 hosts.
     @property
     def address(self) -> str:
         host = self.bind_host
@@ -86,10 +89,14 @@ class WorkerSettings:
             host = f"[{host}]"
         return f"{host}:{self.port}"
 
+    # Choose the address published to discovery so callers can reach this worker independently of
+    # its bind address.
     @property
     def registration_address(self) -> str:
         return self.advertise_address if self.advertise_address is not None else self.address
 
+    # Reject unusable discovery addresses before registration publishes the worker to other
+    # services.
     @staticmethod
     def _validate_advertise_address(address: str) -> None:
         url = urlsplit(f"//{address}")

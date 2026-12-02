@@ -10,6 +10,8 @@ from asr_worker.metrics import WorkerMetrics
 from asr_worker.worker import WorkerStatus
 
 
+# Manage the optional loopback metrics listener within bootstrap's resource lifetime so it closes
+# with the worker.
 @asynccontextmanager
 async def serve_metrics(
     port: int,
@@ -17,6 +19,8 @@ async def serve_metrics(
     status: Callable[[], WorkerStatus],
     active_since: Callable[[], float | None],
 ) -> AsyncIterator[None]:
+    # Sample worker load and native call age, then return Prometheus text when a monitor or
+    # benchmark requests /metrics.
     async def scrape(_request: web.Request) -> web.Response:
         started = active_since()
         elapsed = asyncio.get_running_loop().time() - started if started is not None else 0.0

@@ -70,6 +70,8 @@ class _UtteranceTiming:
 class RecognitionApplication:
     """Own the request lifecycle and audio buffers on the worker event loop."""
 
+    # Connect admission/inference, configuration, and metrics, and track the live utterance buffers
+    # owned by this application.
     def __init__(
         self,
         worker: InferenceWorker,
@@ -81,10 +83,14 @@ class RecognitionApplication:
         self._metrics = metrics
         self._utterances: dict[NativeUtterance, Utterance] = {}
 
+    # Sum buffered PCM across live utterances and combine it with the worker's capacity and
+    # scheduling snapshot.
     def status(self) -> WorkerStatus:
         pending = sum(state.pending_audio_bytes for state in self._utterances.values())
         return self._worker.status(pending_audio_bytes=pending)
 
+    # Own the full application flow for one utterance, from allocation and acceptance through
+    # partials, finalization, and idempotent native cleanup.
     async def recognize(self, requests: AsyncIterator[Request], emit: Emit) -> None:
         utterance_id = ""
         reservation: NativeUtterance | None = None
@@ -172,6 +178,8 @@ class RecognitionApplication:
                 if completed:
                     await asyncio.shield(cleanup)
 
+    # Run receiver and consumer tasks together under the finalization deadline. Cancel sibling tasks
+    # when input, inference, or lifecycle processing ends.
     async def _recognize_audio(
         self,
         requests: AsyncIterator[Request],
@@ -207,6 +215,8 @@ class RecognitionApplication:
                 raise
             raise RecognitionTimeout("utterance finalization timed out") from exc
 
+    # Validate and buffer incoming chunks while the consumer runs inference. Validate finish and
+    # half-close, then signal that accepted input is complete.
     async def _receive_audio(
         self,
         requests: AsyncIterator[Request],
@@ -256,6 +266,8 @@ class RecognitionApplication:
 
         raise InvalidSequence("request stream closed before FinishUtterance")
 
+    # Drain buffered chunks in order, await inference, and emit changed partial snapshots. Finish
+    # native input after the receiver ends and the PCM buffer empties.
     async def _consume_audio(
         self,
         emit: Emit,
@@ -299,6 +311,8 @@ class RecognitionApplication:
                 )
                 previous = text
 
+    # Record chunk sequence and pending bytes at buffer entry and removal so DEBUG logs show audio
+    # moving between receiver and consumer.
     @staticmethod
     def _log_buffer(
         event: str, utterance_id: str, sequence: int | None, state: Utterance
@@ -314,6 +328,8 @@ class RecognitionApplication:
                 },
             )
 
+    # Read the next application request with an inactivity timeout so a stalled sender cannot hold
+    # an utterance slot indefinitely.
     async def _read(self, requests: AsyncIterator[Request]) -> Request | None:
         try:
             async with asyncio.timeout(self._settings.inactivity_seconds):
@@ -321,6 +337,8 @@ class RecognitionApplication:
         except TimeoutError as exc:
             raise RecognitionTimeout("audio input timed out") from exc
 
+    # Check allocation audio settings before admission so all downstream buffering and inference use
+    # the supported PCM format.
     @staticmethod
     def _validate_format(request: Allocate) -> None:
         if (

@@ -40,6 +40,8 @@ _LIFECYCLE_STATES = {
 }
 
 
+# Translate ordered Protobuf requests into Allocate, Audio, and Finish values so application logic
+# can run independently of gRPC.
 async def _map_requests(
     requests: AsyncIterator[pb.RecognizeRequest],
 ) -> AsyncGenerator[Request, None]:
@@ -65,6 +67,7 @@ async def _map_requests(
             raise InvalidSequence("recognition request payload is required")
 
 
+# Translate an application acceptance or transcript event into its Protobuf response for the caller.
 def _map_event(event: RecognitionEvent) -> pb.RecognizeEvent:
     if event.kind is EventKind.ACCEPTED:
         return pb.RecognizeEvent(utterance_id=event.utterance_id, accepted=pb.UtteranceAccepted())
@@ -75,17 +78,22 @@ def _map_event(event: RecognitionEvent) -> pb.RecognizeEvent:
 
 
 class RecognitionService:
+    # Connect the transport adapter to the recognition application and optional RPC outcome metrics.
     def __init__(
         self, application: RecognitionApplication, metrics: WorkerMetrics | None = None
     ) -> None:
         self._application = application
         self._metrics = metrics
 
+    # Handle one utterance's bidirectional RPC, delegate its lifecycle to the application, and map
+    # failures to gRPC statuses.
     async def recognize(
         self, requests: AsyncIterator[pb.RecognizeRequest], context: grpc.aio.ServicerContext
     ) -> None:
         utterance_id = ""
 
+        # Write each application event to the response stream and remember its utterance ID for the
+        # terminal handler log.
         async def emit(event: RecognitionEvent) -> None:
             nonlocal utterance_id
             utterance_id = event.utterance_id
@@ -136,6 +144,8 @@ class RecognitionService:
             if self._metrics is not None:
                 self._metrics.recognition_finished(code.name.lower())
 
+    # Return an event loop load snapshot for worker selection and health checks while inference
+    # continues on the native executor.
     async def get_status(
         self, _request: pb.GetStatusRequest, _context: grpc.aio.ServicerContext
     ) -> pb.GetStatusResponse:

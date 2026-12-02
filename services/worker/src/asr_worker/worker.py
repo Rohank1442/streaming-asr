@@ -24,6 +24,8 @@ class WorkerStatus:
 class InferenceWorker:
     """Own admission, reservations, and cleanup on the event loop."""
 
+    # Connect the inference coordinator to process lifecycle and initialize reservation accounting
+    # and worker-owned cleanup tasks.
     def __init__(
         self,
         coordinator: InferenceCoordinator,
@@ -36,6 +38,8 @@ class InferenceWorker:
         self._active = 0
         self._cleanup: set[asyncio.Task[None]] = set()
 
+    # Combine lifecycle, capacity, buffered audio, and scheduling load into the snapshot used by the
+    # application and status RPC.
     def status(self, *, pending_audio_bytes: int) -> WorkerStatus:
         return WorkerStatus(
             state=self._lifecycle.state,
@@ -46,6 +50,8 @@ class InferenceWorker:
             active_batch_size=self._coordinator.active_batch_size,
         )
 
+    # Check readiness and reserve a slot atomically before awaiting native stream creation. Return
+    # ownership only when the application can send acceptance.
     async def allocate(self, utterance_id: str) -> NativeUtterance:
         """Reserve capacity and open native state before handing ownership to the caller."""
         try:
@@ -99,12 +105,18 @@ class InferenceWorker:
             raise StreamCreationFailed("could not open native recognition stream") from exc
         return utterance
 
+    # Pass one consumed PCM chunk to the coordinator and await its recognition snapshot for partial
+    # output.
     async def accept_audio(self, utterance: NativeUtterance, pcm: bytes) -> str:
         return await self._coordinator.accept_audio(utterance, pcm)
 
+    # Ask the coordinator to finish native input and drain tail work for the application's final
+    # transcript.
     async def finish(self, utterance: NativeUtterance) -> str:
         return await self._coordinator.finish(utterance)
 
+    # Reuse or create one worker-owned cleanup task per reservation, removing queued decode work
+    # before closing native state.
     def start_cleanup(self, utterance: NativeUtterance, utterance_id: str) -> asyncio.Task[None]:
         if utterance.cleanup_task is not None:
             return utterance.cleanup_task
@@ -115,6 +127,8 @@ class InferenceWorker:
         task.add_done_callback(self._cleanup.discard)
         return task
 
+    # Close native state behind active executor work and release the capacity reservation exactly
+    # once, even if closure reports an error.
     async def _close_and_release(self, utterance: NativeUtterance, utterance_id: str) -> None:
         try:
             await self._coordinator.close(utterance)
@@ -134,6 +148,8 @@ class InferenceWorker:
                 },
             )
 
+    # Wait for all worker-owned cleanup tasks during runtime drain, shielding them from cancellation
+    # of the waiting caller.
     async def wait_for_cleanup(self) -> None:
         while self._cleanup:
             await asyncio.gather(*(asyncio.shield(task) for task in self._cleanup))
