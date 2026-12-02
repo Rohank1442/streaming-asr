@@ -10,12 +10,12 @@ import math
 import os
 import platform
 import socket
-import subprocess
 import sys
-import tempfile
 import time
 import wave
 import winreg
+from collections import deque
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -25,7 +25,11 @@ from uuid import uuid4
 import grpc
 import httpx
 from run_sherpa_baseline import reference_for, word_error_rate
-from windows_process_stats import WindowsProcess, installed_memory_bytes
+from windows_process_stats import (
+    WindowsProcess,
+    installed_memory_bytes,
+    system_visible_memory_bytes,
+)
 
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
@@ -38,6 +42,10 @@ _RATE = 16_000
 _FRAMES = 320
 _SAMPLE_PERIOD = 0.2
 _SCENARIOS = ((1, 1, 0), (2, 2, 40), (4, 1, 0), (4, 4, 0), (4, 4, 40))
+_WORKER_ENTRY = (
+    'import json, os, runpy; print(json.dumps({"benchmark_worker_pid": os.getpid()}), '
+    'flush=True); runpy.run_module("asr_worker.main", run_name="__main__")'
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +99,11 @@ async def stream(channel: grpc.aio.Channel, clip: Clip, start: asyncio.Barrier) 
             ),
         )))
         accepted = await rpc.read()
-        if accepted is grpc.aio.EOF or accepted.utterance_id != uid or not accepted.HasField("accepted"):
+        if (
+            accepted is grpc.aio.EOF
+            or accepted.utterance_id != uid
+            or not accepted.HasField("accepted")
+        ):
             raise ValueError("expected matching UtteranceAccepted")
         row["allocation_seconds"] = loop.time() - sent_at
         await start.wait()
@@ -109,7 +121,9 @@ async def stream(channel: grpc.aio.Channel, clip: Clip, start: asyncio.Barrier) 
                 max_pacing_lag = max(max_pacing_lag, now - due)
                 if first_audio is None:
                     first_audio = now
-                await rpc.write(pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm)))
+                await rpc.write(
+                    pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
+                )
             finish_at = loop.time()
             await rpc.write(pb.RecognizeRequest(
                 finish=pb.FinishUtterance(expected_chunk_count=len(clip.chunks))
@@ -143,7 +157,9 @@ async def stream(channel: grpc.aio.Channel, clip: Clip, start: asyncio.Barrier) 
         row.update(
             code="ok",
             transcript=final,
-            first_partial_seconds=first_partial - first_audio if first_partial is not None else None,
+            first_partial_seconds=(
+                first_partial - first_audio if first_partial is not None else None
+            ),
             finish_to_final_seconds=final_at - finish_at,
             paced_rtf=(final_at - first_audio) / clip.duration,
             max_pacing_lag_seconds=max_pacing_lag,
@@ -198,16 +214,20 @@ def metrics_summary(delta: dict[str, float]) -> dict:
                 break
     return {
         "effective_batch_size": size_sum / size_count if size_count else None,
-        "batch_size_counts": dict(zip((1, 2, 3, 4), (ones, twos, large - fours, fours), strict=True)),
+        "batch_size_counts": {1: ones, 2: twos, 3: large - fours, 4: fours},
         "decode_batches": int(size_count),
-        "queue_wait_mean_seconds": delta["ready_queue_wait_seconds_sum"] / queue_count if queue_count else None,
+        "queue_wait_mean_seconds": (
+            delta["ready_queue_wait_seconds_sum"] / queue_count if queue_count else None
+        ),
         "queue_wait_p95_bucket_upper_seconds": queue_p95_upper,
         "batch_execution_seconds": delta["batch_execution_seconds_sum"],
         "native_stalls": int(delta["native_stalls_total"]),
     }
 
 
-async def benchmark(model: Path, clips: list[Clip], scenario: tuple[int, int, int], repeats: int) -> dict:
+async def benchmark(
+    model: Path, clips: list[Clip], scenario: tuple[int, int, int], repeats: int
+) -> dict:
     capacity, maximum, wait = scenario
     port, metrics_port = free_ports()
     settings = WorkerSettings(
@@ -215,72 +235,108 @@ async def benchmark(model: Path, clips: list[Clip], scenario: tuple[int, int, in
         batch_policy=FifoBatchPolicy(max_batch_size=maximum, batch_wait_ms=wait),
     )
     command = [
-        sys.executable, "-m", "asr_worker.main", "--model-dir", str(model),
+        sys.executable, "-c", _WORKER_ENTRY, "--model-dir", str(model),
         "--port", str(port), "--metrics-port", str(metrics_port), "--capacity", str(capacity),
-        "--max-batch-size", str(maximum), "--batch-wait-ms", str(wait), "--log-level", "WARNING",
+        "--max-batch-size", str(maximum), "--batch-wait-ms", str(wait), "--log-level", "INFO",
     ]
-    with tempfile.TemporaryFile() as log:
-        child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, cwd=_ROOT)
+    child = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        cwd=_ROOT,
+    )
+    logs: deque[str] = deque(maxlen=100)
+    startup = asyncio.Event()
+    worker: WindowsProcess | None = None
+    ready = False
+
+    async def read_worker_logs() -> None:
+        nonlocal ready, worker
+        assert child.stdout is not None
         try:
-            async with (
-                grpc.aio.insecure_channel(settings.address) as channel,
-                httpx.AsyncClient(timeout=2, trust_env=False) as client,
-            ):
-                async with asyncio.timeout(15):
-                    while True:
-                        if child.poll() is not None:
-                            raise RuntimeError("worker exited during startup")
-                        try:
-                            status = await worker_status_rpc(channel)(pb.GetStatusRequest(), timeout=0.4)
-                            if status.state == pb.WORKER_LIFECYCLE_STATE_READY:
-                                break
-                        except grpc.aio.AioRpcError:
-                            pass
-                        await asyncio.sleep(0.1)
-                warm = Clip(clips[0].name, clips[0].chunks[:100], None)
-                warmed = await wave_run(channel, warm, capacity)
-                if any(row["code"] != "ok" for row in warmed):
-                    raise RuntimeError(f"warm-up failed: {warmed}")
-
-                before = await scrape(client, metrics_port)
-                worker, driver = WindowsProcess(child.pid), WindowsProcess(os.getpid())
+            while line := await child.stdout.readline():
+                decoded = line.decode(errors="replace").strip()
+                logs.append(decoded)
                 try:
-                    worker_cpu, worker_rss = worker.sample()
-                    driver_cpu, driver_rss = driver.sample()
-                    peaks = [worker_rss, driver_rss]
-
-                    async def sample_memory() -> None:
-                        while True:
-                            await asyncio.sleep(_SAMPLE_PERIOD)
-                            peaks[0] = max(peaks[0], worker.sample()[1])
-                            peaks[1] = max(peaks[1], driver.sample()[1])
-
-                    sampler = asyncio.create_task(sample_memory())
-                    started = time.perf_counter()
-                    rows = []
-                    try:
-                        for _ in range(repeats):
-                            for clip in clips:
-                                rows.extend(await wave_run(channel, clip, capacity))
-                    finally:
-                        elapsed = time.perf_counter() - started
-                        sampler.cancel()
-                        await asyncio.gather(sampler, return_exceptions=True)
-                    end_worker_cpu, end_worker_rss = worker.sample()
-                    end_driver_cpu, end_driver_rss = driver.sample()
-                    peaks = [max(peaks[0], end_worker_rss), max(peaks[1], end_driver_rss)]
-                finally:
-                    worker.close()
-                    driver.close()
-                after = await scrape(client, metrics_port)
-        except Exception:
-            log.seek(0)
-            print(log.read().decode(errors="replace"), file=sys.stderr)
-            raise
+                    event = json.loads(decoded)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if worker is None and "benchmark_worker_pid" in event:
+                    # A Windows venv launcher can have a different PID from the worker.
+                    worker = WindowsProcess(event["benchmark_worker_pid"], can_terminate=True)
+                if event.get("event") == "worker_ready":
+                    ready = True
+                    startup.set()
         finally:
-            if child.poll() is None:
+            startup.set()
+
+    log_reader = asyncio.create_task(read_worker_logs())
+    try:
+        async with asyncio.timeout(30):
+            await startup.wait()
+        if not ready:
+            raise RuntimeError("worker exited during startup")
+        if worker is None:
+            raise RuntimeError("worker did not report its process ID")
+        async with (
+            grpc.aio.insecure_channel(settings.address) as channel,
+            httpx.AsyncClient(timeout=2, trust_env=False) as client,
+        ):
+            status = await worker_status_rpc(channel)(pb.GetStatusRequest(), timeout=2)
+            if status.state != pb.WORKER_LIFECYCLE_STATE_READY:
+                raise RuntimeError("worker announced readiness without a READY status")
+            warm = Clip(clips[0].name, clips[0].chunks[:100], None)
+            warmed = await wave_run(channel, warm, capacity)
+            if any(row["code"] != "ok" for row in warmed):
+                raise RuntimeError(f"warm-up failed: {warmed}")
+
+            before = await scrape(client, metrics_port)
+            with closing(WindowsProcess(os.getpid())) as driver:
+                worker_cpu, worker_rss = worker.sample()
+                driver_cpu, driver_rss = driver.sample()
+                peaks = [worker_rss, driver_rss]
+
+                async def sample_memory() -> None:
+                    while True:
+                        await asyncio.sleep(_SAMPLE_PERIOD)
+                        peaks[0] = max(peaks[0], worker.sample()[1])
+                        peaks[1] = max(peaks[1], driver.sample()[1])
+
+                sampler = asyncio.create_task(sample_memory())
+                started = time.perf_counter()
+                rows = []
+                try:
+                    for _ in range(repeats):
+                        for clip in clips:
+                            rows.extend(await wave_run(channel, clip, capacity))
+                finally:
+                    elapsed = time.perf_counter() - started
+                    sampler.cancel()
+                    (sample_result,) = await asyncio.gather(sampler, return_exceptions=True)
+                if isinstance(sample_result, Exception):
+                    raise sample_result
+                end_worker_cpu, end_worker_rss = worker.sample()
+                end_driver_cpu, end_driver_rss = driver.sample()
+                peaks = [max(peaks[0], end_worker_rss), max(peaks[1], end_driver_rss)]
+                if end_worker_cpu <= worker_cpu:
+                    raise RuntimeError("worker process recorded no CPU time during recognition")
+            after = await scrape(client, metrics_port)
+    except Exception:
+        print("\n".join(logs), file=sys.stderr)
+        raise
+    finally:
+        if worker is not None:
+            with closing(worker):
+                worker.terminate()
+        elif child.returncode is None:
+            try:
                 child.terminate()
-            child.wait(timeout=10)
+            except ProcessLookupError:
+                pass
+        await asyncio.wait_for(child.wait(), 10)
+        await log_reader
 
     ok = [row for row in rows if row["code"] == "ok"]
     audio = sum(row["audio_seconds"] for row in ok)
@@ -288,12 +344,18 @@ async def benchmark(model: Path, clips: list[Clip], scenario: tuple[int, int, in
     word_counts = {clip.name: len(clip.reference.split()) for clip in clips if clip.reference}
     words = sum(word_counts[row["clip"]] for row in references)
     delta = {key: after[key] - value for key, value in before.items()}
+    model_label = str(model.relative_to(_ROOT)) if model.is_relative_to(_ROOT) else model.name
+    saved_command = command.copy()
+    saved_command[0] = "python"
+    saved_command[4] = model_label
+    saved_settings = asdict(settings)
+    saved_settings["model_dir"] = model_label
     return {
         "capacity": capacity,
         "max_batch_size": maximum,
         "batch_wait_ms": wait,
-        "worker_settings": asdict(settings),
-        "worker_command": command,
+        "worker_settings": saved_settings,
+        "worker_command": saved_command,
         "warmup_audio_seconds_per_stream": warm.duration,
         "elapsed_seconds": elapsed,
         "successes": len(ok),
@@ -304,7 +366,10 @@ async def benchmark(model: Path, clips: list[Clip], scenario: tuple[int, int, in
         "client_cpu_percent_of_one_core": (end_driver_cpu - driver_cpu) / elapsed * 100,
         "worker_sampled_peak_rss_bytes": peaks[0],
         "client_sampled_peak_rss_bytes": peaks[1],
-        "wer": sum(row["wer"] * word_counts[row["clip"]] for row in references) / words if words else None,
+        "wer": (
+            sum(row["wer"] * word_counts[row["clip"]] for row in references) / words
+            if words else None
+        ),
         "wer_reference_words": words,
         "latency_and_rtf": {
             key: percentiles([row[key] for row in ok if row[key] is not None])
@@ -330,17 +395,33 @@ async def run(args: argparse.Namespace) -> int:
     report = {
         "started_at_utc": datetime.now(UTC).isoformat(),
         "environment": {
-            "cpu": cpu_name, "logical_cpus": os.cpu_count(), "installed_ram_bytes": installed_memory_bytes(),
-            "os": platform.platform(), "python": platform.python_version(),
-            "packages": {name: version(name) for name in ("sherpa-onnx", "numpy", "grpcio", "protobuf",
-                                                         "httpx", "aiohttp")},
+            "cpu": cpu_name,
+            "logical_cpus": os.cpu_count(),
+            "installed_ram_bytes": installed_memory_bytes(),
+            "system_visible_ram_bytes": system_visible_memory_bytes(),
+            "os": platform.platform(),
+            "python": platform.python_version(),
+            "packages": {
+                name: version(name)
+                for name in ("sherpa-onnx", "numpy", "grpcio", "protobuf", "httpx", "aiohttp")
+            },
         },
         "model": {"directory": model.name, "provider": "cpu", "native_threads": 1,
                   "sha256": {name: digest(model / name) for name in MODEL_FILES}},
-        "workload": {"chunk_ms": 20, "repeats_per_wav": args.repeats, "rss_sample_period_s": _SAMPLE_PERIOD,
-                     "clips": [{"name": clip.name, "seconds": clip.duration,
-                                "sha256": digest(model / "test_wavs" / clip.name),
-                                "reference": clip.reference} for clip in clips]},
+        "workload": {
+            "chunk_ms": 20,
+            "repeats_per_wav": args.repeats,
+            "rss_sample_period_s": _SAMPLE_PERIOD,
+            "clips": [
+                {
+                    "name": clip.name,
+                    "seconds": clip.duration,
+                    "sha256": digest(model / "test_wavs" / clip.name),
+                    "reference": clip.reference,
+                }
+                for clip in clips
+            ],
+        },
         "scenarios": [],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

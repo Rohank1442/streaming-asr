@@ -20,12 +20,15 @@ class _MemoryCounters(ct.Structure):
 
 
 class WindowsProcess:
-    def __init__(self, pid: int) -> None:
+    def __init__(self, pid: int, *, can_terminate: bool = False) -> None:
         kernel = ct.WinDLL("kernel32", use_last_error=True)
         open_process = kernel.OpenProcess
         open_process.argtypes = (wt.DWORD, wt.BOOL, wt.DWORD)
         open_process.restype = wt.HANDLE
-        self._handle = open_process(0x0400 | 0x0010, False, pid)
+        access = 0x0400 | 0x0010  # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        if can_terminate:
+            access |= 0x0001  # PROCESS_TERMINATE
+        self._handle = open_process(access, False, pid)
         if not self._handle:
             raise ct.WinError(ct.get_last_error())
         self._close = kernel.CloseHandle
@@ -34,9 +37,21 @@ class WindowsProcess:
         self._times.argtypes = (wt.HANDLE, *(ct.POINTER(wt.FILETIME),) * 4)
         self._memory = ct.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
         self._memory.argtypes = (wt.HANDLE, ct.POINTER(_MemoryCounters), wt.DWORD)
+        self._terminate = kernel.TerminateProcess
+        self._terminate.argtypes = (wt.HANDLE, wt.UINT)
+        self._exit_code = kernel.GetExitCodeProcess
+        self._exit_code.argtypes = (wt.HANDLE, ct.POINTER(wt.DWORD))
 
     def close(self) -> None:
         self._close(self._handle)
+
+    def terminate(self) -> None:
+        if self._terminate(self._handle, 0):
+            return
+        error = ct.get_last_error()
+        code = wt.DWORD()
+        if not self._exit_code(self._handle, ct.byref(code)) or code.value == 259:  # STILL_ACTIVE
+            raise ct.WinError(error)
 
     def sample(self) -> tuple[float, int]:
         """Return cumulative CPU seconds and current working set bytes."""
@@ -58,3 +73,25 @@ def installed_memory_bytes() -> int | None:
     query = ct.WinDLL("kernel32", use_last_error=True).GetPhysicallyInstalledSystemMemory
     query.argtypes = (ct.POINTER(ct.c_ulonglong),)
     return memory.value * 1_024 if query(ct.byref(memory)) else None
+
+
+class _MemoryStatus(ct.Structure):
+    _fields_ = [
+        ("length", wt.DWORD),
+        ("load", wt.DWORD),
+        ("total_physical", ct.c_ulonglong),
+        ("available_physical", ct.c_ulonglong),
+        ("total_pagefile", ct.c_ulonglong),
+        ("available_pagefile", ct.c_ulonglong),
+        ("total_virtual", ct.c_ulonglong),
+        ("available_virtual", ct.c_ulonglong),
+        ("available_extended_virtual", ct.c_ulonglong),
+    ]
+
+
+def system_visible_memory_bytes() -> int | None:
+    memory = _MemoryStatus()
+    memory.length = ct.sizeof(memory)
+    query = ct.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx
+    query.argtypes = (ct.POINTER(_MemoryStatus),)
+    return memory.total_physical if query(ct.byref(memory)) else None
