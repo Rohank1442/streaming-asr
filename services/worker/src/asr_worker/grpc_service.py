@@ -1,4 +1,9 @@
-"""Map v1 gRPC messages and statuses to the worker application."""
+"""Adapt the gRPC recognition and status methods to the worker application.
+
+Convert incoming Protobuf messages into Allocate, Audio, and Finish requests;
+pass them to RecognitionApplication; and write acceptance and transcript events
+back as Protobuf responses. Convert application failures into gRPC statuses.
+"""
 
 import asyncio
 import logging

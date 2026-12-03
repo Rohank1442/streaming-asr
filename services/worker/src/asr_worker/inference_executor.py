@@ -1,4 +1,9 @@
-"""Submit native recognition work from one event loop to one dedicated thread."""
+"""Run all native recognizer operations on one dedicated thread.
+
+The event loop submits model and stream work here instead of running Sherpa
+calls itself. An exclusive slot keeps operations ordered and stays occupied
+until a native call finishes, even if its waiting coroutine is cancelled.
+"""
 
 import asyncio
 import logging

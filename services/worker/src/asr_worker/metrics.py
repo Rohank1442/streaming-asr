@@ -1,4 +1,8 @@
-"""Worker metrics collected and rendered on the event loop."""
+"""Collect and render worker inference and lifecycle measurements.
+
+The application, coordinator, and gRPC adapter record latency, batch size,
+queue delay, failures, and load here for the optional metrics endpoint.
+"""
 
 from bisect import bisect_left
 from collections.abc import Iterable

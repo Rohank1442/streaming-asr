@@ -1,4 +1,9 @@
-"""Send a known WAV file at real-time pace and check both transcript types."""
+"""Act as a small gRPC client for manually exercising the worker.
+
+Open a WAV file, request an utterance, wait for acceptance, stream paced audio
+chunks, and send Finish. Read and print partial and final responses returned
+over the same bidirectional RPC.
+"""
 
 import argparse
 import asyncio

@@ -1,4 +1,9 @@
-"""Schedule audio decoding across utterances on one native executor."""
+"""Coordinate native inference for multiple admitted utterances.
+
+Keep one pending operation per utterance and a FIFO queue of streams ready for
+decoding on the event loop. Submit native feed, readiness, and batched decode
+operations to the executor, then return each transcript to its waiting caller.
+"""
 
 import asyncio
 import logging

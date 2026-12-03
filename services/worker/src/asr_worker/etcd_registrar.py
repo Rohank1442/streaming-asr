@@ -1,4 +1,8 @@
-"""etcd v3 JSON gateway adapter for worker leases."""
+"""Talk to etcd through its v3 JSON gateway for worker discovery.
+
+Translate lease and key operations requested by worker_registration.py into
+HTTP calls. The registration layer owns when to register and renew the lease.
+"""
 
 import json
 from base64 import b64encode

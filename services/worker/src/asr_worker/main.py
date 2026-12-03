@@ -1,4 +1,8 @@
-"""Worker entry point for local development."""
+"""Parse worker command-line options and start the standalone process.
+
+Configure structured logging and WorkerSettings, then hand startup and
+shutdown to bootstrap.serve().
+"""
 
 import argparse
 import asyncio

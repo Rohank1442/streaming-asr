@@ -1,4 +1,8 @@
-"""Start, supervise, and drain a worker listener and its discovery lease."""
+"""Supervise worker startup, readiness, health, and shutdown.
+
+Start the gRPC listener and optional discovery lease, watch for stalled native
+inference, and drain accepted utterances and cleanup before stopping.
+"""
 
 import asyncio
 import logging

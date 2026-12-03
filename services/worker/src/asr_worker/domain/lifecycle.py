@@ -1,4 +1,8 @@
-"""Legal lifecycle transitions for one worker process."""
+"""Track whether a worker is starting, ready, draining, or stopped.
+
+Admission checks this state before reserving capacity; runtime changes it
+during startup, shutdown, and failures.
+"""
 
 from enum import Enum, auto
 

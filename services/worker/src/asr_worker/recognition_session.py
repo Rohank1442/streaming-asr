@@ -1,4 +1,9 @@
-"""Run an utterance using transport-independent requests and events."""
+"""Manage each utterance from allocation through final transcript and cleanup.
+
+Receive transport-independent requests, reserve a worker stream before
+acceptance, and run separate tasks to buffer incoming audio and consume it in
+order. Forward chunks for inference and emit accepted, partial, and final events.
+"""
 
 import asyncio
 import logging

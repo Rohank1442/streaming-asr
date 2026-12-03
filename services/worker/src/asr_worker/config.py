@@ -1,4 +1,8 @@
-"""Typed local worker settings."""
+"""Define and validate the worker's runtime settings.
+
+These settings control addresses, resource limits, batch scheduling, timeouts,
+and optional discovery and metrics before bootstrap starts the worker.
+"""
 
 import math
 from dataclasses import dataclass

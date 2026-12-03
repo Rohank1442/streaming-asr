@@ -1,4 +1,8 @@
-"""Expose worker metrics over an opt-in loopback HTTP listener."""
+"""Serve an optional HTTP endpoint for inspecting worker metrics.
+
+Render counters, timings, and a live worker status snapshot collected on the
+event loop, separately from the recognition gRPC listener.
+"""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable

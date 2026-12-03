@@ -1,4 +1,9 @@
-"""CPU adapter for the streaming Zipformer transducer."""
+"""Adapt Sherpa-ONNX's streaming Zipformer to worker recognizer interfaces.
+
+Load one shared native recognizer, create one native stream per utterance,
+convert PCM bytes into samples, and expose feed, readiness, batch decode,
+result retrieval, finalization, and stream cleanup operations.
+"""
 
 from __future__ import annotations
 

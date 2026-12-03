@@ -1,4 +1,9 @@
-"""Worker capacity and ownership of native recognition state."""
+"""Control utterance admission, capacity reservations, and cleanup.
+
+Reserve a slot and open a native stream through InferenceCoordinator before
+the application accepts audio. Forward audio and finish operations to the
+coordinator, then close the stream and release its slot exactly once.
+"""
 
 import asyncio
 import logging

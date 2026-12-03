@@ -1,4 +1,9 @@
-"""Manage one worker's leased discovery entry."""
+"""Register the worker in etcd while its service is available.
+
+Acquire and renew a lease for the worker's address, report lease loss to the
+runtime, and revoke registration during shutdown. etcd_registrar.py performs
+the underlying HTTP operations.
+"""
 
 import asyncio
 import json

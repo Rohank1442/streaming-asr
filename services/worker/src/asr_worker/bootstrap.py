@@ -1,4 +1,9 @@
-"""Assemble the worker and bind its local gRPC listener."""
+"""Assemble and start one worker process.
+
+Create the dedicated executor, shared Sherpa recognizer, inference coordinator,
+and recognition application, then register their gRPC handlers and run the
+worker lifecycle. This is where the separate components are connected.
+"""
 
 import asyncio
 import logging

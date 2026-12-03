@@ -1,4 +1,8 @@
-"""Interfaces for native recognition and test fakes."""
+"""Describe the recognizer and stream operations needed by the worker.
+
+These Protocol interfaces let the coordinator call a real Sherpa adapter or
+an in-memory fake without depending on native library types.
+"""
 
 from collections.abc import Sequence
 from typing import Protocol

@@ -1,4 +1,9 @@
-"""FIFO membership for utterances whose native streams are ready to decode."""
+"""Keep ready native streams in FIFO order without duplicate membership.
+
+The coordinator enqueues streams after a readiness check, removes cancelled
+work, and takes the oldest eligible streams for each decode batch. This queue
+contains stream handles, not buffered PCM chunks.
+"""
 
 from collections import OrderedDict
 from collections.abc import Hashable

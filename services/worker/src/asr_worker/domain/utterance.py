@@ -1,4 +1,9 @@
-"""Audio and lifecycle rules shared by every recognizer adapter in the worker."""
+"""Validate and buffer one utterance's audio on the event loop.
+
+Track its lifecycle, chunk sequence and size limits, pending PCM bytes, and
+expected count at Finish. The receiver adds chunks and the consumer removes
+them in order before inference.
+"""
 
 from collections import deque
 from dataclasses import dataclass, field

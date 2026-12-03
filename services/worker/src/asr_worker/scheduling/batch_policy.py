@@ -1,4 +1,8 @@
-"""Choose a batch without running inference or sleeping."""
+"""Choose when and how many ready streams to decode together.
+
+The coordinator asks this FIFO policy for the next dispatch time and selects
+up to its configured batch size. The policy does not run native inference.
+"""
 
 import math
 from dataclasses import dataclass

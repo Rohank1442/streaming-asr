@@ -1,4 +1,8 @@
-"""Worker errors translated into protocol statuses at the transport boundary."""
+"""Name worker failures independently of their gRPC status codes.
+
+Application and inference code raise these errors; grpc_service.py turns
+them into clear statuses for the client.
+"""
 
 
 class InvalidAudio(ValueError):
