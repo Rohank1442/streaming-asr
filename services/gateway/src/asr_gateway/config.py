@@ -34,6 +34,8 @@ class GatewaySettings(BaseSettings):
     client_chunk_samples: Literal[320] = 320
     vad_frame_samples: Literal[512] = 512
     vad_threads: PositiveInt = 2
+    vad_intra_op_threads: PositiveInt = 1
+    vad_inter_op_threads: PositiveInt = 1
     max_vad_jobs: PositiveInt = 32
     max_vad_operations_per_session: Literal[1] = 1
     vad_model_path: Path | None = None
