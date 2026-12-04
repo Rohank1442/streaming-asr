@@ -10,6 +10,8 @@ vad_inter_op_threads: 1
 max_vad_jobs: 32
 max_sessions: 32
 max_outstanding_utterances_per_session: 2
+max_terminal_utterances: 64
+worker_write_seconds: 2
 max_session_audio_bytes: 32000
 max_pending_audio_bytes: 1024000
 max_control_bytes: 4096

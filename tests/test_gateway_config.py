@@ -43,6 +43,8 @@ class GatewayConfigTests(unittest.TestCase):
             {"port": 0},
             {"port": True},
             {"max_sessions": 1.5},
+            {"max_terminal_utterances": 0},
+            {"worker_write_seconds": 0},
             {"vad_intra_op_threads": 0},
             {"vad_inter_op_threads": True},
             {"sample_rate_hz": 8000},

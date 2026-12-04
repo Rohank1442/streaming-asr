@@ -15,3 +15,10 @@ class GatewayUnavailable(RuntimeError):
 
 class GatewayOverloaded(RuntimeError):
     """A finite application resource limit would be exceeded."""
+
+
+class WorkerFailure(RuntimeError):
+    # Carry safe allocator/worker details without importing a network framework.
+    def __init__(self, code: str, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.code, self.retryable = code, retryable

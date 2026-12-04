@@ -46,6 +46,7 @@ class GatewaySettings(BaseSettings):
     endpoint_silence_ms: PositiveInt = 500
     max_sessions: PositiveInt = 32
     max_outstanding_utterances_per_session: PositiveInt = 2
+    max_terminal_utterances: PositiveInt = 64
     max_session_audio_bytes: PositiveInt = 32000
     max_pending_audio_bytes: PositiveInt = 1024000
     max_worker_entries: PositiveInt = 32
@@ -63,6 +64,7 @@ class GatewaySettings(BaseSettings):
     max_inbound_messages: PositiveInt = 4
     initialization_seconds: PositiveSeconds = 5.0
     websocket_write_seconds: PositiveSeconds = 2.0
+    worker_write_seconds: PositiveSeconds = 2.0
     shutdown_grace_seconds: PositiveSeconds = 30.0
     inactivity_seconds: PositiveSeconds = 5.0
     finalization_seconds: PositiveSeconds = 2.0
