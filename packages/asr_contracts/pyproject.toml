@@ -12,4 +12,5 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"asr_contracts" = ["py.typed"]
 "asr_contracts.v1" = ["*.proto", "*.pyi"]

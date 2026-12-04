@@ -5,6 +5,7 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "asr-contracts",
     "fastapi>=0.115,<1",
+    "grpcio==1.71.0",
     "numpy==1.26.1",
     "onnxruntime==1.20.1",
     "pydantic-settings>=2.7,<3",
