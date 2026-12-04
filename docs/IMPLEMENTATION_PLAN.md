@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G4 are complete with evidence below; G5-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G5 are complete with evidence below; G6-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -211,6 +211,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** speech/silence/noise, short pauses, overlap, finish-before-accept, continuing input during allocation and one terminal outcome.
 **Debug:** inspect receiving ID, outstanding states, silence classification/count, sample ranges and finish-pending flag.
 **Commit boundary:** segmentation/state, then forwarding/overlap/cleanup.
+
+**G5 evidence recorded 2026-12-04:** [utterance ownership, pipeline and debugging](GATEWAY_G5.md). Added hysteresis/real-sample endpoints, accepted-allocation contracts, asynchronous turn writers/readers, overlap/suppression, bounded terminal IDs, deadlines and supervised session composition. Thirty-seven new tests pass; full worker/gateway suite 174 passed/one live-etcd skip, including the configured native Silero integration. Ruff/mypy pass (36 gateway modules). A real loopback WebSocket WAV smoke with scripted VAD and fake worker reconstructed 106,000 samples through 415 packets with the original SHA-256 and zero PCM/accounts/connections after cleanup. No real worker RPC or scheduler was exercised. G6 requires approval; handoff uses four focused commit groups.
 
 ### G6. Worker gRPC adapter and reusable channels
 

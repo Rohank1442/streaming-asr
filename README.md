@@ -10,6 +10,8 @@ G3 adds independently testable audio framing, pre-roll, byte budgets and exact w
 
 G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). Native VAD is validated independently; production speech segmentation and worker composition remain later milestones.
 
+G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md). Real gRPC/discovery adapters remain G6/G7; default gateway readiness stays false until integration.
+
 With Python 3.11 and `uv` installed, run from the repository root.
 
 ```powershell
@@ -90,6 +92,14 @@ It compares the real WAV samples with reconstructed worker packets by SHA-256, e
 ```
 
 The downloader verifies the pinned model and license hashes. The check compares sequential/concurrent speech and silence probabilities and verifies zero remaining VAD jobs, sessions and PCM. It runs actual VAD inference; ASR and WebSocket speech segmentation remain later integrations. See [G4](docs/GATEWAY_G4.md) for cancellation ownership, logs, tests and debugger steps.
+
+## Check gateway utterance flow with fakes
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest -q tests/test_gateway_segmentation.py tests/test_gateway_utterances.py tests/test_gateway_speech_pipeline.py
+```
+
+These deterministic tests cover onset/endpoint timing, continued input during allocation, acceptance gating, overlap, final-plus-success ordering, failures/cancellation, deadlines and exact raw PCM cleanup. Add --log-cli-level=INFO to see lifecycle events. The [G5 guide](docs/GATEWAY_G5.md) maps the code, breakpoint exercises and commit groups. No worker RPC runs in these tests.
 
 ## Register with etcd
 

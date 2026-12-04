@@ -55,9 +55,9 @@ Reuse service `streaming_asr.worker.v1.RecognitionWorker` and [recognition.proto
 - No remote queue-age, stable worker ID, model/protocol or status-sequence metadata is currently published. Configure a compatible homogeneous pool; do not require invented fields.
 - A successful utterance includes one final and OK RPC termination. Hold the final for client emission until success is known; never synthesize success for failure/cancellation.
 
-## Client WebSocket baseline (G2 transport implemented; recognition integration planned)
+## Client WebSocket baseline (G2-G5 implemented; real worker integration planned)
 
-The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. G2 implements initialization, control/audio validation, session routing, output serialization and cleanup through an injected application pipeline. The default process returns UNAVAILABLE until dependencies and the real pipeline are integrated. Segmentation, recognition, utterance result/cancellation policy and discovery remain later milestones; their semantics below are the target contract. See [G2 evidence](GATEWAY_G2.md).
+The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. G2 implements transport/session ownership; G3-G5 add audio framing, native VAD components and utterance/session orchestration validated with fake allocator/worker dependencies. The default process returns UNAVAILABLE until real worker/discovery/production composition. The semantics below govern the current orchestration and future real adapters. See [G2](GATEWAY_G2.md) and [G5 evidence](GATEWAY_G5.md).
 
 Initialization:
 
@@ -97,6 +97,8 @@ result_sequence starts at zero for each utterance's first transcript and increas
 - Allow two outstanding utterances/session, at most one receiving. Endpoint before acceptance records finish intent; after acceptance send retained audio before Finish. A third onset fails explicitly and is suppressed until endpoint.
 - end_session stops further audio, flushes real analysis remainder (zero padding only for VAD), seals a receiving utterance and drains outstanding RPCs within an initial 30 seconds. Send session_ended after their terminal events and close normally. No-speech end_session allocates no worker.
 - Disconnect cancels immediately. cancel_utterance cancels its attempt/RPC, suppresses late output and emits one utterance-scoped CANCELLED error. Suppress the rest of a cancelled receiving turn until endpoint. Unknown IDs produce a nonterminal control error; repeated cancellation of a terminal owned ID is a no-op. Keep terminal-ID bookkeeping bounded.
+
+G5 retains the most recent 64 terminal utterance IDs by default (max_terminal_utterances); older evicted IDs become unknown controls. Outstanding capacity also conservatively counts cleanup owners until their allocator/writer/reader actually stops. Third-onset rejection produces a logical speech_started/speech_ended and one RESOURCE_EXHAUSTED error, then suppresses that region until its acoustic endpoint. Failed/cancelled receiving turns seal their retained audio immediately; the clipping floor advances through the suppressed acoustic endpoint so later pre-roll cannot reuse rejected speech. Writes have a separate configurable worker_write_seconds deadline (default 2 seconds); input inactivity, receiving lifetime and finalization have separate clocks. Fatal background errors wake the WebSocket supervisor even while its input reader is idle. Full G5 policy/evidence is in the [walkthrough](GATEWAY_G5.md).
 
 ### Bounds and failures
 
