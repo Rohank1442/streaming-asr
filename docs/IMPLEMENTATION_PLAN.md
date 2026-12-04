@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G2 are complete with evidence below; G3-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G3 are complete with evidence below; G4-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -185,6 +185,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** arbitrary aligned chunk boundaries, ring wrap, remainder, onset/end without gaps/duplicates, buffer overflow.
 **Debug:** inspect frame/pre-roll ranges, next unsent sample offset and retained bytes.
 **Commit boundary:** framing/pre-roll, then bounds/ownership.
+
+**G3 evidence recorded 2026-12-04:** [audio ownership, manual check and commit groups](GATEWAY_G3.md). Added shared PCM leases and atomic session/global byte budgets, exact framing/remainder and float32 normalization, rolling/clipped pre-roll, bounded worker payload copies and a real-WAV check. Twenty-two new tests pass; full suite 122 passed/one live-etcd skip. Ruff and mypy pass (27 gateway modules plus diagnostic tool); locked dependency setup succeeds. The real 0.wav check reconstructed 106,000 samples byte-for-byte (SHA-256), with 496 analysis-only padding samples, 208 VAD frames, 415 packets and zero retained PCM after cleanup. No native model or RPC ran. Production composition and native permit ownership remain G4-G8. G3 handoff uses four focused commit groups; G4 requires approval.
 
 ### G4. Silero adapter and bounded VAD Coordinator
 

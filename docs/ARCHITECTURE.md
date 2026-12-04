@@ -4,9 +4,9 @@
 
 This document records decisions visible in the referenced design conversation. **Agreed** means directly settled or explicitly accepted there. **Provisional** means a practical starting point that still needs validation. **Untested target** means an objective to measure, not a promise. **Future** means outside the first implementation stage. The source conversation export truncates some long messages, so details not recoverable from it are not represented as approved decisions.
 
-The standalone worker has implementation and recorded benchmark evidence in [WORKER_BENCHMARK.md](WORKER_BENCHMARK.md). This documentation update runs no new implementation or compatibility tests and makes no production-capacity claim.
+The standalone worker has implementation and recorded benchmark evidence in [WORKER_BENCHMARK.md](WORKER_BENCHMARK.md). Verification evidence belongs to the worker report and gateway milestone notes; this architecture document makes no production-capacity claim.
 
-The gateway is the next planned implementation. The project owner adopted the newer [Gateway Implementation Specification](GATEWAY_IMPLEMENTATION_SPEC.md), which supersedes older gateway defaults and client message proposals. Use that spec for gateway behavior, [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md) for exact wire mapping, and the [G0–G9 plan](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for approved incremental work. The implemented worker schema remains authoritative; adoption does not authorize changing it. See [ADR 0001](adr/0001-adopt-gateway-spec.md).
+The gateway has G1 foundation, G2 session protocol and G3 independent audio components with [recorded checks](GATEWAY_G3.md); native VAD/discovery/worker composition remains planned and the default process is not ready for recognition. The project owner adopted the newer [Gateway Implementation Specification](GATEWAY_IMPLEMENTATION_SPEC.md), which supersedes older gateway defaults and client message proposals. Use that spec for gateway behavior, [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md) for exact wire mapping, and the [G0-G9 plan](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for approved incremental work. The implemented worker schema remains authoritative; adoption does not authorize changing it. See [ADR 0001](adr/0001-adopt-gateway-spec.md).
 
 ## 1. System purpose
 

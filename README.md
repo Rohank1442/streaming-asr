@@ -6,6 +6,8 @@ The first implementation slice is a local Python inference worker. The smoke cli
 
 The gateway G2 session protocol is now implemented: see [run the gateway foundation](#run-the-gateway-foundation-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
 
+G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). It is not yet composed with native VAD or the worker.
+
 With Python 3.11 and `uv` installed, run from the repository root.
 
 ```powershell
@@ -66,6 +68,16 @@ Invoke-WebRequest http://127.0.0.1:8000/health/ready -SkipHttpErrorCheck
 ```
 
 `-SkipHttpErrorCheck` requires PowerShell 7; Windows PowerShell 5.1 reports the expected 503 as an HTTP exception. Override settings using environment variables, for example `$env:ASR_GATEWAY_PORT = '8001'`. Ctrl+C begins draining and closes owned startup resources.
+
+## Check gateway audio framing without inference
+
+After syncing the updated lockfile, run this G3 check from the repository root:
+
+```powershell
+& .\.venv\Scripts\python.exe tools/check_gateway_audio.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --config services/gateway/config.example.yaml
+```
+
+It compares the real WAV samples with reconstructed worker packets by SHA-256, exercises VAD-only tail padding and verifies zero retained PCM after cleanup. It runs no VAD model or ASR inference and makes no network calls. Set ASR_GATEWAY_LOG_LEVEL to DEBUG to trace sample ranges and retained byte counts. See [G3](docs/GATEWAY_G3.md) for debugger steps and accounting limits.
 
 ## Register with etcd
 
