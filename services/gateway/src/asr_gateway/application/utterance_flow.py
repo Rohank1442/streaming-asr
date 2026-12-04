@@ -1,0 +1,286 @@
+"""Own one turn's asynchronous allocation, writes, results and physical cleanup.
+
+Buffering continues while allocation awaits. One accepted assignment stays fixed
+for the turn. Hold final until all writes and response EOF/OK succeed; publish
+one terminal outcome and keep in-flight PCM charged through actual write exit.
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable
+
+from asr_gateway.application.audio_buffer import AudioSpan
+from asr_gateway.application.audio_forwarding import WorkerAudioBuffer
+from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.errors import GatewayOverloaded, WorkerFailure
+from asr_gateway.domain.protocol import SessionError
+from asr_gateway.domain.session import AudioFormat
+from asr_gateway.domain.utterance import Utterance, UtteranceState
+from asr_gateway.ports.allocation import AcceptedUtterance, UtteranceAllocator
+from asr_gateway.ports.session_pipeline import EventSink
+
+logger = logging.getLogger(__name__)
+
+
+class UtteranceFlow:
+    # The manager owns acoustic boundaries; this flow owns one bounded worker-call lifetime.
+    def __init__(
+        self,
+        model: Utterance,
+        initial: AudioSpan,
+        settings: GatewaySettings,
+        allocator: UtteranceAllocator,
+        emit: EventSink,
+        clock: Callable[[], float],
+        terminal: Callable[["UtteranceFlow"], None],
+        retired: Callable[["UtteranceFlow"], None],
+        fatal: Callable[[BaseException], None],
+    ) -> None:
+        self.model, self.settings, self.allocator = model, settings, allocator
+        self.emit, self.clock = emit, clock
+        self._terminal, self._retired, self._fatal = terminal, retired, fatal
+        self.buffer = WorkerAudioBuffer(initial.account, initial.sample_range.start)
+        self.buffer.append(initial)
+        self.start_sample, self.end_sample = initial.sample_range.start, initial.sample_range.end
+        self.started_at = self.last_audio_at = clock()
+        self.sealed_at: float | None = None
+        self.assignment: AcceptedUtterance | None = None
+        self.task: asyncio.Task[None] | None = None
+        self._wake = asyncio.Event()
+        self._finish_started = self._did_retire = False
+        self.written = self.result_sequence = 0
+
+    # Set domain state before scheduling allocation; no audio is sent by this synchronous start.
+    def start(self) -> None:
+        self.model.start_allocating()
+        self.task = asyncio.create_task(self._run(), name="gateway-utterance-flow")
+        self.task.add_done_callback(self._observe)
+
+    # Retain exact continuation without waiting for acceptance or worker progress.
+    def append(self, span: AudioSpan) -> None:
+        self.buffer.append(span)
+        self.end_sample = span.sample_range.end
+        self._wake.set()
+
+    # Preserve finish intent before acceptance; wake the writer after endpoint PCM is owned.
+    def seal(self) -> None:
+        if self.sealed_at is None:
+            self.model.request_finish()
+            self.sealed_at = self.clock()
+            self.buffer.seal(self.end_sample)
+            self._wake.set()
+
+    # Mark failure before cancelling I/O; independent in-flight packet leases remain live.
+    def fail(self, error: WorkerFailure) -> None:
+        if self.model.state.is_terminal:
+            return
+        if error.code == "CANCELLED":
+            self.model.cancel()
+        else:
+            self.model.fail()
+        self.buffer.close()
+        try:
+            if self.assignment is not None:
+                self.assignment.call.cancel()
+            self._terminal(self)
+            self.emit(
+                {
+                    "type": "error",
+                    "scope": "utterance",
+                    "session_id": self.model.session_id,
+                    "utterance_id": self.model.utterance_id,
+                    "code": error.code,
+                    "message": str(error),
+                    "retryable": error.retryable,
+                }
+            )
+        finally:
+            self._wake.set()
+            if self.task is not None and self.task is not asyncio.current_task():
+                self.task.cancel()
+
+    # Supervise one writer/reader pair; stale allocation cannot revive a failed or cancelled turn.
+    async def _run(self) -> None:
+        children: list[asyncio.Task] = []
+        try:
+            deadline = self.started_at + self.settings.allocation_timeout_ms / 1000
+            remaining = deadline - self.clock()
+            if remaining <= 0:
+                raise TimeoutError("allocation deadline exceeded")
+            async with asyncio.timeout(remaining):
+                assigned = await self.allocator.allocate(
+                    self.model.utterance_id,
+                    AudioFormat(),
+                    deadline=deadline,
+                    rpc_timeout_seconds=self.settings.max_utterance_seconds
+                    + self.settings.finalization_seconds
+                    + self.settings.allocation_timeout_ms / 1000,
+                )
+            self.assignment = assigned
+            if self.model.state.is_terminal:
+                assigned.call.cancel()
+                return
+            if assigned.utterance_id != self.model.utterance_id or not assigned.attempt_id:
+                raise WorkerFailure("FAILED_PRECONDITION", "unrelated worker assignment")
+            if self.clock() >= deadline:
+                raise TimeoutError("allocation deadline exceeded")
+            self.model.accept()
+            logger.info(
+                "worker assignment accepted",
+                extra={
+                    "event": "utterance_accepted",
+                    "session_id": self.model.session_id,
+                    "utterance_id": self.model.utterance_id,
+                    "attempt_id": assigned.attempt_id,
+                    "worker_instance_id": assigned.endpoint.instance_id,
+                    "state": str(self.model.state),
+                    "finish_pending": self.model.finish_pending,
+                },
+            )
+            writer = asyncio.create_task(self._write(), name="gateway-worker-writer")
+            reader = asyncio.create_task(self._read(), name="gateway-worker-reader")
+            children = [writer, reader]
+            _, final = await asyncio.gather(writer, reader)
+            if not self.model.state.is_terminal:
+                if (
+                    self.sealed_at is None
+                    or self.clock() >= self.sealed_at + self.settings.finalization_seconds
+                ):
+                    raise TimeoutError("finalization deadline exceeded")
+                self.model.complete()
+                self._terminal(self)
+                self._transcript("final", final)
+        except asyncio.CancelledError:
+            self.fail(WorkerFailure("CANCELLED", "utterance cancelled"))
+        except SessionError as exc:
+            self._fatal(exc)
+            self.fail(WorkerFailure("CANCELLED", "session output failed"))
+        except WorkerFailure as exc:
+            self.fail(exc)
+        except GatewayOverloaded:
+            self.fail(
+                WorkerFailure(
+                    "RESOURCE_EXHAUSTED", "utterance PCM capacity exceeded", retryable=True
+                )
+            )
+        except TimeoutError:
+            self.fail(
+                WorkerFailure(
+                    "DEADLINE_EXCEEDED",
+                    "utterance allocation/write/finalization deadline exceeded",
+                    retryable=True,
+                )
+            )
+        except Exception:
+            logger.exception(
+                "utterance flow failed",
+                extra={
+                    "event": "utterance_flow_failed",
+                    "session_id": self.model.session_id,
+                    "utterance_id": self.model.utterance_id,
+                },
+            )
+            self.fail(WorkerFailure("INTERNAL", "worker recognition failed"))
+        finally:
+            if self.assignment is not None and self.model.state is not UtteranceState.COMPLETED:
+                self.assignment.call.cancel()
+            for child in children:
+                child.cancel()
+            await asyncio.gather(*children, return_exceptions=True)
+            self._retire()
+
+    # Charge each packet through the complete write; Finish uses the actual successful write count.
+    async def _write(self) -> None:
+        assert self.assignment is not None
+        while not self.model.state.is_terminal:
+            while (
+                packet := self.buffer.pop_packet(self.settings.client_chunk_samples)
+            ) is not None:
+                try:
+                    async with asyncio.timeout(self.settings.worker_write_seconds):
+                        await self.assignment.call.send_audio(self.written, packet.pcm)
+                    if self.model.state.is_terminal:
+                        return
+                    logger.debug(
+                        "utterance audio written",
+                        extra={
+                            "event": "utterance_audio_written",
+                            "session_id": self.model.session_id,
+                            "utterance_id": self.model.utterance_id,
+                            "sequence": self.written,
+                            "sample_start": packet.raw.sample_range.start,
+                            "sample_end": packet.raw.sample_range.end,
+                        },
+                    )
+                    self.written += 1
+                finally:
+                    packet.close()
+            if self.sealed_at is not None:
+                self._finish_started = True
+                async with asyncio.timeout(self.settings.worker_write_seconds):
+                    await self.assignment.call.finish(self.written)
+                return
+            self._wake.clear()
+            await self._wake.wait()
+
+    # Validate identity/order and hold final text until successful iterator termination (RPC OK).
+    async def _read(self) -> str:
+        assigned = self.assignment
+        assert assigned is not None
+        final: str | None = None
+        async for event in assigned.events:
+            if self.model.state.is_terminal or self.assignment is not assigned:
+                return ""
+            if (
+                event.utterance_id != self.model.utterance_id
+                or event.kind == "accepted"
+                or final is not None
+            ):
+                raise WorkerFailure(
+                    "FAILED_PRECONDITION", "invalid worker response order or identity"
+                )
+            if event.kind == "partial":
+                self._transcript("partial", event.text)
+            elif event.kind == "final":
+                if not self._finish_started:
+                    raise WorkerFailure("FAILED_PRECONDITION", "worker finalized before Finish")
+                final = event.text
+            else:
+                raise WorkerFailure("FAILED_PRECONDITION", "unknown worker response")
+        if final is None or not self._finish_started:
+            raise WorkerFailure(
+                "FAILED_PRECONDITION", "worker ended without Finish and final success"
+            )
+        return final
+
+    # Assign client transcript counters locally; the worker wire protocol has no result_sequence.
+    def _transcript(self, kind: str, text: str) -> None:
+        self.emit(
+            {
+                "type": kind,
+                "session_id": self.model.session_id,
+                "utterance_id": self.model.utterance_id,
+                "result_sequence": self.result_sequence,
+                "text": text,
+            }
+        )
+        self.result_sequence += 1
+
+    # Retire exactly once, including cancellation before the task gets its first event-loop turn.
+    def _retire(self) -> None:
+        if not self._did_retire:
+            self._did_retire = True
+            self.buffer.close()
+            self._retired(self)
+
+    # Surface undeliverable events/cleanup failures instead of leaving unobserved background tasks.
+    def _observe(self, task: asyncio.Task[None]) -> None:
+        try:
+            if task.cancelled():
+                self.fail(WorkerFailure("CANCELLED", "utterance cancelled"))
+            elif (error := task.exception()) is not None:
+                self._fatal(error)
+        except BaseException as exc:
+            self._fatal(exc)
+        finally:
+            self._retire()
