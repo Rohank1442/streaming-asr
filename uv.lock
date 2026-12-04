@@ -121,6 +121,7 @@ source = { editable = "services/gateway" }
 dependencies = [
     { name = "asr-contracts" },
     { name = "fastapi" },
+    { name = "numpy" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
     { name = "uvicorn" },
@@ -131,6 +132,7 @@ dependencies = [
 requires-dist = [
     { name = "asr-contracts", editable = "packages/asr_contracts" },
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "numpy", specifier = "==1.26.1" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
