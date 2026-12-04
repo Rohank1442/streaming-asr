@@ -6,6 +6,7 @@ dependencies = [
     "asr-contracts",
     "fastapi>=0.115,<1",
     "grpcio==1.71.0",
+    "httpx==0.28.1",
     "numpy==1.26.1",
     "onnxruntime==1.20.1",
     "pydantic-settings>=2.7,<3",

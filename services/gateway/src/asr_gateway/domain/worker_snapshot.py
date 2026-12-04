@@ -1,7 +1,7 @@
 """Keep immutable membership and status data owned by the gateway event loop.
 
 Fields mirror the existing worker contract. Identity and sample timing stay
-local because the status RPC does not publish them; selection policy comes later.
+local because the status RPC does not publish them; scheduling consumes these views.
 """
 
 import math

@@ -1,4 +1,4 @@
-"""Describe accepted placement without implementing the G7 scheduler.
+"""Describe accepted placement independently of the G7 scheduler implementation.
 
 The allocator owns attempts and consumes acceptance. Return that same response
 iterator, positioned after acceptance; do not create a second response reader.

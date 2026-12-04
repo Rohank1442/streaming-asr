@@ -52,6 +52,11 @@ class GatewaySettings(BaseSettings):
     max_worker_entries: PositiveInt = 32
     max_worker_channels: PositiveInt = 32
     max_status_polls: PositiveInt = 8
+    max_allocation_jobs: PositiveInt = 64
+    discovery_request_seconds: PositiveSeconds = 1.0
+    discovery_watch_seconds: PositiveSeconds = 5.0
+    discovery_retry_seconds: PositiveSeconds = 0.25
+    max_discovery_response_bytes: PositiveInt = 262144
     status_poll_ms: PositiveInt = 500
     status_rpc_timeout_ms: PositiveInt = 300
     status_max_age_ms: PositiveInt = 1500
