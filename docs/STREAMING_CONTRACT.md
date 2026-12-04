@@ -44,18 +44,64 @@ Each call samples current event loop state without acquiring the inference execu
 
 With discovery enabled, a worker becomes ready after it binds its gRPC listener and registers its leased entry. Shutdown, confirmed lease loss, or an inference stall puts the worker into draining and stops new allocations. On orderly shutdown the worker renews its lease through RPC drain, then revokes it before waiting for remaining native cleanup.
 
-## Client WebSocket proposal
+## Gateway integration with the implemented worker
 
-The gateway slice will implement this proposal after its VAD framing and endpoint behavior are confirmed. The first worker slice uses the gRPC contract above.
+Reuse service `streaming_asr.worker.v1.RecognitionWorker` and [recognition.proto](../packages/asr_contracts/src/asr_contracts/v1/recognition.proto). Keep gateway session IDs, allocation attempt identity and client result counters locally.
 
-| Direction | Message | Fields or payload |
+- Map conceptual StartUtterance to `RecognizeRequest.allocate` (`AllocateUtterance`). Send `audio.sequence`/`audio.pcm`, then `finish.expected_chunk_count` and half-close.
+- Cancel via RPC cancellation; there is no CancelUtterance message.
+- Responses are RecognizeEvent with utterance_id and accepted/partial/final payload. There is no remote result_sequence; gateway assigns it locally.
+- Discovery uses `/streaming-asr/v1/workers/<instance_id>` with JSON `{"instance_id":"...","address":"host:port"}`. Cache status under the known instance/address and local poll generation.
+- No remote queue-age, stable worker ID, model/protocol or status-sequence metadata is currently published. Configure a compatible homogeneous pool; do not require invented fields.
+- A successful utterance includes one final and OK RPC termination. Hold the final for client emission until success is known; never synthesize success for failure/cancellation.
+
+## Client WebSocket baseline (planned)
+
+The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. This is planned behavior, not implemented gateway evidence.
+
+Initialization:
+
+```json
+{"type":"start_session","protocol_version":1,"audio":{"sample_rate":16000,"channels":1,"encoding":"pcm_s16le"}}
+```
+
+| Direction | Message | Required fields / behavior |
 |---|---|---|
-| Client → gateway | `session.start` JSON | `sample_rate_hz: 16000`, `channels: 1`, `encoding: "pcm_s16le"` |
-| Gateway → client | `session.ready` JSON | `session_id`. Client waits for this before sending binary audio. |
-| Client → gateway | Binary audio | PCM samples in order. Proposed 20 ms frames, up to 100 ms per message. Continue sending silence so the gateway can detect speech boundaries. |
-| Gateway → client | `transcript.partial` or `transcript.final` JSON | `utterance_id`, `text`. A partial replaces the previous partial for that utterance. |
-| Gateway → client | `error` JSON | `scope` (`session` or `utterance`), `code`, `retryable`, and `utterance_id` when applicable. |
-| Client → gateway | `input.end` JSON | Marks the end of audio and requests a flush of speech already received. |
-| Gateway → client | `session.ended` JSON | Marks completion after any remaining transcripts or errors. |
+| Client -> gateway | `start_session` | protocol_version and audio as above; exactly once before audio |
+| Gateway -> client | `session_started` | session_id; client waits before binary audio |
+| Client -> gateway | Binary audio | Raw aligned PCM, normally 640 bytes / 20 ms; allow 2–3,200 bytes / up to 100 ms at boundaries; no WAV header |
+| Gateway -> client | `speech_started` | session_id, utterance_id; logical onset before allocation completes |
+| Gateway -> client | `speech_ended` | session_id, utterance_id; real audio endpoint sealed |
+| Gateway -> client | `partial`, `final` | session_id, utterance_id, result_sequence, text; final can be empty |
+| Client -> gateway | `cancel_utterance` | utterance_id owned by this session |
+| Client -> gateway | `end_session` | Stop input and drain outstanding utterances |
+| Gateway -> client | `error` | code, message, retryable, scope; session_id when assigned, utterance_id when applicable |
+| Gateway -> client | `session_ended` | session_id; follows terminal utterance outcomes, then normal close |
 
-The gateway will start allocation when it detects speech, assign sequence numbers to forwarded chunks, and send `FinishUtterance` when VAD detects the end of speech or input ends. Silence before speech opens no worker stream. VAD thresholds and padding belong to the gateway integration work.
+Example responses:
+
+```json
+{"type":"session_started","session_id":"s1"}
+{"type":"partial","session_id":"s1","utterance_id":"u1","result_sequence":0,"text":"hello"}
+{"type":"final","session_id":"s1","utterance_id":"u1","result_sequence":1,"text":"hello there"}
+{"type":"error","session_id":"s1","utterance_id":"u2","scope":"utterance","code":"RESOURCE_EXHAUSTED","message":"No worker accepted the utterance","retryable":true}
+{"type":"session_ended","session_id":"s1"}
+```
+
+result_sequence starts at zero for each utterance's first transcript and increases per emitted partial/final. It is a gateway counter, not an audio ACK. A partial replaces the previous hypothesis. Results from separate utterances may interleave; identify by ID. A final or terminal utterance error is the single terminal outcome.
+
+### Segmentation, finish and cancellation
+
+- Continue sending silence for endpoint detection. Silence is valid input, not inactivity. VAD uses 512-sample windows, onset 0.50 / offset 0.35 with hysteresis, one confirming onset frame, 200 ms pre-roll and 500 ms endpoint silence evaluated at frame boundaries (normally 512 ms). These are provisional defaults.
+- Preserve real audio/sample offsets; clip pre-roll at the prior utterance end, include short pauses/trailing endpoint silence and never forward samples twice. Raw PCM goes to the worker; normalized samples go to VAD. Initial idle silence outside retained pre-roll allocates no worker.
+- Allow two outstanding utterances/session, at most one receiving. Endpoint before acceptance records finish intent; after acceptance send retained audio before Finish. A third onset fails explicitly and is suppressed until endpoint.
+- end_session stops further audio, flushes real analysis remainder (zero padding only for VAD), seals a receiving utterance and drains outstanding RPCs within an initial 30 seconds. Send session_ended after their terminal events and close normally. No-speech end_session allocates no worker.
+- Disconnect cancels immediately. cancel_utterance cancels its attempt/RPC, suppresses late output and emits one utterance-scoped CANCELLED error. Suppress the rest of a cancelled receiving turn until endpoint. Unknown IDs produce a nonterminal control error; repeated cancellation of a terminal owned ID is a no-op. Keep terminal-ID bookkeeping bounded.
+
+### Bounds and failures
+
+Retain at most 32,000 bytes of raw PCM/session across buffers and in-flight ownership. Bound normalized VAD jobs separately. Serialize WebSocket output through a bounded queue. See spec section 17 for finite process/session ceilings and overload behavior; never silently trim active speech or final results.
+
+Map worker failures using their gRPC code names. For gateway failures use INVALID_ARGUMENT for malformed messages/format, FAILED_PRECONDITION for invalid order or unknown utterance controls, RESOURCE_EXHAUSTED for limits, DEADLINE_EXCEEDED for elapsed deadlines and CANCELLED for cancellation. Invalid initialization and session protocol violations are session-scoped; recoverable utterance failures preserve the session. Send errors where deliverable; slow/disconnected clients may only allow a terminal failure log. retryable describes whether a future new attempt might work, never promises lost-audio recovery.
+
+Up to two retries means at most three total allocation attempts sharing 200 ms. Each acceptance wait is capped at 100 ms or the remaining total budget. Cancel the abandoned attempt before another. Forward no audio before acceptance. After the first audio write starts, do not automatically replay or reassign the utterance.
