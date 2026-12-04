@@ -1,6 +1,6 @@
 """Describe an utterance RPC independently of gRPC generated message classes.
 
-The future adapter maps these operations to existing worker messages. An
+The infrastructure worker adapter maps these operations to existing worker messages. An
 utterance's session and attempt identity remain local to the gateway.
 """
 
