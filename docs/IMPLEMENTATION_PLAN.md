@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0–G9 supersedes the earlier G1–G5 outline. All gateway steps are planned; this documentation edit claims no new test results. The source handover's conceptual Stage 3–8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0 and G1 are complete with evidence below; G2-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -148,7 +148,7 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Debug:** locate grpc_service.recognize, acceptance and cleanup; identify IDs/statuses for gateway correlation.
 **Commit boundary:** focused contract/docs only if audit uncovers new discrepancies.
 
-**G0 evidence recorded 2026-12-04:** [integration audit and G1 proposal](GATEWAY_G0_AUDIT.md). Re-run discovered 66 unittest cases: 65 passed, one live-etcd case skipped. Real native WAV smoke produced 13 partials/one final, completed with OK and returned occupied_slots to zero. The audit used documented process-local source/base-site paths and removed proxy settings only from the local test subprocess. Gateway code and isolated dependency setup remain pending; G1 awaits approval.
+**G0 evidence recorded 2026-12-04:** [integration audit and G1 proposal](GATEWAY_G0_AUDIT.md). Re-run discovered 66 unittest cases: 65 passed, one live-etcd case skipped. Real native WAV smoke produced 13 partials/one final, completed with OK and returned occupied_slots to zero. The audit used documented process-local source/base-site paths and removed proxy settings only from the local test subprocess. The approved G1 subsequently added the isolated dependency setup and gateway foundation described below.
 
 ### G1. Gateway foundation, configuration, ports and lifecycle
 
@@ -160,6 +160,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** invalid configuration, lifecycle/resource ownership and independent fake sessions; no real model required.
 **Debug:** break at bootstrap; inspect settings, owned resources and readiness dependencies.
 **Commit boundary:** package/config/domain, then lifecycle/health wiring.
+
+**G1 evidence recorded 2026-12-04:** [foundation walkthrough and validation](GATEWAY_G1.md). Added validated immutable YAML/environment settings, session/utterance/worker domain data, typed dependency ports, composition/lifecycle ownership, structured logs, health routes and a locked workspace. Actual results: 20 gateway tests pass; the full suite passes 85 tests with one live-etcd test skipped. Ruff lint/format and mypy (17 gateway modules) pass; uv lock check passes. A real loopback Uvicorn run returned live 200, ready 503 with explicit dependency reasons and stopped after orderly draining. Runtime data-path bounds, WebSocket recognition, native VAD, discovery and worker adapters remain later milestones; G2 requires approval.
 
 ### G2. WebSocket protocol and Session Manager
 

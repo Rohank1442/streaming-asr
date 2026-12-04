@@ -2,7 +2,7 @@
 
 ## Project status
 
-This repository contains a standalone gRPC worker and WAV smoke client with recorded worker benchmark evidence. Gateway implementation is next. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md`, and the adopted `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. The gateway spec supersedes earlier gateway proposals; `docs/STREAMING_CONTRACT.md` and the actual worker proto define wire integration. See ADR 0001 for reconciled choices; do not implement conceptual worker fields absent from the real contract.
+This repository contains a standalone gRPC worker and WAV smoke client with recorded worker benchmark evidence, plus the G1 gateway package/configuration/domain/lifecycle/health foundation. The gateway is live but not ready until later VAD/discovery/worker integration; G2 WebSocket protocol and Session Manager is next and requires approval. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md`, and the adopted `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. The gateway spec supersedes earlier gateway proposals; `docs/STREAMING_CONTRACT.md` and the actual worker proto define wire integration. See ADR 0001 for reconciled choices; do not implement conceptual worker fields absent from the real contract.
 
 ## Engineering principles
 

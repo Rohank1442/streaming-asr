@@ -4,7 +4,7 @@ The first implementation slice is a local Python inference worker. The smoke cli
 
 ## Run the worker on Windows
 
-Gateway implementation is next. Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0–G9 implementation plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence). Gateway code and run commands are not implemented by this documentation update.
+The gateway G1 foundation is now runnable: see [run the gateway foundation](#run-the-gateway-foundation-on-windows). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0–G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -43,6 +43,29 @@ uv run --package asr-worker asr-smoke models/zipformer-en-20m/0.wav --expect-con
 ```
 
 The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed under [CC BY 4.0 by OpenSLR](https://www.openslr.org/12). The [upstream model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16) includes the fixture and reference transcript. The smoke check verifies that the stream emits nonempty partial and final transcripts and looks for a known phrase. It is a functional check on one utterance.
+
+## Run the gateway foundation on Windows
+
+G1 implements package/configuration, state contracts, lifecycle and health. The WebSocket recognition route, Silero and worker discovery/streaming arrive in subsequent slices. A fresh G1 process is live but deliberately not ready. See the [gateway foundation walkthrough](docs/GATEWAY_G1.md).
+
+If `uv` is not on PATH, bootstrap it into the existing venv, then synchronize all locked project dependencies. `--inexact` preserves the bootstrapped uv tool itself in that venv.
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip install uv
+& .\.venv\Scripts\uv.exe sync --all-packages --locked --inexact
+& .\.venv\Scripts\python.exe tools/generate_contracts.py
+& .\.venv\Scripts\python.exe -m asr_gateway.main --config services/gateway/config.example.yaml
+```
+
+In a second terminal:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health/live
+# Expected HTTP 503 with vad_not_ready, discovery_not_synchronized, no_eligible_workers:
+Invoke-WebRequest http://127.0.0.1:8000/health/ready -SkipHttpErrorCheck
+```
+
+`-SkipHttpErrorCheck` requires PowerShell 7; Windows PowerShell 5.1 reports the expected 503 as an HTTP exception. Override settings using environment variables, for example `$env:ASR_GATEWAY_PORT = '8001'`. Ctrl+C begins draining and closes owned startup resources.
 
 ## Register with etcd
 
