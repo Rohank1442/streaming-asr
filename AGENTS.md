@@ -2,7 +2,7 @@
 
 ## Project status
 
-This repository contains the design for a distributed streaming speech recognition system and its first implementation slice, a standalone gRPC worker and WAV smoke client. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, and `docs/IMPLEMENTATION_PLAN.md` before changing the design. See `docs/STREAMING_CONTRACT.md` for the implemented worker protocol and the proposed WebSocket contract.
+This repository contains a standalone gRPC worker and WAV smoke client with recorded worker benchmark evidence. Gateway implementation is next. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md`, and the adopted `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. The gateway spec supersedes earlier gateway proposals; `docs/STREAMING_CONTRACT.md` and the actual worker proto define wire integration. See ADR 0001 for reconciled choices; do not implement conceptual worker fields absent from the real contract.
 
 ## Engineering principles
 
@@ -41,4 +41,6 @@ The conversation selected Python 3.11, FastAPI/Uvicorn/asyncio for the gateway, 
 ## Configuration and provisional values
 
 See `docs/ARCHITECTURE.md` A5.3. Any value labeled *provisional* is a conservative development starting point, not a benchmark result or production recommendation. Make limits configurable, document units, validate them, and test invalid settings. Do not infer GPU support, horizontal scaling limits, or production deployment readiness from the initial local CPU development setup.
+
+Gateway-specific defaults and finite local resource ceilings are in `docs/GATEWAY_IMPLEMENTATION_SPEC.md` section 17. Implement one G0–G9 milestone at a time, obtain the owner's approval before each code slice, add module/function explanations and runtime flow logs, and provide a concrete breakpoint/log-tracing exercise plus exact git add/commit commands. Documentation approval does not authorize gateway code or worker schema changes. Commit only when explicitly requested.
 

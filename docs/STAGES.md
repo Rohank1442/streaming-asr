@@ -8,7 +8,7 @@
 - **Future:** deliberately deferred beyond the initial foundation.
 - **Untested target:** a measurement objective, not an achieved result.
 
-The first implementation slice proves a WAV client can stream through gRPC to Sherpa and receive partial/final transcripts. The agreed implementation boundary is to complete and benchmark the standalone worker before gateway integration. See the [run instructions](../README.md) and [streaming contract](STREAMING_CONTRACT.md).
+The standalone worker has implementation and recorded [W12 evidence](WORKER_BENCHMARK.md). The owner has adopted [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md) for the next implementation phase. The historical worker stages below retain their original problem/exit criteria; they are not a claim that worker work is still unimplemented. Follow [G0–G9](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the gateway, [ADR 0001](adr/0001-adopt-gateway-spec.md) for changed decisions, and the [streaming contract](STREAMING_CONTRACT.md) for wire details. This documentation update runs no new implementation checks.
 
 ## Problem statement
 
@@ -46,7 +46,7 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 ## Stage 3 - Complete standalone worker inference architecture
 
-**Problem:** the current worker decodes one stream as chunks arrive and lacks the ready queue, batched inference, and full ownership/lifecycle components in the worker HLD.
+**Original problem:** the initial slice decoded one stream as chunks arrived and lacked the ready queue, batched inference, and full ownership/lifecycle components in the worker HLD. Those components now have implementation and recorded W12 evidence.
 
 **Planned solution:** create native stream state before acceptance; add bounded per-utterance audio buffers, a no-duplicate ready queue, FIFO batches up to four with zero intentional wait, and an inference coordinator. Run all native operations through one dedicated executor thread, with one batch at a time. Sherpa `decode_streams` support for four ready streaming Zipformer streams has been verified locally.
 
@@ -64,7 +64,7 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 **Problem:** clients need a stable WebSocket endpoint and bounded placement behavior as workers appear, fill, or disappear.
 
-**Planned solution:** implement FastAPI WebSocket session handling, etcd worker discovery snapshots, eligibility filtering, round-robin selection, gRPC client/channel, bounded allocation deadlines, and pre-forward retry. Buffer audio within a configured limit until the worker accepts; then forward ordered audio.
+**Planned solution:** implement adopted gateway milestones G0–G3 and G6–G7: FastAPI WebSocket/session handling, exact sample framing/buffers, etcd discovery and real GetStatus snapshots, eligibility/round robin and reusable gRPC channels. Use snake_case client events; preserve the implemented worker protocol. Bound raw PCM to one second/session across buffers and in-flight ownership. Permit up to two allocation retries (three attempts) within one 200 ms budget, only before forwarding.
 
 **Exit:** gateway tests cover success, rejection, timeout/cancel, retry before forwarding, and explicit failure after forwarding begins; local integration proves gateway-to-worker allocation. No transparent post-forward reassignment.
 
@@ -72,7 +72,7 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 **Problem:** speech segmentation and disconnect/cancel paths can leak native state or capacity.
 
-**Planned solution:** integrate Silero VAD FP32 through ONNX Runtime behind a VAD port; coordinate segmentation and utterance start/finish; enforce audio inactivity/duration limits; implement explicit state transitions, idempotent cleanup, safe executor ownership, and reservation release exactly once.
+**Planned solution:** implement G4–G5 and G8 with Silero ONNX FP32 behind a VAD port. Use 512-sample frames, two bounded executor threads, one VAD operation/session and independent session state. Initially use onset/offset 0.50/0.35, 200 ms pre-roll and 500 ms endpoint silence rounded to frame boundaries. Permit one receiving utterance while another finalizes, with two outstanding maximum. Enforce end_session flush/drain, cancellation, explicit overflow and native-safe cleanup; the worker retains ownership of its capacity release.
 
 **Exit:** VAD fixtures cover speech/silence/boundaries; cancellation and finalization do not leak resources or emit stale results; WebSocket end-to-end recognition works.
 
@@ -80,11 +80,11 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 **Problem:** performance claims need representative workloads, client-side headroom, and repeatable measurements.
 
-**Planned solution:** build an asyncio load generator for paced audio, speech/silence turns, connection ramps/churn, transcript collection, latency percentiles, failures, and WER where references exist. Extend measurements from the standalone worker to the integrated gateway and worker system.
+**Planned solution:** implement G9: paced speech/silence, ramps/churn/burst/soak and comparison with the same direct worker baseline. Report VAD/placement/worker/transport latency separately, speech-onset first partial, endpoint-to-final, defined RTF, failures, backlog and WER where references exist. Review the baseline before optimization.
 
 **Exit:** document corpus/model/config, concurrency, throughput, p50/p95/p99, first-partial latency, WER, failures, CPU, and memory. Treat the 300 ms first-partial goal as untested until measured.
 
-## Stage 7 — Advanced reliability (future)
+## Future work - Advanced reliability
 
 **Problem:** a network/worker failure after audio begins loses in-progress recognition state.
 
@@ -102,6 +102,6 @@ Evaluate target-specific TLS/authentication, secrets management, resource reques
 - Worker load snapshots can be stale; lease/watch recovery and draining need tests.
 - Transport flow control does not cap application queues by itself.
 - A timeout/cancellation can leave native work running temporarily; capacity must not be released while the operation still owns state.
-- Audio format, model sample-rate constraints, VAD policy, and client message schema need explicit agreement before protocol code is finalized.
+- Adopted audio/VAD/client defaults are now documented; validate native model/runtime and watch compatibility and make deviations explicit before implementation.
 
 

@@ -4,6 +4,8 @@ The first implementation slice is a local Python inference worker. The smoke cli
 
 ## Run the worker on Windows
 
+Gateway implementation is next. Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0–G9 implementation plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence). Gateway code and run commands are not implemented by this documentation update.
+
 With Python 3.11 and `uv` installed, run from the repository root.
 
 ```powershell

@@ -2,7 +2,7 @@
 
 ## Scope and current position
 
-Implement and benchmark the complete standalone worker before building the gateway. The existing WAV client -> gRPC worker -> Sherpa path is the working baseline, not the completed worker HLD. Follow the worker HLD in the project docs and implement one focused slice at a time. Do not start a later slice until the current slice's behavior and manual check are understood.
+The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0–W12 below retain the historical sequence. The next work follows GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract. Gateway code remains planned. Complete one approved G-step at a time and understand its manual/debug trace before moving on.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
@@ -134,52 +134,125 @@ At this baseline, `bootstrap.py` assembled the worker, `grpc_service.py` handled
 
 See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md).
 
-## After the worker: gateway and full system
+## Gateway implementation sequence
 
-### G1. Gateway domain and WebSocket contract
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0–G9 supersedes the earlier G1–G5 outline. All gateway steps are planned; this documentation edit claims no new test results. The source handover's conceptual Stage 3–8 topics do not renumber these repository milestones.
 
-- Define session and utterance lifecycle, typed client events/errors, and WebSocket request/audio format.
-- Keep session policy independent of FastAPI and gRPC.
+### G0. Repository integration audit and baseline
 
-**Check:** examples cover session start, audio, partial/final, utterance error, input end, and session end.
+- Inspect worker proto, registration, settings, tests, benchmark limitations and existing gateway files.
+- Confirm AllocateUtterance, accepted-before-audio, sequence/count, half-close, RPC cancellation, actual status fields and etcd prefix/schema.
+- Report dependency/module/test-fixture choices and proposed commits before code. Use recorded W12 evidence; re-run worker regressions and direct smoke as part of the approved implementation gate, separating unavailable live prerequisites.
 
-### G2. Worker discovery and selection
+**Check:** minimal integration requires no worker schema change; discrepancies and next G1 scope are reviewed. This documentation adoption does not claim the baseline was re-run.
+**Debug:** locate grpc_service.recognize, acceptance and cleanup; identify IDs/statuses for gateway correlation.
+**Commit boundary:** focused contract/docs only if audit uncovers new discrepancies.
 
-- Implement etcd watch/cache, lease expiry handling, worker eligibility, load snapshot freshness, and round-robin selection.
-- Keep the registry and selection policy behind small ports.
+### G1. Gateway foundation, configuration, ports and lifecycle
 
-**Check:** fake registry tests cover add/remove, stale workers, no eligible capacity, and selection fairness.
+- Extend existing packaging/tooling for asr_gateway with constructor injection in bootstrap.
+- Add session/utterance/snapshot/error domain models and ports for VAD, discovery and worker RPC.
+- Validate finite process/session ceilings from spec section 17, units, two VAD threads, one VAD call/session, two outstanding utterances and deadlines.
+- Add deterministic startup/shutdown and health endpoints using fake dependencies.
 
-### G3. Gateway allocation and worker gRPC client
+**Check:** invalid configuration, lifecycle/resource ownership and independent fake sessions; no real model required.
+**Debug:** break at bootstrap; inspect settings, owned resources and readiness dependencies.
+**Commit boundary:** package/config/domain, then lifecycle/health wiring.
 
-- Manage gRPC channels and allocate an utterance with an overall deadline.
-- Buffer a bounded amount of audio while waiting for acceptance.
-- Retry another worker only before any audio has been forwarded; never transparently move an active stream.
+### G2. WebSocket protocol and Session Manager
 
-**Check:** test accepted/rejected allocation, timeout/cancel, bounded buffer overflow, pre-forward retry, and no post-forward retry.
+- Implement snake_case initialization, binary/control routing, session registry and one bounded serialized outbound writer.
+- Enforce initialization/write timeouts, error scope, disconnect, end_session and cancel behavior with fake application dependencies.
+- Establish structured gateway/session IDs and lifecycle logs.
 
-### G4. VAD and session orchestration
+**Check:** independent sessions, invalid init/order, slow reader, bounded output, no-speech end and idempotent cleanup.
+**Debug:** inspect incoming type/audio config, mapped request, session state and writer bytes.
+**Commit boundary:** message/session domain, then WebSocket transport/writer.
 
-- Integrate Silero VAD FP32 through ONNX Runtime behind a VAD port.
-- Coordinate speech start/end, worker allocation, sequenced audio, finish, partial/final forwarding, and session disconnect cleanup.
-- Permit new utterance allocation while a prior utterance finalizes, as previously selected.
+### G3. Audio Pipeline and exact buffer ownership
 
-**Check:** VAD fixtures cover speech, silence, boundaries, and noise; end-to-end tests cover disconnects, errors, and utterance/session isolation.
+- Assemble 320-sample input into 512-sample VAD frames with remainder; normalize a separate VAD view.
+- Maintain sample offsets, 200 ms pre-roll, boundary clipping and exact raw PCM reconstruction.
+- Account combined buffers/in-flight samples under 32,000 bytes/session and aggregate ceiling; never trim active speech.
+- Reframe worker audio within 2–3,200 aligned bytes. At end pad VAD analysis only, retaining real audio length.
 
-### G5. Full-system load evaluation and packaging
+**Check:** arbitrary aligned chunk boundaries, ring wrap, remainder, onset/end without gaps/duplicates, buffer overflow.
+**Debug:** inspect frame/pre-roll ranges, next unsent sample offset and retained bytes.
+**Commit boundary:** framing/pre-roll, then bounds/ownership.
 
-- Add an asyncio load generator for pacing, speech/silence turns, ramps/churn, transcript capture, percentiles, failures, and WER.
-- Add Compose services for gateway, worker, and etcd; Prometheus/Grafana remain optional local services.
-- Measure the integrated path independently from the standalone worker benchmark.
+### G4. Silero adapter and bounded VAD Coordinator
 
-**Check:** report p50/p95/p99, first-partial latency, WER, throughput, errors, CPU, and memory with full environment details. The 300 ms first-partial objective remains untested until measured.
+- Record/pin model/runtime and validate FP32 512-sample input with recurrent/context state.
+- Use two executor threads, isolated session state and one in-flight operation/session.
+- Bound queued plus active jobs explicitly; cancellation retains permit and native ownership until completion.
+- Validate safe shared ONNX session calls; surface a minimal safe alternative if unsupported.
+
+**Check:** deterministic ordering/isolation/bounds/cancellation tests, then real model smoke with documented artifact/version.
+**Debug:** inspect session/frame offset, speech probability, thread name and outstanding VAD permits.
+**Commit boundary:** adapter/port, then coordinator/executor.
+
+### G5. Utterance Manager with fake allocator/worker
+
+- Implement onset 0.50, offset 0.35 hysteresis, one onset frame and 500 ms endpoint silence rounded to VAD boundaries.
+- Own asynchronous allocation, exact pre-roll/pending PCM, acceptance gating and endpoint-before-accept finish intent.
+- Allow one receiving plus one finalizing utterance; explicitly reject/suppress a third turn and stale attempt results.
+- Add duration limits, end_session flush/drain and idempotent failure/cancel cleanup.
+
+**Check:** speech/silence/noise, short pauses, overlap, finish-before-accept, continuing input during allocation and one terminal outcome.
+**Debug:** inspect receiving ID, outstanding states, silence classification/count, sample ranges and finish-pending flag.
+**Commit boundary:** segmentation/state, then forwarding/overlap/cleanup.
+
+### G6. Worker gRPC adapter and reusable channels
+
+- Reuse generated RecognitionWorker contracts; no private worker package imports.
+- Serialize request writes and read responses concurrently. Allocate, await acceptance, forward sequenced PCM, Finish with expected count and half-close.
+- Cancel RPCs; assign gateway-local result_sequence; require final plus OK before client success.
+- Retire channels safely. Exercise real worker using an injected endpoint/fake allocator before G7 discovery exists.
+
+**Check:** real worker adapter smoke, accepted/partial/final/empty-final, cancellation/errors, late output and channel reuse.
+**Debug:** inspect call/instance, forwarded count and final/OK order; worker occupied_slots eventually returns to baseline.
+**Commit boundary:** adapter/channel ownership, then real worker integration fixtures.
+
+### G7. Discovery, status polling and embedded scheduler
+
+- Snapshot/watch actual prefix /streaming-asr/v1/workers/ and instance_id/address records; reconcile revision gaps/compaction/reconnect and restart identities.
+- Poll GetStatus every 500 ms, timeout 300 ms, max age 1,500 ms from poll start; bound/stagger polls.
+- Filter discovered/reachable/fresh/READY with occupied_slots < capacity; operator-configure a compatible homogeneous pool.
+- Use stable round robin and up to two retries/three total attempts within 200 ms; acceptance wait at most 100 ms or remaining budget.
+- Cancel abandoned attempts, ignore late acceptance and forbid retries once audio writes begin. Uncertain discovery blocks new allocation.
+
+**Check:** fake clock/caches for fairness/freshness/retry; real etcd when available; competing gateways rely on worker admission.
+**Debug:** inspect snapshot identity/age, cursor, attempt count, remaining budget and audio-forwarded flag.
+**Commit boundary:** discovery/polling, then eligibility/selection/allocator.
+
+### G8. Complete pipeline, bounds, lifecycle and observability
+
+- Wire WebSocket, native VAD, embedded scheduler and real worker without blocking input during allocation/finalization.
+- Enforce session/global audio, VAD, channel, poll and output limits; clean up disconnect, slow client and shutdown.
+- Readiness requires usable VAD, synchronized discovery and an eligible fresh worker; distinguish liveness.
+- Add correlated logs and bounded metrics, module/function summaries and actual Windows smoke commands/client.
+
+**Check:** multi-session/two-worker flow, idle release, overlap, full pool, worker/etcd outage, slow reader, cancellation and drain; no leaked tasks/buffers/permits/channels.
+**Debug:** follow session_id -> utterance_id -> attempt -> worker instance -> RPC and compare resource counts before/after.
+**Commit boundary:** composition/client/manual flow, then operations/logs/metrics.
+
+### G9. Integrated benchmark and exit gate
+
+- Compare paced WebSocket -> gateway -> worker with direct worker using identical artifacts/hardware.
+- Include speech/silence, simultaneous onset, ramps/churn and soak; document load-generator headroom.
+- Record environment, config/versions, warmup, duration, duty cycle, first useful partial from annotated onset, endpoint-to-final, percentiles, throughput, defined RTF, WER where referenced, failures/backlog, CPU/RSS and effective batch size.
+- Measure each stage before tuning. Neither 10k connected sessions nor candidate p95 300 ms is a baseline correctness claim.
+
+**Exit:** protocol/lifecycle and worker regressions pass; native multi-session integration and observability work; reproducible baseline/bottlenecks recorded and reviewed before optimization.
+**Debug:** find the first growing queue/latency stage. Debugger pauses can trip deadlines/watchdogs; never benchmark paused execution.
+**Commit boundary:** load generator/methodology, then measurements/report.
 
 ## Development and commit rhythm
 
-- Implement one W-step at a time, keeping each code change focused and reviewable.
+- Implement one approved W- or G-step at a time, keeping each code change focused and reviewable.
 - Before each code slice, explain its purpose, files/boundaries, relationship to the current pipeline, and manual check; wait for the user's approval before editing code.
-- After each approved slice, summarize behavior, verification evidence, and remaining worker gaps.
-- Create separate Git commits for logical changes when repository permissions allow.
+- After each approved slice, summarize behavior, actual verification evidence, remaining gaps and one concrete debugging exercise.
+- Provide exact git add/commit commands for logical changes; commit only when explicitly requested.
 - Do not claim throughput, latency, accuracy, scalability, or resilience improvements without measurements.
 
 ## Test pyramid

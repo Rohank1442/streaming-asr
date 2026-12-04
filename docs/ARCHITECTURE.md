@@ -4,9 +4,9 @@
 
 This document records decisions visible in the referenced design conversation. **Agreed** means directly settled or explicitly accepted there. **Provisional** means a practical starting point that still needs validation. **Untested target** means an objective to measure, not a promise. **Future** means outside the first implementation stage. The source conversation export truncates some long messages, so details not recoverable from it are not represented as approved decisions.
 
-No implementation or compatibility tests have been performed as part of this document handoff.
+The standalone worker has implementation and recorded benchmark evidence in [WORKER_BENCHMARK.md](WORKER_BENCHMARK.md). This documentation update runs no new implementation or compatibility tests and makes no production-capacity claim.
 
-The implementation currently has a standalone gRPC-to-Sherpa worker slice and WAV smoke client. The full standalone worker described below is the next implementation target and must be completed and benchmarked before gateway integration. Its wire rules and the proposed WebSocket shape are in [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md).
+The gateway is the next planned implementation. The project owner adopted the newer [Gateway Implementation Specification](GATEWAY_IMPLEMENTATION_SPEC.md), which supersedes older gateway defaults and client message proposals. Use that spec for gateway behavior, [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md) for exact wire mapping, and the [G0–G9 plan](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for approved incremental work. The implemented worker schema remains authoritative; adoption does not authorize changing it. See [ADR 0001](adr/0001-adopt-gateway-spec.md).
 
 ## 1. System purpose
 
@@ -14,13 +14,13 @@ Build a streaming ASR serving system that accepts client audio, detects speech s
 
 ## 2. High-level flow
 
-1. Client opens a WebSocket session with the gateway and supplies audio configuration.
-2. Gateway validates configuration and receives audio chunks, validates ordering, applies bounded buffering, and coordinates VAD/utterance lifecycle.
+1. Client opens a WebSocket session with `start_session` and waits for `session_started`.
+2. Gateway validates mono 16 kHz PCM16, receives 20 ms chunks, assembles 512-sample VAD frames and retains bounded pre-roll/audio. Silero probabilities drive onset/endpoint decisions on the event loop.
 3. Gateway selects an eligible worker from its local discovery snapshot and requests utterance allocation.
 4. Worker atomically reserves capacity and responds `UtteranceAccepted` or rejects the request. Gateway buffers during allocation and forwards no audio until acceptance.
 5. Gateway forwards sequenced audio over a bidirectional gRPC stream. Worker queues ready streams and batches inference work.
 6. Worker emits partial transcripts and then a final transcript after `FinishUtterance`.
-7. Gateway maps worker events and errors to client WebSocket messages. Session and utterance lifecycles remain distinct.
+7. Gateway maps worker events and errors to snake_case WebSocket messages. A second utterance may start while the first finalizes; initially at most two are outstanding, with one receiving new speech. `end_session` flushes and drains; disconnect cancels outstanding work.
 
 Transport flow control does not replace application-level bounds, admission control, or proof that audio was processed.
 
@@ -37,13 +37,17 @@ Transport flow control does not replace application-level bounds, admission cont
 - Discovery cache/load snapshots and gRPC client/channel lifecycle.
 - Health endpoints and metrics.
 
+The gateway's embedded scheduler consists of discovery membership, a local status cache, eligibility filtering, round-robin selection and the allocator. It is not a separate service and runs no per-chunk placement. etcd stays off the audio data path. The event loop owns session/utterance metadata and buffers; a separate bounded two-thread VAD executor runs Silero with isolated session state and one in-flight VAD operation per session. Shared model execution requires native-runtime validation.
+
+The audio path is WebSocket receive -> sample framing/pre-roll -> VAD coordination -> utterance lifecycle -> allocation/accepted worker RPC -> transcript mapping/WebSocket writer. Raw PCM is preserved for the worker while normalized float samples go to VAD. Actual VAD execution occurs outside the event loop. Discovery and status tasks supply snapshots to allocation alongside this path.
+
 Suggested module boundaries (create files as behavior is implemented, not all at once):
 
 ```text
 services/gateway/src/asr_gateway/
   main.py, bootstrap.py, config.py
   domain/ (session, utterance, worker_snapshot, errors)
-  application/ (session_manager, utterance_manager, audio_pipeline, worker_allocator)
+  application/ (session_manager, utterance_manager, audio_pipeline, vad_coordinator, worker_allocator)
   scheduling/ (policy, eligibility, round_robin)
   ports/ (vad, discovery, worker_client)
   infrastructure/vad/ (silero, executor)
@@ -79,7 +83,7 @@ services/worker/src/asr_worker/
   observability/ (metrics, watchdog)
 ```
 
-This is the target organization, not a requirement to create every module at once. Implement the worker in increments, and finish the standalone worker—including discovery, health/status, draining, logs, metrics, and an independent benchmark—before starting gateway integration. Keep one shared Zipformer recognizer per process and separate native stream state per utterance.
+This is the target organization, not a requirement to refactor the implemented worker or create every module at once. The standalone worker evidence is recorded in WORKER_BENCHMARK.md. Gateway milestones must preserve worker regressions and reuse its one shared Zipformer recognizer per process and separate native stream state per utterance.
 
 Suggested shared packages: `packages/asr_contracts` for versioned `.proto` and generated bindings; `packages/asr_common` only for truly shared audio/identifier/logging/clock primitives. Gateway-specific session logic and worker inference details stay private to their services.
 
@@ -110,13 +114,13 @@ Suggested shared packages: `packages/asr_contracts` for versioned `.proto` and g
 |---|---|---|
 | Runtime | Python 3.11 for gateway and worker; native libraries for expensive computation | Agreed; actual package compatibility untested |
 | Gateway | FastAPI + Uvicorn + asyncio; WebSocket `/v1/asr/stream`; HTTP `/health/live`, `/health/ready`, `/metrics` | Selected; load/operational behavior untested |
-| Worker API | `grpc.aio` | Selected; streaming protocol implementation untested |
-| Contract | Protocol Buffers | Selected; schema/version policy not yet exercised |
+| Worker API | `grpc.aio` | Implemented; see worker contract and recorded benchmark |
+| Contract | Existing versioned Protocol Buffers | Gateway reuses implemented RecognitionWorker service; no schema extension required |
 | VAD | Silero VAD FP32 using ONNX Runtime | Selected direction; model/package versions unverified |
 | ASR | Sherpa-ONNX with streaming Zipformer RNN-T | Selected direction; exact model and native compatibility unverified |
 | Discovery | etcd v3 HTTP gateway via `httpx` for worker registration; `aetcd` candidate for gateway discovery | Worker registration uses leased keys; gateway watch and reconnect behavior require validation |
 | Audio/config | NumPy; Pydantic Settings plus YAML | Selected direction; exact schema/precedence unresolved |
-| Dependencies | `uv` | Selected direction; lock/build setup not implemented |
+| Dependencies | Existing repository `uv` workspace | Extend existing package/lock conventions for gateway |
 | Observability | Prometheus, Grafana, structured JSON logs | Selected direction; metric names and dashboards to be implemented |
 | Tests/load | pytest, pytest-asyncio, custom asyncio real-time audio load generator | Selected direction; workload/data set not yet chosen |
 | Runtime packaging | Docker and Docker Compose | Selected for initial local development; production orchestration undecided |
@@ -125,7 +129,7 @@ Explicitly excluded from initial scope absent a new decision: Kafka/RabbitMQ, Re
 
 ## 7. A5.3 — Deployment and configuration (finalized provisional baseline)
 
-The conversation has not recorded a detailed A5.3 approval. The following is the conservative baseline to carry forward for documentation and initial implementation; values are provisional and must be revisited with measurements.
+Gateway defaults below follow the newly adopted spec, replacing older handoff values. They remain provisional and configurable. Additional finite local development ceilings and exact end/overload decisions are in spec section 17. Worker defaults are distinguished from gateway proposals and are not retuned by this documentation update.
 
 ### Deployment topology
 
@@ -149,17 +153,21 @@ The conversation has not recorded a detailed A5.3 approval. The following is the
 | Worker gRPC listen | `0.0.0.0:50051` in container | Internal network initially |
 | etcd endpoint | `http://etcd:2379` in Compose | Local development only; auth/TLS later |
 | Discovery prefix | `/streaming-asr/v1/workers/` | Versioned namespace; provisional |
-| Worker capacity | 8 concurrent utterances | Low-memory CPU starting point; benchmark and tune |
+| Worker capacity | 1 reserved utterance by current default | Configurable; retain recorded W12 baseline until broader measurements justify tuning |
 | Maximum utterance audio | 60 seconds | Matches provisional max duration below |
-| Gateway pre-accept buffer | 2 seconds of mono 16 kHz PCM16 audio | Approx. 64 KiB per pending utterance; configurable cap; format-dependent |
-| Per-session active utterances | 1 | Conservative until client protocol semantics are implemented |
-| Allocation attempts | 2 total | Retry another eligible worker only before forwarding |
+| Gateway retained PCM | 1 second = 32,000 bytes/session | Account across pre-roll, assembly, pending and in-flight real audio; not per buffer |
+| Per-session outstanding utterances | 2 | At most one receives new audio; another may finalize |
+| Allocation retries | Up to 2, hence at most 3 total attempts | Only before audio forwarding; all share total time budget |
 | Worker acceptance timeout | 100 ms | Provisional; from conversation |
 | Total allocation timeout | 200 ms | Provisional; from conversation |
 | Worker status RPC timeout | 300 ms | Provisional; from conversation |
+| Worker status polling / maximum age | 500 ms / 1,500 ms | Bound/stagger polls; measure age locally from poll start |
+| Client chunk / VAD frame | 320 / 512 samples | 20 / 32 ms at 16 kHz; frame assembly preserves remainder |
+| VAD onset / offset | 0.50 / 0.35 | Hysteresis; one onset frame initially |
+| VAD pre-roll / endpoint silence | 200 / 500 ms | Endpoint rounded to VAD frame boundary, normally 512 ms |
 | Worker inference batch policy | FIFO, max batch 4, zero intentional wait | Provisional HLD starting point; benchmark and tune |
 | Worker executor threads | 1 application thread | Exclusive owner of native recognizer state |
-| Native model compute threads | 2 | Provisional HLD value; validate on target hardware |
+| Native model compute threads | 1 in current Sherpa adapter | Previous HLD proposed 2; tune only from measurements |
 | Worker pending audio | 1,000 ms per utterance | Provisional HLD bound; overflow fails explicitly |
 | Worker capacity headroom | 20% | Provisional HLD policy; capacity is benchmark-determined |
 | etcd worker lease TTL | 5 s | Provisional HLD value; renew every 1 s |
@@ -170,11 +178,11 @@ The conversation has not recorded a detailed A5.3 approval. The following is the
 | Maximum utterance duration | 60 s | Provisional; from conversation |
 | Worker drain timeout | 30 s | Provisional HLD value; validate with native call behavior |
 | gRPC message size | 1 MiB | Provisional ceiling; chunk design should keep messages much smaller |
-| VAD/inference executor workers | 1 per process initially | Avoid hidden oversubscription; tune from profiling |
+| Gateway VAD executor / worker inference executor | 2 / 1 threads | Separate processes; gateway native state serialized per session |
 
-Memory estimate for PCM16 mono 16 kHz is 32 KiB/sec. The pre-accept buffer cap should be computed from the validated audio format, not assumed for arbitrary input. The worker's 1,000 ms pending-audio bound is likewise computed from the validated format. Capacity remains configurable and must be set from measured memory and inference behavior; 20% headroom is an initial policy, not a capacity result.
+PCM16 mono 16 kHz uses 32,000 bytes/sec (31.25 KiB/sec). Gateway pending PCM accounting combines all retained raw sample ranges in the session; normalized VAD arrays are bounded separately through the submission cap. The worker's separate 1,000 ms pending-audio bound is computed from its validated format. Capacity remains measurement-driven; 20% headroom is an initial policy, not a capacity result.
 
-The earlier communication proposal also mentioned `max_allocation_attempts: 2`, no chunk ACK, `fail_on_sequence_violation: true`, and preserving the session after utterance failure. Those values/behaviors are carried forward as provisional configuration defaults where appropriate.
+The older `max_allocation_attempts: 2` proposal is superseded by `max_allocation_retries: 2` (three total attempts at most). Preserve no chunk ACK, strict sequence/count validation and session survival after recoverable utterance failure. Worker integration uses `/streaming-asr/v1/workers/`, JSON `instance_id`/`address`, and actual GetStatus fields rather than the new source spec's conceptual metadata.
 
 ## 8. Performance and reliability goals
 
@@ -187,7 +195,7 @@ Use p50/p95/p99 latency, first-partial time, WER, allocation failures, queue del
 - Select and pin exact Python, FastAPI, gRPC, Protobuf, ONNX Runtime, Sherpa-ONNX, Silero, Zipformer model, etcd, and `aetcd` versions.
 - Validate `aetcd` lease renewal, prefix watch revisions, transactions, reconnect/watch resumption, and compatibility.
 - Verify model files, streaming behavior, sample rate/audio format, thread safety, executor choices, CPU memory, and optional GPU compatibility.
-- Finalize client WebSocket message schema, audio encoding/sample-rate contract, VAD segmentation behavior, and partial/final semantics.
+- Implement and validate the adopted snake_case client contract and VAD segmentation defaults; do not reuse the older dotted-event proposal.
 - Benchmark provisional limits; define test corpus and WER procedure; clarify deployment target beyond local Compose.
 - Specify TLS/authentication, network exposure, secrets, worker lease TTL/renew interval, load report freshness, and draining behavior before production use.
 
