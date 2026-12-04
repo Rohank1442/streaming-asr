@@ -1,0 +1,24 @@
+[project]
+name = "asr-gateway"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "asr-contracts",
+    "fastapi>=0.115,<1",
+    "pydantic-settings>=2.7,<3",
+    "PyYAML>=6,<7",
+    "uvicorn>=0.30,<1",
+]
+
+[project.scripts]
+asr-gateway = "asr_gateway.main:main"
+
+[tool.uv.sources]
+asr-contracts = { workspace = true }
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

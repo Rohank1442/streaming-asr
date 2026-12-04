@@ -7,7 +7,7 @@ requires-python = ">=3.11,<3.12"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/asr_contracts", "services/worker"]
+members = ["packages/asr_contracts", "services/worker", "services/gateway"]
 
 [dependency-groups]
 dev = [
@@ -16,6 +16,7 @@ dev = [
     "pytest>=8.3,<9",
     "pytest-asyncio>=0.25,<1",
     "ruff>=0.9,<1",
+    "types-PyYAML>=6,<7",
 ]
 
 [tool.ruff]

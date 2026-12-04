@@ -1,0 +1,13 @@
+# Explicit local defaults. ASR_GATEWAY_ variables override these YAML values.
+host: 127.0.0.1
+port: 8000
+log_level: INFO
+etcd_endpoint: http://127.0.0.1:2379
+discovery_prefix: /streaming-asr/v1/workers/
+vad_threads: 2
+max_vad_jobs: 32
+max_sessions: 32
+max_outstanding_utterances_per_session: 2
+max_session_audio_bytes: 32000
+max_pending_audio_bytes: 1024000
+shutdown_grace_seconds: 30
