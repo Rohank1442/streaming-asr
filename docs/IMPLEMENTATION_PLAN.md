@@ -148,6 +148,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Debug:** locate grpc_service.recognize, acceptance and cleanup; identify IDs/statuses for gateway correlation.
 **Commit boundary:** focused contract/docs only if audit uncovers new discrepancies.
 
+**G0 evidence recorded 2026-12-04:** [integration audit and G1 proposal](GATEWAY_G0_AUDIT.md). Re-run discovered 66 unittest cases: 65 passed, one live-etcd case skipped. Real native WAV smoke produced 13 partials/one final, completed with OK and returned occupied_slots to zero. The audit used documented process-local source/base-site paths and removed proxy settings only from the local test subprocess. Gateway code and isolated dependency setup remain pending; G1 awaits approval.
+
 ### G1. Gateway foundation, configuration, ports and lifecycle
 
 - Extend existing packaging/tooling for asr_gateway with constructor injection in bootstrap.
