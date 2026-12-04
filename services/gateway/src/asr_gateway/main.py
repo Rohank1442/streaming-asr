@@ -55,6 +55,19 @@ class JsonFormatter(logging.Formatter):
             "channel_references",
             "forwarded_chunks",
             "grpc_status",
+            "discovery_revision",
+            "discovery_synchronized",
+            "worker_count",
+            "reason",
+            "poll_generation",
+            "poll_serial",
+            "status_applied",
+            "status_age_ms",
+            "occupied_slots",
+            "capacity",
+            "attempt_number",
+            "allocation_remaining_ms",
+            "audio_forwarded",
         ):
             if hasattr(record, name):
                 payload[name] = getattr(record, name)
