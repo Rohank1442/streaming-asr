@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G5 are complete with evidence below; G6-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G6 are complete with evidence below; G7-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -224,6 +224,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** real worker adapter smoke, accepted/partial/final/empty-final, cancellation/errors, late output and channel reuse.
 **Debug:** inspect call/instance, forwarded count and final/OK order; worker occupied_slots eventually returns to baseline.
 **Commit boundary:** adapter/channel ownership, then real worker integration fixtures.
+
+**G6 evidence recorded 2026-12-04:** [RPC/channel ownership, real worker checks and debugging](GATEWAY_G6.md). Added finite identity-keyed reusable channels, safe retirement/physical-close accounting, serialized protobuf writes, concurrent response reading, actual-status mapping and final-plus-OK enforcement. G5 integration uses a test-only explicit endpoint allocator. Thirty-three new tests pass; full suite 207 passed/one live-etcd skip, including configured native Silero integration. Ruff/mypy pass (39 gateway modules). A paced real Sherpa WAV produced 13 partials/one final from 106,000 samples/332 chunks, completed OK, reused one channel and returned occupied_slots to zero. The worker schema and implementation are unchanged. G7 discovery/scheduling and G8 production composition remain separate; default gateway readiness stays false. The guide includes five commit groups.
 
 ### G7. Discovery, status polling and embedded scheduler
 

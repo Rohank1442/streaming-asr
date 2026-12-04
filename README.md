@@ -6,11 +6,13 @@ The first implementation slice is a local Python inference worker. The smoke cli
 
 The gateway G2 session protocol is now implemented: see [run the gateway foundation](#run-the-gateway-foundation-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
 
-G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). It is not yet composed with native VAD or the worker.
+G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). G5 composes these components into the session pipeline.
 
-G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). Native VAD is validated independently; production speech segmentation and worker composition remain later milestones.
+G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). G5 adds speech segmentation; production dependency composition remains a later milestone.
 
-G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md). Real gRPC/discovery adapters remain G6/G7; default gateway readiness stays false until integration.
+G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md).
+
+G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md). Discovery/selection remains G7 and production composition remains G8; default gateway readiness stays false.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -100,6 +102,22 @@ The downloader verifies the pinned model and license hashes. The check compares 
 ```
 
 These deterministic tests cover onset/endpoint timing, continued input during allocation, acceptance gating, overlap, final-plus-success ordering, failures/cancellation, deadlines and exact raw PCM cleanup. Add --log-cli-level=INFO to see lifecycle events. The [G5 guide](docs/GATEWAY_G5.md) maps the code, breakpoint exercises and commit groups. No worker RPC runs in these tests.
+
+## Check the gateway adapter with a real worker
+
+First terminal, from the repository root:
+
+```powershell
+& .\.venv\Scripts\python.exe -m asr_worker.main --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --log-level DEBUG
+```
+
+Second terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe tools/check_gateway_worker.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --expect-contains 'yellow lamps' --log-level DEBUG
+```
+
+Use an idle worker. This diagnostic connects directly through the new gateway adapter: acceptance, paced PCM, concurrent partials, Finish/half-close, final plus OK, then status confirming zero occupied slots. Status and recognition reuse one channel, closed on exit. It does not run a WebSocket, VAD or discovery. Adjust both model paths if your downloaded folder differs. See [G6](docs/GATEWAY_G6.md) for tests, cancellation and VS Code breakpoints.
 
 ## Register with etcd
 
