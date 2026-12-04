@@ -53,6 +53,8 @@ class WebSocketSession:
             self.manager.log("session_disconnected", self.identity)
         except SessionError as exc:
             close_code = 1013 if exc.retryable or exc.code == "RESOURCE_EXHAUSTED" else 1008
+            if exc.code == "INTERNAL":
+                close_code = 1011
             self.manager.log("session_protocol_failed", self.identity, error_code=exc.code)
             await self.report_error(exc, writer)
         except Exception:
@@ -124,7 +126,20 @@ class WebSocketSession:
             raise SessionError(
                 "DEADLINE_EXCEEDED", "session initialization deadline exceeded"
             ) from exc
-        await self.receive_initialized()
+        reader = asyncio.create_task(self.receive_initialized(), name="gateway-session-input")
+        failed = asyncio.create_task(
+            self.managed.pipeline.wait_failure(), name="gateway-session-failure"
+        )
+        try:
+            done, _ = await asyncio.wait((reader, failed), return_when=asyncio.FIRST_COMPLETED)
+            if failed in done:
+                await failed
+                raise RuntimeError("session failure watcher ended unexpectedly")
+            await reader
+        finally:
+            reader.cancel()
+            failed.cancel()
+            await asyncio.gather(reader, failed, return_exceptions=True)
 
     # Own at most one outstanding receive plus one end_session task, never a task per audio frame.
     async def receive_initialized(self) -> None:

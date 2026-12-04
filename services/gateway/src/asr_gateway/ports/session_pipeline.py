@@ -24,6 +24,9 @@ class SessionPipeline(Protocol):
     # Flush audio and await all terminal utterance events before returning.
     async def finish(self) -> None: ...
 
+    # Let the socket supervisor observe asynchronous consumer/output failures immediately.
+    async def wait_failure(self) -> None: ...
+
     # Cancel surviving work and release ownership; called once, also after finish.
     async def aclose(self) -> None: ...
 

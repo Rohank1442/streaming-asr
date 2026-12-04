@@ -39,6 +39,9 @@ class FakePipeline:
     async def receive_audio(self, pcm: bytes) -> None:
         self.audio.append(pcm)
 
+    async def wait_failure(self) -> None:
+        await asyncio.Event().wait()
+
     async def cancel_utterance(self, utterance_id: str) -> bool:
         if utterance_id != "owned":
             return False
