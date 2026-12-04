@@ -12,7 +12,9 @@ G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, wit
 
 G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md).
 
-G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md). Discovery/selection remains G7 and production composition remains G8; default gateway readiness stays false.
+G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
+
+G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). Real worker and simulated-etcd wire checks pass; live etcd remains pending locally. Production composition remains G8; default gateway readiness stays false.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -120,6 +122,14 @@ Second terminal:
 Use an idle worker. This diagnostic connects directly through the new gateway adapter: acceptance, paced PCM, concurrent partials, Finish/half-close, final plus OK, then status confirming zero occupied slots. Status and recognition reuse one channel, closed on exit. It does not run a WebSocket, VAD or discovery. Adjust both model paths if your downloaded folder differs. See [G6](docs/GATEWAY_G6.md) for tests, cancellation and VS Code breakpoints.
 
 ## Register with etcd
+
+Once a local etcd server is running and the worker is registered as below, inspect G7 discovery/placement without starting a WebSocket pipeline:
+
+```powershell
+& .\.venv\Scripts\python.exe tools/check_gateway_scheduler.py --allocations 4 --log-level DEBUG
+```
+
+This diagnostic accepts/cancels four streams without audio, checks eventual worker occupancy zero and closes its channels/jobs. Use idle diagnostic workers. See [G7](docs/GATEWAY_G7.md) for live-etcd tests, defaults and breakpoint exercises.
 
 
 To enable discovery, point the worker at a local etcd v3 server with its HTTP gateway enabled:

@@ -2,7 +2,7 @@
 
 ## Scope and current position
 
-The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0–W12 below retain the historical sequence. The next work follows GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract. Gateway code remains planned. Complete one approved G-step at a time and understand its manual/debug trace before moving on.
+The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G7 is implemented with recorded local verification; live-etcd validation remains pending. Next is G8 production composition. Follow GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract, one approved G-step at a time and understand its manual/debug trace before moving on.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G6 are complete with evidence below; G7-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G7 has implementation/local evidence below; G7 live-etcd validation remains pending and G8-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -238,6 +238,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** fake clock/caches for fairness/freshness/retry; real etcd when available; competing gateways rely on worker admission.
 **Debug:** inspect snapshot identity/age, cursor, attempt count, remaining budget and audio-forwarded flag.
 **Commit boundary:** discovery/polling, then eligibility/selection/allocator.
+
+**G7 evidence recorded 2026-12-04:** [directory, polling, allocation and debugging](GATEWAY_G7.md), [JSON gateway client decision](adr/0002-gateway-etcd-json-discovery.md). Added bounded range/watch reconciliation, generation/serial-safe status, staggered finite polls, stable round robin and cancellation-safe accepted handoff within shared deadlines. Sixty new tests pass; full worker/gateway suite 267 passed/two live-etcd skips, including configured native Silero checks. Ruff/format pass; mypy checks 69 worker/gateway modules. Nine real-gRPC integration cases include competing gateways, pre-audio retry, native-creation cancellation, preserved healthy RPCs and G5 PCM/final flow. One of those cases also runs four diagnostic allocations through a simulated-etcd HTTP stream, ending with zero channels/jobs. No reachable local etcd/configured Docker daemon was available, so live range/watch remains an explicit pending gate. Worker/model/schema and production readiness are unchanged. Six focused commit groups are provided.
 
 ### G8. Complete pipeline, bounds, lifecycle and observability
 

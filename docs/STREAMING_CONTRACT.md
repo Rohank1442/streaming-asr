@@ -55,9 +55,9 @@ Reuse service `streaming_asr.worker.v1.RecognitionWorker` and [recognition.proto
 - No remote queue-age, stable worker ID, model/protocol or status-sequence metadata is currently published. Configure a compatible homogeneous pool; do not require invented fields.
 - A successful utterance includes one final and OK RPC termination. Hold the final for client emission until success is known; never synthesize success for failure/cancellation.
 
-## Client WebSocket baseline (G2-G6 components implemented; production composition planned)
+## Client WebSocket baseline (G2-G7 components implemented; production composition planned)
 
-The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. G2 implements transport/session ownership; G3-G5 add audio framing, native VAD components and utterance/session orchestration. G6 adds a real Recognize/GetStatus adapter, tested against the unchanged worker and through G5 flows with a test-only endpoint allocator. Its response iterator succeeds only after final plus OK/EOF; G5 withholds client final until then and owns result_sequence. The default process returns UNAVAILABLE until discovery/production composition. See [G2](GATEWAY_G2.md), [G5](GATEWAY_G5.md) and [G6 evidence](GATEWAY_G6.md).
+The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. G2 implements transport/session ownership; G3-G5 add framing, native VAD components and utterance/session orchestration. G6 adds real Recognize/GetStatus RPCs with final-plus-OK iterator success; G5 owns client result_sequence and final gating. G7 adds actual registry/status/allocator adapters, tested through G5 flows against unchanged worker servers and a simulated etcd wire peer; live-etcd checks remain pending locally. Only accepted attempts hand off audio, with no retry after forwarding. The default process returns UNAVAILABLE until G8 production composition. See [G5](GATEWAY_G5.md), [G6](GATEWAY_G6.md) and [G7 evidence](GATEWAY_G7.md).
 
 Initialization:
 
