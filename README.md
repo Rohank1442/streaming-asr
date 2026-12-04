@@ -4,7 +4,7 @@ The first implementation slice is a local Python inference worker. The smoke cli
 
 ## Run the worker on Windows
 
-The gateway G1 foundation is now runnable: see [run the gateway foundation](#run-the-gateway-foundation-on-windows). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0–G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
+The gateway G2 session protocol is now implemented: see [run the gateway foundation](#run-the-gateway-foundation-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -46,7 +46,7 @@ The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed unde
 
 ## Run the gateway foundation on Windows
 
-G1 implements package/configuration, state contracts, lifecycle and health. The WebSocket recognition route, Silero and worker discovery/streaming arrive in subsequent slices. A fresh G1 process is live but deliberately not ready. See the [gateway foundation walkthrough](docs/GATEWAY_G1.md).
+G1 implements package/configuration, state contracts, lifecycle and health. G2 adds the WebSocket route/session protocol and a bounded serialized writer, tested with fake application pipelines. Silero and worker discovery/streaming arrive in subsequent slices. A fresh process is live but deliberately not ready and returns a session-scoped UNAVAILABLE error after valid WebSocket initialization. See the [foundation walkthrough](docs/GATEWAY_G1.md) and [G2 checks](docs/GATEWAY_G2.md).
 
 If `uv` is not on PATH, bootstrap it into the existing venv, then synchronize all locked project dependencies. `--inexact` preserves the bootstrapped uv tool itself in that venv.
 

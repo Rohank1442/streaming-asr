@@ -1,8 +1,8 @@
-"""Start the gateway health/lifecycle foundation from validated configuration.
+"""Start the gateway lifecycle and WebSocket session protocol from validated settings.
 
 Read explicit YAML plus ASR_GATEWAY_ overrides, configure structured logs and
-start Uvicorn. G1 deliberately reports not ready until later dependency adapters
-are integrated; it has no recognition WebSocket route yet.
+start Uvicorn. G2 exposes the session protocol; recognition remains unavailable
+until later dependency adapters and the audio pipeline are integrated.
 """
 
 import argparse
@@ -25,7 +25,18 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for name in ("event", "gateway_instance_id", "state", "ready", "reasons"):
+        for name in (
+            "event",
+            "gateway_instance_id",
+            "state",
+            "ready",
+            "reasons",
+            "session_id",
+            "utterance_id",
+            "active_sessions",
+            "error_code",
+            "audio_bytes",
+        ):
             if hasattr(record, name):
                 payload[name] = getattr(record, name)
         if record.exc_info:
@@ -51,6 +62,10 @@ def main() -> int:
             log_config=None,
             access_log=False,
             timeout_graceful_shutdown=math.ceil(settings.shutdown_grace_seconds),
+            ws="websockets",
+            ws_max_size=max(3200, settings.max_control_bytes),
+            ws_max_queue=settings.max_inbound_messages,
+            ws_per_message_deflate=False,
         )
     except KeyboardInterrupt:
         return 0

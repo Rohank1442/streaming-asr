@@ -55,9 +55,9 @@ Reuse service `streaming_asr.worker.v1.RecognitionWorker` and [recognition.proto
 - No remote queue-age, stable worker ID, model/protocol or status-sequence metadata is currently published. Configure a compatible homogeneous pool; do not require invented fields.
 - A successful utterance includes one final and OK RPC termination. Hold the final for client emission until success is known; never synthesize success for failure/cancellation.
 
-## Client WebSocket baseline (planned)
+## Client WebSocket baseline (G2 transport implemented; recognition integration planned)
 
-The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. This is planned behavior, not implemented gateway evidence.
+The [adopted gateway spec](GATEWAY_IMPLEMENTATION_SPEC.md) replaces the previous dotted-event proposal with snake_case names. Endpoint: `WS /v1/asr/stream`. G2 implements initialization, control/audio validation, session routing, output serialization and cleanup through an injected application pipeline. The default process returns UNAVAILABLE until dependencies and the real pipeline are integrated. Segmentation, recognition, utterance result/cancellation policy and discovery remain later milestones; their semantics below are the target contract. See [G2 evidence](GATEWAY_G2.md).
 
 Initialization:
 
@@ -103,5 +103,7 @@ result_sequence starts at zero for each utterance's first transcript and increas
 Retain at most 32,000 bytes of raw PCM/session across buffers and in-flight ownership. Bound normalized VAD jobs separately. Serialize WebSocket output through a bounded queue. See spec section 17 for finite process/session ceilings and overload behavior; never silently trim active speech or final results.
 
 Map worker failures using their gRPC code names. For gateway failures use INVALID_ARGUMENT for malformed messages/format, FAILED_PRECONDITION for invalid order or unknown utterance controls, RESOURCE_EXHAUSTED for limits, DEADLINE_EXCEEDED for elapsed deadlines and CANCELLED for cancellation. Invalid initialization and session protocol violations are session-scoped; recoverable utterance failures preserve the session. Send errors where deliverable; slow/disconnected clients may only allow a terminal failure log. retryable describes whether a future new attempt might work, never promises lost-audio recovery.
+
+G2 bounds JSON controls to a configurable 4,096 UTF-8 bytes, requires exact message/audio fields and rejects duplicate JSON keys. Cancellation IDs are nonempty strings of at most 128 characters. Unknown IDs use scope control and do not end the session. All output uses one writer; the 64-message/262,144-byte ceilings include the in-flight send. Close normally with 1000 after session_ended, use 1008 for protocol/deadline failures, 1013 for unavailable/overload and 1011 for unexpected internal failure. On disconnect there may be no deliverable close/error. The default Uvicorn entry point bounds its separate incoming message queue to 4 and message size to max(3,200 PCM bytes, max_control_bytes); transport memory is additional to the G3 raw PCM budget.
 
 Up to two retries means at most three total allocation attempts sharing 200 ms. Each acceptance wait is capped at 100 ms or the remaining total budget. Cancel the abandoned attempt before another. Forward no audio before acceptance. After the first audio write starts, do not automatically replay or reassign the utterance.

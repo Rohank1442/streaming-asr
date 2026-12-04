@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0 and G1 are complete with evidence below; G2-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G2 are complete with evidence below; G3-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -172,6 +172,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** independent sessions, invalid init/order, slow reader, bounded output, no-speech end and idempotent cleanup.
 **Debug:** inspect incoming type/audio config, mapped request, session state and writer bytes.
 **Commit boundary:** message/session domain, then WebSocket transport/writer.
+
+**G2 evidence recorded 2026-12-04:** [session protocol and debugging](GATEWAY_G2.md). Implemented strict snake_case mapping, bounded initializing/active connection admission, isolated session pipelines, activity timestamps, a serialized writer counting queued/in-flight bytes/messages, initialization/write/drain deadlines, concurrent end-session receive/drain, cancellation routing and idempotent cleanup. Fifteen new tests pass; full suite 100 passed/one live-etcd skip, Ruff/mypy pass (23 gateway source modules). Real loopback WebSocket smoke covered two fake-pipeline sessions, normal close/cleanup and the default UNAVAILABLE path. Production VAD/ASR remains unintegrated; G3 requires approval.
 
 ### G3. Audio Pipeline and exact buffer ownership
 

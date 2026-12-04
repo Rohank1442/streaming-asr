@@ -57,6 +57,8 @@ class GatewaySettings(BaseSettings):
     max_allocation_retries: Annotated[int, Field(ge=0)] = 2
     max_outbound_messages: PositiveInt = 64
     max_outbound_bytes: PositiveInt = 262144
+    max_control_bytes: PositiveInt = 4096
+    max_inbound_messages: PositiveInt = 4
     initialization_seconds: PositiveSeconds = 5.0
     websocket_write_seconds: PositiveSeconds = 2.0
     shutdown_grace_seconds: PositiveSeconds = 30.0
