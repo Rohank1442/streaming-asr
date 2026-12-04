@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G3 are complete with evidence below; G4-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G4 are complete with evidence below; G5-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -198,6 +198,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** deterministic ordering/isolation/bounds/cancellation tests, then real model smoke with documented artifact/version.
 **Debug:** inspect session/frame offset, speech probability, thread name and outstanding VAD permits.
 **Commit boundary:** adapter/port, then coordinator/executor.
+
+**G4 evidence recorded 2026-12-04:** [VAD ownership, pinned artifact and native checks](GATEWAY_G4.md). Pinned Silero v5.1.2 FP32/ONNX Runtime 1.20.1 CPU with verified model/license hashes, 512 real analysis samples plus 64 context samples, and separate recurrent state. Dedicated two-thread execution bounds queued/running work at 32, one frame/session, retaining raw forks/permits through cancellation and physical completion. Fifteen new tests pass, including real parallel shared-model inference; full suite 137 passed/one live-etcd skip. Ruff/mypy pass. WAV/silence streams each yielded 208 probabilities; concurrent results matched sequential references exactly and all PCM/jobs/sessions returned to zero. Independent validation does not enable production recognition; G5 requires approval. Handoff uses five commit groups.
 
 ### G5. Utterance Manager with fake allocator/worker
 

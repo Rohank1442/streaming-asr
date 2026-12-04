@@ -8,6 +8,8 @@ The gateway G2 session protocol is now implemented: see [run the gateway foundat
 
 G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). It is not yet composed with native VAD or the worker.
 
+G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). Native VAD is validated independently; production speech segmentation and worker composition remain later milestones.
+
 With Python 3.11 and `uv` installed, run from the repository root.
 
 ```powershell
@@ -79,7 +81,18 @@ After syncing the updated lockfile, run this G3 check from the repository root:
 
 It compares the real WAV samples with reconstructed worker packets by SHA-256, exercises VAD-only tail padding and verifies zero retained PCM after cleanup. It runs no VAD model or ASR inference and makes no network calls. Set ASR_GATEWAY_LOG_LEVEL to DEBUG to trace sample ranges and retained byte counts. See [G3](docs/GATEWAY_G3.md) for debugger steps and accounting limits.
 
+## Check native gateway VAD
+
+```powershell
+& .\.venv\Scripts\uv.exe sync --all-packages --locked --inexact
+& .\.venv\Scripts\python.exe tools/download_silero.py
+& .\.venv\Scripts\python.exe tools/check_gateway_vad.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --config services/gateway/config.example.yaml
+```
+
+The downloader verifies the pinned model and license hashes. The check compares sequential/concurrent speech and silence probabilities and verifies zero remaining VAD jobs, sessions and PCM. It runs actual VAD inference; ASR and WebSocket speech segmentation remain later integrations. See [G4](docs/GATEWAY_G4.md) for cancellation ownership, logs, tests and debugger steps.
+
 ## Register with etcd
+
 
 To enable discovery, point the worker at a local etcd v3 server with its HTTP gateway enabled:
 
