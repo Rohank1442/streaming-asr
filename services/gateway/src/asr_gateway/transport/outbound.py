@@ -7,8 +7,10 @@ in-flight event. Overflow or a slow writer fails explicitly, never drops finals.
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from time import monotonic
 
 from asr_gateway.domain.protocol import Event, SessionError
+from asr_gateway.metrics import GatewayMetrics
 
 
 class OutboundWriter:
@@ -19,9 +21,12 @@ class OutboundWriter:
         max_messages: int,
         max_bytes: int,
         timeout: float,
+        *,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self._send, self._max_messages, self._max_bytes = send, max_messages, max_bytes
         self._timeout = timeout
+        self.metrics = metrics
         self._queue: asyncio.Queue[tuple[str, int]] = asyncio.Queue(maxsize=max_messages)
         self.pending_messages = 0
         self.pending_bytes = 0
@@ -37,24 +42,42 @@ class OutboundWriter:
             self.pending_messages >= self._max_messages
             or self.pending_bytes + size > self._max_bytes
         ):
+            if self.metrics is not None:
+                self.metrics.inc("output_errors", "resource_exhausted")
             raise SessionError("RESOURCE_EXHAUSTED", "session output capacity exceeded")
         self._queue.put_nowait((text, size))
         self.pending_messages += 1
         self.pending_bytes += size
+        if self.metrics is not None:
+            self.metrics.output_delta(1, size)
+            self.metrics.inc("events_queued", str(event.get("type", "other")))
 
     # This is the sole data writer; a successful flush means queued sends actually completed.
     async def run(self) -> None:
         try:
             while True:
                 text, size = await self._queue.get()
+                started = monotonic()
                 try:
                     async with asyncio.timeout(self._timeout):
                         await self._send(text)
+                    if self.metrics is not None:
+                        self.metrics.inc("outbound_sends", "ok")
                 except TimeoutError as exc:
+                    if self.metrics is not None:
+                        self.metrics.inc("outbound_sends", "error")
+                        self.metrics.inc("output_errors", "deadline_exceeded")
                     raise SessionError(
                         "DEADLINE_EXCEEDED", "WebSocket write deadline exceeded"
                     ) from exc
+                except BaseException:
+                    if self.metrics is not None:
+                        self.metrics.inc("outbound_sends", "error")
+                    raise
                 finally:
+                    if self.metrics is not None:
+                        self.metrics.output_delta(-1, -size)
+                        self.metrics.observe("outbound_write_seconds", monotonic() - started)
                     self.pending_messages -= 1
                     self.pending_bytes -= size
                     self._queue.task_done()
@@ -72,4 +95,6 @@ class OutboundWriter:
             _, size = self._queue.get_nowait()
             self.pending_messages -= 1
             self.pending_bytes -= size
+            if self.metrics is not None:
+                self.metrics.output_delta(-1, -size)
             self._queue.task_done()

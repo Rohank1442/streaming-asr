@@ -9,6 +9,7 @@ storage still held by a frame, pending turn or in-flight worker packet.
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from time import monotonic
 
 from asr_gateway.domain.audio import SampleRange
 from asr_gateway.domain.errors import GatewayOverloaded
@@ -29,6 +30,12 @@ class AudioBudget:
         self.instance_id = instance_id
         self.used_bytes = 0
         self._accounts: dict[str, AudioAccount] = {}
+        self._retained_at: dict[int, float] = {}
+
+    # Measure real retained backing-block age, including in-flight native and transport forks.
+    @property
+    def oldest_age_seconds(self) -> float:
+        return max(0, monotonic() - min(self._retained_at.values())) if self._retained_at else 0
 
     # Retain closed accounts with live leases so IDs cannot acquire duplicate budgets.
     @property
@@ -81,7 +88,9 @@ class AudioAccount:
             pcm = build()
             if len(pcm) != size:
                 raise ValueError("PCM copy does not match its sample range")
-            lease = PcmLease(_Block(self, pcm, position), position)
+            block = _Block(self, pcm, position)
+            lease = PcmLease(block, position)
+            self.budget._retained_at[id(block)] = monotonic()
         except BaseException:
             self._release(size)
             raise
@@ -89,11 +98,13 @@ class AudioAccount:
         return lease
 
     # A backing block calls this only when its final lease closes.
-    def _release(self, size: int) -> None:
+    def _release(self, size: int, block_id: int | None = None) -> None:
         if size > self.used_bytes:
             raise RuntimeError("audio accounting underflow")
         self.used_bytes -= size
         self.budget.used_bytes -= size
+        if block_id is not None:
+            self.budget._retained_at.pop(block_id)
         if self._closed and self.used_bytes == 0:
             self.budget._accounts.pop(self.session_id)
         self.log("audio_storage_released")
@@ -167,7 +178,7 @@ class PcmLease:
         if block is not None:
             block.references -= 1
             if not block.references:
-                block.account._release(len(block.pcm))
+                block.account._release(len(block.pcm), id(block))
 
     # Refuse use-after-close rather than serving samples whose accounting was released.
     def _require_open(self) -> _Block:
