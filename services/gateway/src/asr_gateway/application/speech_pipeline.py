@@ -131,11 +131,16 @@ class SpeechPipeline:
             )
             self._failure.set_exception(public)
 
+    # Mute producers and request cancellation synchronously before the socket writer closes.
+    def abort(self) -> None:
+        self._closing = True
+        self.manager.abort()
+        self._consumer.cancel()
+
     # Share cleanup ownership across disconnect, end_session and cancellation of close waiters.
     async def aclose(self) -> None:
         if self._cleanup is None:
-            self._closing = True
-            self.manager.disable_output()
+            self.abort()
             self._cleanup = asyncio.create_task(self._close(), name="gateway-speech-cleanup")
             self._cleanup.add_done_callback(self._observe_failure)
         await asyncio.shield(self._cleanup)

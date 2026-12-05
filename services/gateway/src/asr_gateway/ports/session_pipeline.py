@@ -1,7 +1,7 @@
-"""Connect session lifetime to later audio/VAD/utterance application services.
+"""Connect session lifetime to bounded audio/VAD/utterance application services.
 
 G2 injects deterministic fakes in tests. Production has no fallback that accepts
-and discards audio; the real pipeline is assembled in subsequent milestones.
+and discards audio; production bootstrap assembles the real speech pipeline.
 """
 
 from collections.abc import Callable
@@ -14,7 +14,10 @@ EventSink = Callable[[Event], None]
 
 
 class SessionPipeline(Protocol):
-    # Consume ordered PCM under the future audio pipeline's bounded ownership rules.
+    # Stop logical input/output and request cancellation before awaiting physical cleanup.
+    def abort(self) -> None: ...
+
+    # Consume ordered PCM under the audio pipeline's bounded ownership rules.
     async def receive_audio(self, pcm: bytes) -> None: ...
 
     # Return false for an unknown ID; owned terminal IDs are successful no-ops.

@@ -26,11 +26,13 @@ class WebSocketSession:
         self.socket, self.manager, self.settings = socket, manager, manager.settings
         self.identity: str | None = None
         self.managed: ManagedSession | None = None
+        self._ended = False
         self.writer = OutboundWriter(
             socket.send_text,
             self.settings.max_outbound_messages,
             self.settings.max_outbound_bytes,
             self.settings.websocket_write_seconds,
+            metrics=manager.metrics,
         )
 
     # Supervise reader/writer together; any failure cancels the sibling before releasing resources.
@@ -41,7 +43,7 @@ class WebSocketSession:
         reader: asyncio.Task[None] | None = None
         close_code: int | None = 1000
         try:
-            self.identity = self.manager.reserve()
+            self.identity = self.manager.reserve(asyncio.current_task())
             self.manager.log("session_connected", self.identity)
             reader = asyncio.create_task(self.receive(), name="gateway-ws-reader")
             done, _ = await asyncio.wait((reader, writer), return_when=asyncio.FIRST_COMPLETED)
@@ -69,6 +71,8 @@ class WebSocketSession:
             )
             await self.report_error(SessionError("INTERNAL", "session processing failed"), writer)
         finally:
+            if self.managed is not None:
+                self.managed.pipeline.abort()
             self.writer.close()
             tasks = [task for task in (reader, writer) if task is not None]
             for task in tasks:
@@ -106,6 +110,26 @@ class WebSocketSession:
 
     # Establish format once, then consume controls and audio in their received order.
     async def receive(self) -> None:
+        assert self.identity is not None
+        stopping = asyncio.create_task(
+            self.manager.wait_shutdown(self.identity), name="gateway-connection-stop"
+        )
+        initialize = asyncio.create_task(self.initialize(), name="gateway-session-initialize")
+        try:
+            done, _ = await asyncio.wait(
+                (initialize, stopping), return_when=asyncio.FIRST_COMPLETED
+            )
+            if stopping in done:
+                raise SessionError("UNAVAILABLE", "gateway is draining", retryable=True)
+            await initialize
+            await self.receive_supervised(stopping)
+        finally:
+            initialize.cancel()
+            stopping.cancel()
+            await asyncio.gather(initialize, stopping, return_exceptions=True)
+
+    # Initialization owns its deadline and is cancellable before a shutdown can admit a late client.
+    async def initialize(self) -> None:
         try:
             async with asyncio.timeout(self.settings.initialization_seconds):
                 message = await self.next_message()
@@ -126,7 +150,13 @@ class WebSocketSession:
             raise SessionError(
                 "DEADLINE_EXCEEDED", "session initialization deadline exceeded"
             ) from exc
-        reader = asyncio.create_task(self.receive_initialized(), name="gateway-session-input")
+
+    # Observe asynchronous pipeline errors while the sole receiver handles input or process drain.
+    async def receive_supervised(self, stopping: asyncio.Task[None]) -> None:
+        assert self.managed is not None
+        reader = asyncio.create_task(
+            self.receive_initialized(stopping), name="gateway-session-input"
+        )
         failed = asyncio.create_task(
             self.managed.pipeline.wait_failure(), name="gateway-session-failure"
         )
@@ -142,23 +172,40 @@ class WebSocketSession:
             await asyncio.gather(reader, failed, return_exceptions=True)
 
     # Own at most one outstanding receive plus one end_session task, never a task per audio frame.
-    async def receive_initialized(self) -> None:
+    async def receive_initialized(self, stopping: asyncio.Task[None]) -> None:
         assert self.managed is not None
         ending: asyncio.Task[None] | None = None
         incoming: asyncio.Task[Message] | None = None
+        server_draining = False
         try:
             while True:
-                incoming = asyncio.create_task(self.next_message())
-                if ending is not None:
-                    done, _ = await asyncio.wait(
-                        (incoming, ending), return_when=asyncio.FIRST_COMPLETED
+                if incoming is None:
+                    incoming = asyncio.create_task(self.next_message())
+                done, _ = await asyncio.wait(
+                    (incoming, ending if ending is not None else stopping),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if stopping in done and ending is None:
+                    server_draining = True
+                    self.managed.session.start_closing()
+                    self.manager.log("session_draining", self.identity)
+                    ending = asyncio.create_task(
+                        self.finish(), name="gateway-process-session-drain"
                     )
                     if incoming not in done:
-                        await ending
-                        return
+                        continue
+                if incoming not in done:
+                    assert ending is not None
+                    await ending
+                    return
                 message = await incoming
+                incoming = None
                 if message.get("bytes") is not None:
                     if ending is not None:
+                        if server_draining:
+                            raise SessionError(
+                                "UNAVAILABLE", "gateway input is draining", retryable=True
+                            )
                         raise SessionError(
                             "FAILED_PRECONDITION", "audio is forbidden after end_session"
                         )
@@ -181,6 +228,8 @@ class WebSocketSession:
                         raise SessionError("FAILED_PRECONDITION", "session already initialized")
                     if control.kind == "end_session":
                         if ending is not None:
+                            if server_draining:
+                                continue
                             raise SessionError("FAILED_PRECONDITION", "session already ending")
                         self.managed.session.start_closing()
                         self.manager.log("session_ending", self.identity)
@@ -220,9 +269,11 @@ class WebSocketSession:
         try:
             async with asyncio.timeout(self.settings.shutdown_grace_seconds):
                 await self.managed.pipeline.finish()
-                self.writer.publish(
-                    {"type": "session_ended", "session_id": self.managed.session.session_id}
-                )
+                if not self._ended:
+                    self.writer.publish(
+                        {"type": "session_ended", "session_id": self.managed.session.session_id}
+                    )
+                    self._ended = True
                 await self.writer.flush()
                 self.manager.log("session_ended", self.identity)
         except TimeoutError as exc:

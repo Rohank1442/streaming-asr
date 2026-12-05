@@ -16,6 +16,7 @@ from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.errors import GatewayUnavailable
 from asr_gateway.domain.protocol import SessionError
 from asr_gateway.domain.session import AudioFormat, Session
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.session_pipeline import EventSink, PipelineFactory, SessionPipeline
 
 logger = logging.getLogger(__name__)
@@ -36,11 +37,17 @@ class SessionManager:
         settings: GatewaySettings,
         lifecycle: GatewayLifecycle,
         factory: PipelineFactory | None,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.settings, self.lifecycle, self.factory = settings, lifecycle, factory
+        self.metrics = metrics
         self._connections: set[str] = set()
         self._sessions: dict[str, ManagedSession] = {}
         self._releases: dict[str, asyncio.Task[None]] = {}
+        self._signals: dict[str, asyncio.Event] = {}
+        self._handlers: dict[str, asyncio.Task] = {}
+        self._closing = False
+        self._shutdown: asyncio.Task[None] | None = None
 
     # Include initializing and cleaning connections in authoritative local capacity.
     @property
@@ -53,14 +60,52 @@ class SessionManager:
         return len(self._sessions)
 
     # Reserve synchronously before the first await; competing handlers cannot oversubscribe.
-    def reserve(self) -> str:
+    def reserve(self, handler: asyncio.Task | None = None) -> str:
+        if self._closing:
+            raise SessionError("UNAVAILABLE", "gateway is draining", retryable=True)
         if self.connection_count >= self.settings.max_sessions:
             raise SessionError(
                 "RESOURCE_EXHAUSTED", "gateway session capacity is full", retryable=True
             )
         identity = uuid4().hex
         self._connections.add(identity)
+        self._signals[identity] = asyncio.Event()
+        if handler is not None:
+            self._handlers[identity] = handler
         return identity
+
+    # A connection's single reader waits on this signal alongside input and end_session work.
+    async def wait_shutdown(self, identity: str) -> None:
+        await self._signals[identity].wait()
+
+    # Start draining synchronously, then share one physical cleanup owner across close waiters.
+    async def shutdown(self) -> None:
+        if self._shutdown is None:
+            self._closing = True
+            for signal in self._signals.values():
+                signal.set()
+            self._shutdown = asyncio.create_task(self._drain(), name="gateway-session-shutdown")
+            self._shutdown.add_done_callback(self._observe_cleanup)
+        await asyncio.shield(self._shutdown)
+
+    # Bound socket drain, cancel survivors, then retain native cleanup until safe completion.
+    async def _drain(self) -> None:
+        handlers = tuple(self._handlers.values())
+        pending: set[asyncio.Task] = set()
+        if handlers:
+            _, pending = await asyncio.wait(handlers, timeout=self.settings.shutdown_grace_seconds)
+        if self.metrics is not None:
+            self.metrics.inc("shutdown", "forced" if pending else "graceful")
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*handlers, return_exceptions=True)
+        results = await asyncio.gather(
+            *(self.release(identity) for identity in tuple(self._connections)),
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
 
     # Only valid initialization may create a session and its isolated application resources.
     async def start(self, identity: str, audio: AudioFormat, emit: EventSink) -> ManagedSession:
@@ -92,6 +137,7 @@ class SessionManager:
         if task is None:
             task = asyncio.create_task(self._close(identity), name="gateway-session-cleanup")
             self._releases[identity] = task
+            task.add_done_callback(self._observe_cleanup)
         await asyncio.shield(task)
 
     # Distinguish audio arrival, including silence, from control activity for later timeouts.
@@ -106,19 +152,43 @@ class SessionManager:
         try:
             if managed is not None:
                 managed.session.start_closing()
-                async with asyncio.timeout(self.settings.shutdown_grace_seconds):
-                    await managed.pipeline.aclose()
+                await managed.pipeline.aclose()
                 managed.session.close()
+        except BaseException:
+            self.lifecycle.fail()
+            raise
         finally:
             self._sessions.pop(identity, None)
             self._connections.discard(identity)
             self._releases.pop(identity, None)
+            self._signals.pop(identity, None)
+            self._handlers.pop(identity, None)
             self.log("session_closed", identity)
+
+    # Observe shared cleanup exceptions even if the socket/caller stopped waiting for them.
+    @staticmethod
+    def _observe_cleanup(task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            logger.error(
+                "gateway session cleanup owner failed",
+                exc_info=task.exception(),
+                extra={"event": "session_cleanup_failed"},
+            )
 
     # Correlate protocol/lifetime events without logging audio or raw controls.
     def log(
         self, event: str, identity: str | None, *, level: int = logging.INFO, **context: str | int
     ) -> None:
+        if self.metrics is not None:
+            outcome = {
+                "session_started": "started",
+                "session_ended": "ended",
+                "session_disconnected": "disconnected",
+                "session_protocol_failed": "error",
+                "session_closed": "cleanup",
+            }.get(event)
+            if outcome is not None:
+                self.metrics.inc("sessions", outcome)
         logger.log(
             level,
             event,

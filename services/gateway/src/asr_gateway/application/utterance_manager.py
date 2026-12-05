@@ -192,6 +192,22 @@ class UtteranceManager:
         while len(self._terminal_ids) > self.settings.max_terminal_utterances:
             self._terminal_ids.popitem(last=False)
 
+    # Expose logical states and physical cleanup owners through a bounded local snapshot.
+    def resource_counts(self) -> dict[str, int]:
+        return {
+            "utterances_owned": len(self._flows),
+            **{
+                f"utterances_{state.value}": sum(
+                    flow.model.state is state for flow in self._flows.values()
+                )
+                for state in (
+                    UtteranceState.ALLOCATING,
+                    UtteranceState.ACTIVE,
+                    UtteranceState.FINALIZING,
+                )
+            },
+        }
+
     # Unknown IDs are reported by transport; a repeated cancellation of a known terminal is a no-op.
     def cancel_utterance(self, identity: str) -> bool:
         flow = self._flows.get(identity)
@@ -290,10 +306,16 @@ class UtteranceManager:
         self._muted = self._closing = True
         self._changed.set()
 
+    # Mute output and cancel all owned turns before awaiting their physical I/O cleanup.
+    def abort(self) -> None:
+        self.disable_output()
+        for flow in tuple(self._flows.values()):
+            flow.fail(WorkerFailure("CANCELLED", "session closed"))
+
     # Share one cleanup task so cancelled close waiters do not abandon physical I/O ownership.
     async def aclose(self) -> None:
         if self._cleanup is None:
-            self._closing = self._muted = True
+            self.abort()
             self._cleanup = asyncio.create_task(self._close(), name="gateway-utterance-cleanup")
             self._cleanup.add_done_callback(self._observe)
         await asyncio.shield(self._cleanup)

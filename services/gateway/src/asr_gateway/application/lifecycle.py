@@ -1,10 +1,12 @@
 """Own gateway process state and report truthful dependency readiness.
 
 Serving the HTTP listener does not imply usable VAD or workers. The event loop
-updates an immutable dependency snapshot; health handlers read it without I/O.
+owns dependency snapshots; production also evaluates local status freshness
+through a pure provider. Health handlers never perform dependency I/O.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from uuid import uuid4
@@ -51,6 +53,13 @@ class GatewayLifecycle:
         self.instance_id = uuid4().hex
         self._state = GatewayState.STARTING
         self._dependencies = DependencyReadiness()
+        self._provider: Callable[[], DependencyReadiness] | None = None
+
+    # Bind a pure local provider so status freshness is checked at admission and health reads.
+    def set_dependency_provider(self, provider: Callable[[], DependencyReadiness]) -> None:
+        if self._state is not GatewayState.STARTING:
+            raise InvalidTransition("dependency provider must be bound before startup")
+        self._provider = provider
 
     # Expose state without allowing transport handlers to assign it directly.
     @property
@@ -75,14 +84,15 @@ class GatewayLifecycle:
 
     # Return a pure snapshot without probing VAD, discovery or worker RPCs in health requests.
     def status(self) -> GatewayStatus:
+        dependencies = self._provider() if self._provider is not None else self._dependencies
         reasons = []
         if self._state is not GatewayState.SERVING:
             reasons.append(f"gateway_{self._state}")
-        if not self._dependencies.vad_ready:
+        if not dependencies.vad_ready:
             reasons.append("vad_not_ready")
-        if not self._dependencies.discovery_synchronized:
+        if not dependencies.discovery_synchronized:
             reasons.append("discovery_not_synchronized")
-        if not self._dependencies.eligible_workers:
+        if not dependencies.eligible_workers:
             reasons.append("no_eligible_workers")
         return GatewayStatus(
             self.instance_id,

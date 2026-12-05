@@ -36,6 +36,10 @@ class FakePipeline:
         self.close_count = 0
         self.cancelled: set[str] = set()
 
+    # This fake has no background producer; expose the same immediate logical-stop boundary.
+    def abort(self) -> None:
+        pass
+
     async def receive_audio(self, pcm: bytes) -> None:
         self.audio.append(pcm)
 
@@ -117,6 +121,9 @@ class SocketHarness:
         try:
             async with asyncio.timeout(2):
                 await self.task
+        except asyncio.CancelledError:
+            if not self.task.cancelled() or asyncio.current_task().cancelling():
+                raise
         finally:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
