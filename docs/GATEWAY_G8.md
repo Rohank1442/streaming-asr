@@ -1,5 +1,7 @@
 # G8: Complete gateway pipeline and operations
 
+Later evidence: [G9](GATEWAY_BENCHMARK.md) now records successful native default-deadline bursts at one/two sessions, plus broader workload failures. The historical G8 diagnostic/default timing limitation below describes its original test run; G9 does not establish a general deadline or capacity guarantee.
+
 G8 connects the public WebSocket endpoint to native Silero VAD, G7 discovery/status/round-robin allocation, and the unchanged worker gRPC service. It adds production resource ownership, dependency-based readiness, server draining, bounded metrics and a paced WAV client. G9 load generation and optimization remain separate work. Live-etcd validation remains pending; the network fixture simulates its HTTP wire protocol explicitly.
 
 ## Code and ownership

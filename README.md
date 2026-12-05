@@ -1,6 +1,6 @@
 # Streaming ASR
 
-The project includes a standalone inference worker and a WebSocket gateway composing native Silero VAD, etcd discovery, embedded scheduling and worker gRPC. See the [v1 contract](docs/STREAMING_CONTRACT.md) for audio/message order and [G8 walkthrough](docs/GATEWAY_G8.md) for end-to-end setup, debugging and current verification limits. G9 load measurement remains next; no 10k-session or latency target is claimed.
+The project includes a standalone inference worker and a WebSocket gateway composing native Silero VAD, etcd discovery, embedded scheduling and worker gRPC. See the [v1 contract](docs/STREAMING_CONTRACT.md) for audio/message order and [G8 walkthrough](docs/GATEWAY_G8.md) for end-to-end setup/debugging. [G9 benchmarking](docs/GATEWAY_BENCHMARK.md) adds direct-worker/gateway workload comparisons and native diagnostic reports, including observed admission failures and pacing limits. Live-etcd validation and the reviewed exit gate remain pending; no 10k-session or latency target is claimed.
 
 ## Run the worker on Windows
 
@@ -14,7 +14,7 @@ G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flo
 
 G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
 
-G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). G8 connects the complete pipeline, metrics and server draining. Native functional smoke uses explicit diagnostic timing overrides; the default acceptance budget is not validated on this host. Live etcd remains pending locally.
+G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). G8 connects the complete pipeline, metrics and server draining. G9 records native runs with both default and explicit diagnostic deadlines; short default bursts passed, while the broader matrix exposed admission/readiness failures. Live etcd remains pending locally.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -181,6 +181,16 @@ All metric names start with `asr_worker_`. Gauges use the same worker state as `
 | `finalization_seconds` | Time from a valid finish message to writing the final snapshot. |
 
 Counters track recognized RPC outcomes, decode batch outcomes, completed decode steps across streams, and native stalls. The latency histograms describe the worker side of the RPC. The benchmark client measures its own end to end latency. JSON logs carry instance and utterance IDs for correlation. Metric labels only use fixed values for outcomes, status codes, and histogram buckets.
+
+## Benchmark the gateway and worker paths
+
+The [G9 benchmark guide](docs/GATEWAY_BENCHMARK.md) defines deployment manifests, absolute audio pacing, concurrency profiles, metric semantics, raw measurements and remaining gates. Run the single-session comparison after the G8 services are ready and the manifest matches their actual settings:
+
+```powershell
+& .\.venv\Scripts\python.exe tools/benchmark_gateway.py --wav models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --deployment tools/gateway-benchmark.example.json --output outputs/gateway/g9-live-single.json --concurrency 1 --scenarios burst
+```
+
+The tool never substitutes fake discovery or changes running services. The separate test-only native diagnostic harness uses an explicitly simulated registry; those reports do not prove live-etcd behavior.
 
 ## Benchmark the standalone worker
 

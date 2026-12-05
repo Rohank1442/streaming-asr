@@ -2,7 +2,7 @@
 
 ## Scope and current position
 
-The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 is implemented with local verification and explicit timing limitations in GATEWAY_G8.md; live-etcd validation remains pending. Next is G9 load generation/baseline measurement, after approval. Follow GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract, one approved G-step at a time and understand its manual/debug trace before moving on.
+The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 and G9 benchmark tooling are implemented. GATEWAY_BENCHMARK.md records native diagnostic measurements and explicit limitations: the broad matrix completed 56/60 sessions, the precision confirmation 12/12, and all cohorts returned to cleanup baseline. Live-etcd validation, representative measurements and review remain pending before the G9 exit gate/optimization. Follow GATEWAY_IMPLEMENTATION_SPEC.md and the actual worker contract; do not tune defaults from a functional smoke or claim 10k capacity.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G8 has implementation/local evidence below; live-etcd validation remains pending and G9 remains planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G8 and G9 tooling have local evidence below; live-etcd validation and reviewed representative G9 measurements remain pending. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -265,7 +265,11 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Debug:** find the first growing queue/latency stage. Debugger pauses can trip deadlines/watchdogs; never benchmark paused execution.
 **Commit boundary:** load generator/methodology, then measurements/report.
 
+**G9 evidence recorded 2026-12-05:** [benchmark methodology, measurements and remaining gate](GATEWAY_BENCHMARK.md). Added a finite standalone load generator with direct-worker/WebSocket clients, absolute sample pacing, burst/stagger/churn/short repeated-session workloads, outcome/WER/percentile accounting, bounded server metric observations and process CPU/RSS. Native runs use separate generator/gateway/two-worker processes and an explicitly simulated HTTP registry. The broad matrix had 30/30 direct successes and 26/30 gateway successes; four gateway admission/readiness failures remain recorded. The final high-resolution burst check had 12/12 successes across default/diagnostic profiles. Both runs reached physical cleanup baseline, with no scrape errors. Pacing slips, unannotated source timing and small workloads prevent capacity/latency claims. No serving/model/schema changes or tuning. Live-etcd verification and reviewed representative measurements remain an open exit gate; the guide contains exact commit groups and debugger exercises.
+
 ## Development and commit rhythm
+
+Final G9 verification: 309 passed/two live-etcd skips in 117.71 seconds, including native model integration and 13 new benchmark tests. G9 Ruff/format, mypy (79 serving/benchmark modules), and CLI help pass. Test-fixture timing margins and normal runtime loop settings are explicit; production settings and the recorded native failure outcomes remain unchanged. See GATEWAY_BENCHMARK.md for five exact commit groups.
 
 - Implement one approved W- or G-step at a time, keeping each code change focused and reviewable.
 - Before each code slice, explain its purpose, files/boundaries, relationship to the current pipeline, and manual check; wait for the user's approval before editing code.
