@@ -1,0 +1,19 @@
+{
+  "evidence_kind": "simulated_registry",
+  "reports": [
+    {
+      "profile": "default",
+      "exit_code": 1,
+      "report": "outputs\\gateway\\g9-local\\default.json"
+    },
+    {
+      "profile": "diagnostic",
+      "exit_code": 1,
+      "report": "outputs\\gateway\\g9-local\\diagnostic.json"
+    }
+  ],
+  "limitations": [
+    "not live etcd",
+    "idle child termination is not graceful drain evidence"
+  ]
+}
