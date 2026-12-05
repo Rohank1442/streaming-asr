@@ -142,7 +142,9 @@ class NetworkGateway:
     # Bind an ephemeral WebSocket listener and let the production lifespan acquire all dependencies.
     async def start(self):
         self.worker = await (
-            NativeWorkerFixture(self.asr_model) if self.asr_model is not None else WorkerFixture(2)
+            NativeWorkerFixture(self.asr_model)
+            if self.asr_model is not None
+            else WorkerFixture(2, finalization_seconds=5)
         ).start()
         self.peer = await RegistryPeer((self.worker.endpoint,)).start()
         self.model = (
@@ -156,6 +158,15 @@ class NetworkGateway:
             "allocation_timeout_ms": 2000,
             "shutdown_grace_seconds": 2,
         }
+        if self.asr_model is None:
+            # Functional shared-loop tests can pause in debugger/SSL setup. They verify
+            # protocol/ownership, while G7 fake clocks verify the real deadline policies.
+            overrides.update(
+                status_rpc_timeout_ms=2000,
+                status_max_age_ms=5000,
+                discovery_watch_seconds=60,
+                shutdown_grace_seconds=5,
+            )
         self.settings = GatewaySettings(
             etcd_endpoint=self.peer.url,
             vad_model_path=self.vad_model,
