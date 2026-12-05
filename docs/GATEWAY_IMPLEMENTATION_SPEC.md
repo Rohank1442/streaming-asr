@@ -1,8 +1,8 @@
 # Streaming ASR Gateway — Implementation Specification v1.0
 
-**Repository baseline, adopted 2026-12-04.** The project owner selected this new gateway specification. Gateway implementation is planned; this document records design, not completed gateway behavior. Its gateway choices supersede the older gateway proposals. The existing worker's Protobuf schema and registration format remain the integration contract. See [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [implementation milestones](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence), and [decision record](adr/0001-adopt-gateway-spec.md).
+**Repository baseline, adopted 2026-12-04.** The project owner selected this gateway specification. This document records the target design; current G0-G8 implementation evidence and remaining timing/live-etcd limitations are in [G8](GATEWAY_G8.md). G9 load measurement remains planned. These gateway choices supersede the older proposals. The existing worker's Protobuf schema and registration format remain the integration contract. See [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [implementation milestones](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence), and [decision record](adr/0001-adopt-gateway-spec.md).
 
-The repository adaptations in sections 5.6 and 7.2 replace the source handover's conceptual worker fields. They require no worker schema or behavior changes. Section 17 resolves remaining baseline protocol and resource choices; model/runtime compatibility still needs G4 validation.
+The repository adaptations in sections 5.6 and 7.2 replace the source handover's conceptual worker fields. They require no worker schema or behavior changes. Section 17 resolves baseline protocol and resource choices; pinned model/runtime compatibility evidence is in [G4](GATEWAY_G4.md), with production composition/native smoke in [G8](GATEWAY_G8.md).
 
 ## 1. Purpose and scope
 

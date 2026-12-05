@@ -2,7 +2,7 @@
 
 ## Scope and current position
 
-The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G7 is implemented with recorded local verification; live-etcd validation remains pending. Next is G8 production composition. Follow GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract, one approved G-step at a time and understand its manual/debug trace before moving on.
+The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 is implemented with local verification and explicit timing limitations in GATEWAY_G8.md; live-etcd validation remains pending. Next is G9 load generation/baseline measurement, after approval. Follow GATEWAY_IMPLEMENTATION_SPEC.md, reconciled with the real worker contract, one approved G-step at a time and understand its manual/debug trace before moving on.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G7 has implementation/local evidence below; G7 live-etcd validation remains pending and G8-G9 remain planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G8 has implementation/local evidence below; live-etcd validation remains pending and G9 remains planned. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 
@@ -251,6 +251,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 **Check:** multi-session/two-worker flow, idle release, overlap, full pool, worker/etcd outage, slow reader, cancellation and drain; no leaked tasks/buffers/permits/channels.
 **Debug:** follow session_id -> utterance_id -> attempt -> worker instance -> RPC and compare resource counts before/after.
 **Commit boundary:** composition/client/manual flow, then operations/logs/metrics.
+
+**G8 evidence recorded 2026-12-05:** [production pipeline, operations and debugging](GATEWAY_G8.md). Composed native VAD, discovery/status/allocator and real worker RPCs behind the WebSocket CLI; added resource-based readiness, pre-transport session drain, native-safe shutdown, bounded metrics and a paced WAV client. Twenty-nine new cases bring the final suite to 296 passed/two live-etcd skips; gateway Ruff/format and mypy (74 worker/gateway modules) pass. Native Silero plus a separate Sherpa worker process handled 106,000 samples/332 chunks, emitted 16 partials/one final containing `yellow lamps`, and returned occupancy/owned audio/jobs/channels to zero. The registry peer is simulated HTTP, so live etcd remains pending. A default 100 ms acceptance run timed out under host/debug scheduling stalls; the passing native functional fixture explicitly uses 1,000/2,000 ms acceptance/allocation settings, without changing production defaults. G9 measurements must establish realistic timing/capacity before tuning. Seven focused commit groups are provided; no worker/schema changes or automatic commits.
 
 ### G9. Integrated benchmark and exit gate
 

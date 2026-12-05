@@ -8,7 +8,7 @@
 - **Future:** deliberately deferred beyond the initial foundation.
 - **Untested target:** a measurement objective, not an achieved result.
 
-The standalone worker has implementation and recorded [W12 evidence](WORKER_BENCHMARK.md). Gateway G0-G7 now has [recorded checks](GATEWAY_G7.md): 267 tests passed and two live-etcd checks remain skipped locally; G8 production composition is next. The owner adopted [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md). Historical stages below retain their original problem/exit criteria; current milestone evidence is in [G0-G9](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence). See ADRs [0001](adr/0001-adopt-gateway-spec.md)/[0002](adr/0002-gateway-etcd-json-discovery.md) and the [streaming contract](STREAMING_CONTRACT.md) for the adopted design and integration choices.
+The standalone worker has implementation and recorded [W12 evidence](WORKER_BENCHMARK.md). Gateway G0-G8 now has [recorded checks and limitations](GATEWAY_G8.md), including production composition, native end-to-end wiring, lifecycle and observability. Two live-etcd checks remain pending locally. G9 load generation and baseline measurement are next, after approval. The owner adopted [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md). Historical stages below retain their original problem/exit criteria; current milestone evidence is in [G0-G9](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence). See ADRs [0001](adr/0001-adopt-gateway-spec.md)/[0002](adr/0002-gateway-etcd-json-discovery.md) and the [streaming contract](STREAMING_CONTRACT.md) for the adopted design and integration choices.
 
 ## Problem statement
 

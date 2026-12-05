@@ -1,20 +1,20 @@
 # Streaming ASR
 
-The first implementation slice is a local Python inference worker. The smoke client streams a 16 kHz WAV file to the worker over gRPC and checks for both partial and final transcripts. See the [v1 contract](docs/STREAMING_CONTRACT.md) for the audio format and message order.
+The project includes a standalone inference worker and a WebSocket gateway composing native Silero VAD, etcd discovery, embedded scheduling and worker gRPC. See the [v1 contract](docs/STREAMING_CONTRACT.md) for audio/message order and [G8 walkthrough](docs/GATEWAY_G8.md) for end-to-end setup, debugging and current verification limits. G9 load measurement remains next; no 10k-session or latency target is claimed.
 
 ## Run the worker on Windows
 
-The gateway G2 session protocol is now implemented: see [run the gateway foundation](#run-the-gateway-foundation-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for the remaining integration work.
+The gateway G2 session protocol is implemented: see [run the complete gateway](#run-the-complete-gateway-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for milestones and remaining verification.
 
 G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). G5 composes these components into the session pipeline.
 
-G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). G5 adds speech segmentation; production dependency composition remains a later milestone.
+G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). G5 adds speech segmentation; G8 supplies production dependency composition.
 
 G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md).
 
 G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
 
-G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). Real worker and simulated-etcd wire checks pass; live etcd remains pending locally. Production composition remains G8; default gateway readiness stays false.
+G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). G8 connects the complete pipeline, metrics and server draining. Native functional smoke uses explicit diagnostic timing overrides; the default acceptance budget is not validated on this host. Live etcd remains pending locally.
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -54,9 +54,9 @@ uv run --package asr-worker asr-smoke models/zipformer-en-20m/0.wav --expect-con
 
 The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed under [CC BY 4.0 by OpenSLR](https://www.openslr.org/12). The [upstream model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16) includes the fixture and reference transcript. The smoke check verifies that the stream emits nonempty partial and final transcripts and looks for a known phrase. It is a functional check on one utterance.
 
-## Run the gateway foundation on Windows
+## Run the complete gateway on Windows
 
-G1 implements package/configuration, state contracts, lifecycle and health. G2 adds the WebSocket route/session protocol and a bounded serialized writer, tested with fake application pipelines. Silero and worker discovery/streaming arrive in subsequent slices. A fresh process is live but deliberately not ready and returns a session-scoped UNAVAILABLE error after valid WebSocket initialization. See the [foundation walkthrough](docs/GATEWAY_G1.md) and [G2 checks](docs/GATEWAY_G2.md).
+G8's production CLI requires the pinned Silero model, a local etcd v3 JSON gateway and a registered worker. See [the complete Windows walkthrough](docs/GATEWAY_G8.md#run-manually-on-windows), including prerequisite models and separate terminal commands. Missing model configuration fails clearly; unavailable discovery/workers make readiness false while the running HTTP process remains live.
 
 If `uv` is not on PATH, bootstrap it into the existing venv, then synchronize all locked project dependencies. `--inexact` preserves the bootstrapped uv tool itself in that venv.
 
@@ -64,18 +64,30 @@ If `uv` is not on PATH, bootstrap it into the existing venv, then synchronize al
 & .\.venv\Scripts\python.exe -m pip install uv
 & .\.venv\Scripts\uv.exe sync --all-packages --locked --inexact
 & .\.venv\Scripts\python.exe tools/generate_contracts.py
+```
+
+Start etcd, then the worker in its own terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe -m asr_worker.main --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --etcd-endpoint http://127.0.0.1:2379 --metrics-port 9108 --log-level DEBUG
+```
+
+Start the gateway in another terminal:
+
+```powershell
 & .\.venv\Scripts\python.exe -m asr_gateway.main --config services/gateway/config.example.yaml
 ```
 
-In a second terminal:
+In a client terminal:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health/live
-# Expected HTTP 503 with vad_not_ready, discovery_not_synchronized, no_eligible_workers:
-Invoke-WebRequest http://127.0.0.1:8000/health/ready -SkipHttpErrorCheck
+Invoke-RestMethod http://127.0.0.1:8000/health/ready
+& .\.venv\Scripts\python.exe -m asr_gateway.smoke models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --expect-contains 'yellow lamps'
+Invoke-RestMethod http://127.0.0.1:8000/metrics
 ```
 
-`-SkipHttpErrorCheck` requires PowerShell 7; Windows PowerShell 5.1 reports the expected 503 as an HTTP exception. Override settings using environment variables, for example `$env:ASR_GATEWAY_PORT = '8001'`. Ctrl+C begins draining and closes owned startup resources.
+Expect ready 200 once VAD, synchronized discovery and a fresh eligible worker are available; otherwise readiness returns 503 with reasons. PowerShell 7 supports `Invoke-WebRequest ... -SkipHttpErrorCheck`; Windows PowerShell 5.1 reports 503 as an exception. Override settings using environment variables, for example `$env:ASR_GATEWAY_PORT = '8001'`. Ctrl+C begins application drain before WebSocket teardown and retains physical native cleanup until safe completion.
 
 ## Check gateway audio framing without inference
 
