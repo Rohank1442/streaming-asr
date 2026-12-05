@@ -2,7 +2,7 @@
 
 Built-in defaults are overridden by an explicitly selected YAML file, then
 ASR_GATEWAY_ environment variables. Limits are provisional development values;
-the components that use them enforce their runtime bounds in later slices.
+the composed components enforce their runtime bounds while retaining ownership.
 """
 
 from ipaddress import IPv6Address
@@ -57,6 +57,7 @@ class GatewaySettings(BaseSettings):
     discovery_watch_seconds: PositiveSeconds = 5.0
     discovery_retry_seconds: PositiveSeconds = 0.25
     max_discovery_response_bytes: PositiveInt = 262144
+    observability_interval_seconds: PositiveSeconds = 0.25
     status_poll_ms: PositiveInt = 500
     status_rpc_timeout_ms: PositiveInt = 300
     status_max_age_ms: PositiveInt = 1500

@@ -1,20 +1,24 @@
 """Start the gateway lifecycle and WebSocket session protocol from validated settings.
 
 Read explicit YAML plus ASR_GATEWAY_ overrides, configure structured logs and
-start Uvicorn. G2 exposes the session protocol; recognition remains unavailable
-until later dependency adapters and the audio pipeline are integrated.
+start Uvicorn with the real native VAD, registry, scheduler and worker pipeline.
+Model prerequisites fail clearly; discovery/status determine live readiness.
 """
 
 import argparse
 import json
 import logging
 import math
+import platform
+from importlib.metadata import version
 from pathlib import Path
 
 import uvicorn
 
-from asr_gateway.bootstrap import create_app
+from asr_gateway.bootstrap import create_production_app
 from asr_gateway.config import load_settings
+from asr_gateway.infrastructure.vad.silero import MODEL_REVISION, MODEL_SHA256
+from asr_gateway.server import GatewayServer
 
 
 class JsonFormatter(logging.Formatter):
@@ -68,6 +72,10 @@ class JsonFormatter(logging.Formatter):
             "attempt_number",
             "allocation_remaining_ms",
             "audio_forwarded",
+            "configuration",
+            "versions",
+            "vad_model_revision",
+            "vad_model_sha256",
         ):
             if hasattr(record, name):
                 payload[name] = getattr(record, name)
@@ -87,8 +95,35 @@ def main() -> int:
     try:
         settings = load_settings(args.config)
         logging.getLogger().setLevel(settings.log_level)
-        uvicorn.run(
-            create_app(settings),
+        logging.getLogger(__name__).info(
+            "validated gateway configuration and installed versions",
+            extra={
+                "event": "gateway_configuration",
+                "configuration": settings.model_dump(mode="json"),
+                "vad_model_revision": MODEL_REVISION,
+                "vad_model_sha256": MODEL_SHA256,
+                "versions": {
+                    "python": platform.python_version(),
+                    **{
+                        package: version(package)
+                        for package in (
+                            "asr-gateway",
+                            "fastapi",
+                            "uvicorn",
+                            "grpcio",
+                            "protobuf",
+                            "onnxruntime",
+                            "numpy",
+                            "httpx",
+                            "websockets",
+                        )
+                    },
+                },
+            },
+        )
+        app = create_production_app(settings)
+        config = uvicorn.Config(
+            app,
             host=settings.host,
             port=settings.port,
             log_config=None,
@@ -99,6 +134,7 @@ def main() -> int:
             ws_max_queue=settings.max_inbound_messages,
             ws_per_message_deflate=False,
         )
+        GatewayServer(config, app).run()
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, RuntimeError) as exc:

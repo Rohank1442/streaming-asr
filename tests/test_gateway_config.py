@@ -45,6 +45,7 @@ class GatewayConfigTests(unittest.TestCase):
             {"max_sessions": 1.5},
             {"max_terminal_utterances": 0},
             {"max_allocation_jobs": 0},
+            {"observability_interval_seconds": 0},
             {"discovery_request_seconds": 0},
             {"discovery_watch_seconds": float("inf")},
             {"discovery_retry_seconds": -1},
