@@ -12,6 +12,7 @@ import math
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from time import monotonic
 
 import grpc
 from asr_contracts.v1 import recognition_pb2 as pb
@@ -21,6 +22,7 @@ from asr_gateway.domain.errors import InvalidTransition, WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint, WorkerSnapshot, WorkerState
 from asr_gateway.infrastructure.worker.channels import WorkerChannelPool
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.worker_client import WorkerEvent
 
 logger = logging.getLogger(__name__)
@@ -76,13 +78,18 @@ async def rpc_errors(call: grpc.aio.Call) -> AsyncIterator[None]:
 class GrpcUtteranceCall:
     # Own per-utterance protocol state; the pool owns the shared underlying channel.
     def __init__(
-        self, call: grpc.aio.StreamStreamCall, utterance_id: str, endpoint: WorkerEndpoint
+        self,
+        call: grpc.aio.StreamStreamCall,
+        utterance_id: str,
+        endpoint: WorkerEndpoint,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self._call, self.utterance_id, self.endpoint = call, utterance_id, endpoint
         self._writes = asyncio.Lock()
         self._accepted = self._finishing = self._cancelled = self._reading = False
         self._complete = False
         self.written = 0
+        self.metrics, self._outcome_recorded = metrics, False
 
     # Send Allocate before returning the port; this does not claim worker acceptance.
     async def start(self, audio_format: AudioFormat) -> None:
@@ -109,10 +116,15 @@ class GrpcUtteranceCall:
                 raise ValueError("audio sequence must equal the next explicit uint32 count")
             if not isinstance(pcm, bytes) or not 2 <= len(pcm) <= 3200 or len(pcm) % 2:
                 raise ValueError("PCM must contain 2..3200 sample-aligned bytes")
-            async with rpc_errors(self._call):
-                await self._call.write(
-                    pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
-                )
+            started = monotonic()
+            try:
+                async with rpc_errors(self._call):
+                    await self._call.write(
+                        pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
+                    )
+            finally:
+                if self.metrics is not None:
+                    self.metrics.observe("worker_write_seconds", monotonic() - started)
             self.written += 1
             self._log("worker_audio_written", sequence=sequence)
 
@@ -210,6 +222,15 @@ class GrpcUtteranceCall:
 
     # Record control and sequence information, excluding PCM and transcript content.
     def _log(self, event: str, **fields: str | int) -> None:
+        if self.metrics is not None and not self._outcome_recorded:
+            code = {
+                "worker_rpc_completed": "ok",
+                "worker_rpc_cancelled": "cancelled",
+                "worker_rpc_failed": str(fields.get("error_code", "internal")).lower(),
+            }.get(event)
+            if code is not None:
+                self._outcome_recorded = True
+                self.metrics.inc("rpc_outcomes", code)
         logger.debug(
             event.replace("_", " "),
             extra={
@@ -225,9 +246,14 @@ class GrpcUtteranceCall:
 class GrpcWorkerClient:
     # Reuse one caller-owned channel pool for independent streams and unary status polls.
     def __init__(
-        self, channels: WorkerChannelPool, clock: Callable[[], float] | None = None
+        self,
+        channels: WorkerChannelPool,
+        clock: Callable[[], float] | None = None,
+        *,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.channels = channels
+        self.metrics = metrics
         self._clock = clock or asyncio.get_running_loop().time
 
     # Hold the channel through actual RPC completion, even if the caller stops reading.
@@ -248,7 +274,7 @@ class GrpcWorkerClient:
         except BaseException:
             lease.release()
             raise
-        adapter = GrpcUtteranceCall(call, utterance_id, endpoint)
+        adapter = GrpcUtteranceCall(call, utterance_id, endpoint, self.metrics)
         try:
             await adapter.start(audio_format)
             return adapter

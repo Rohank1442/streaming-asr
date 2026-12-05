@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.scheduling import RoundRobin
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint, WorkerSnapshot, WorkerState
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.discovery import DiscoveryView
 
 logger = logging.getLogger(__name__)
@@ -33,8 +34,11 @@ class WorkerDirectory:
         settings: GatewaySettings,
         clock: Callable[[], float],
         retire: Callable[[WorkerEndpoint], None],
+        *,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.settings, self.clock, self.retire = settings, clock, retire
+        self.metrics = metrics
         self.synchronized = False
         self.revision = 0
         self.reason = "discovery_starting"
@@ -134,8 +138,22 @@ class WorkerDirectory:
     def select(self, excluded: set[str]) -> WorkerEndpoint | None:
         return self.selector.choose(self.eligible(), excluded)
 
+    # Report freshness locally without exposing worker identities as metric labels.
+    def resource_counts(self) -> dict[str, float]:
+        return {
+            "worker_status_samples": len(self._samples),
+            "worker_status_max_age_seconds": max(
+                (max(0, self.clock() - sample.sampled_at) for sample in self._samples.values()),
+                default=0,
+            ),
+        }
+
     # Expose membership readiness and bounded counters; RPC logs carry instance details.
     def _log(self, event: str) -> None:
+        if self.metrics is not None:
+            self.metrics.inc(
+                "discovery_updates", "synchronized" if self.synchronized else "uncertain"
+            )
         logger.info(
             event.replace("_", " "),
             extra={

@@ -11,6 +11,7 @@ import logging
 import math
 from dataclasses import dataclass
 from functools import partial
+from time import monotonic
 from uuid import uuid4
 
 from asr_gateway.application.worker_directory import WorkerDirectory
@@ -18,6 +19,7 @@ from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.allocation import AcceptedUtterance
 from asr_gateway.ports.worker_client import UtteranceCall, WorkerClient
 
@@ -50,9 +52,15 @@ class _Attempt:
 class WorkerAllocator:
     # One allocator/process shares round robin and a finite budget for active/abandoned jobs.
     def __init__(
-        self, directory: WorkerDirectory, client: WorkerClient, settings: GatewaySettings
+        self,
+        directory: WorkerDirectory,
+        client: WorkerClient,
+        settings: GatewaySettings,
+        *,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.directory, self.client, self.settings = directory, client, settings
+        self.metrics = metrics
         self._jobs: set[_Attempt] = set()
         self._closing: asyncio.Task[None] | None = None
 
@@ -63,6 +71,27 @@ class WorkerAllocator:
 
     # Use at most three distinct instances under one deadline, returning only after acceptance.
     async def allocate(
+        self,
+        utterance_id: str,
+        audio_format: AudioFormat,
+        *,
+        deadline: float,
+        rpc_timeout_seconds: float,
+    ) -> AcceptedUtterance:
+        started = monotonic()
+        try:
+            return await self._allocate(
+                utterance_id,
+                audio_format,
+                deadline=deadline,
+                rpc_timeout_seconds=rpc_timeout_seconds,
+            )
+        finally:
+            if self.metrics is not None:
+                self.metrics.observe("allocation_seconds", monotonic() - started)
+
+    # Keep placement policy independent of its latency recording and never write audio here.
+    async def _allocate(
         self,
         utterance_id: str,
         audio_format: AudioFormat,
@@ -205,6 +234,8 @@ class WorkerAllocator:
             task.exception()
         if owner.abandoned:
             owner.cancel_call()
+            if self.metrics is not None:
+                self.metrics.inc("allocation_attempts", "retired")
             logger.debug(
                 "abandoned allocation owner retired",
                 extra={
@@ -230,10 +261,23 @@ class WorkerAllocator:
             task.exception()
 
     # Trace placement without logging PCM, transcript text or high-cardinality metric labels.
-    @staticmethod
     def _log(
-        event: str, owner: _Attempt, utterance_id: str, index: int, remaining: float, **fields: str
+        self,
+        event: str,
+        owner: _Attempt,
+        utterance_id: str,
+        index: int,
+        remaining: float,
+        **fields: str,
     ) -> None:
+        if self.metrics is not None:
+            if event == "worker_allocation_failed":
+                outcome = (
+                    "timeout" if fields.get("error_code") == "DEADLINE_EXCEEDED" else "rejected"
+                )
+            else:
+                outcome = "started" if event == "worker_allocation_attempt" else "accepted"
+            self.metrics.inc("allocation_attempts", outcome)
         logger.info(
             event.replace("_", " "),
             extra={

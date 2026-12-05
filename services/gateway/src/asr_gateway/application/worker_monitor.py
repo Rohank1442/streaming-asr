@@ -17,6 +17,7 @@ from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.discovery import Discovery
 from asr_gateway.ports.worker_client import WorkerClient
 
@@ -31,14 +32,22 @@ class WorkerMonitor:
         discovery: Discovery,
         client: WorkerClient,
         settings: GatewaySettings,
+        *,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.directory, self.discovery = directory, discovery
         self.client, self.settings = client, settings
+        self.metrics = metrics
         self._wake = asyncio.Event()
         self._polls: dict[WorkerEndpoint, asyncio.Task[None]] = {}
         self._due: dict[WorkerEndpoint, float] = {}
         self._task: asyncio.Task[None] | None = None
         self._closing: asyncio.Task[None] | None = None
+
+    # Include polls until their completion callback returns the bounded dispatcher slot.
+    @property
+    def poll_count(self) -> int:
+        return len(self._polls)
 
     # Start only this dependency monitor, leaving production WebSocket composition for G8.
     async def __aenter__(self) -> Self:
@@ -137,6 +146,8 @@ class WorkerMonitor:
                     endpoint, self.settings.status_rpc_timeout_ms / 1000
                 )
             applied = self.directory.complete_poll(ticket, snapshot)
+            if self.metrics is not None:
+                self.metrics.inc("status_polls", "ok" if applied else "obsolete")
             logger.debug(
                 "worker status poll completed",
                 extra={
@@ -151,6 +162,8 @@ class WorkerMonitor:
                 },
             )
         except (WorkerFailure, TimeoutError):
+            if self.metrics is not None:
+                self.metrics.inc("status_polls", "error")
             self.directory.complete_poll(ticket, None)
             logger.debug(
                 "worker status poll failed",

@@ -18,6 +18,7 @@ import httpx
 
 from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.discovery import DiscoveryView
 
 logger = logging.getLogger(__name__)
@@ -53,8 +54,14 @@ def object_value(value: Any) -> dict[str, Any]:
 
 class EtcdDiscovery:
     # The composition owns the HTTP client; this adapter owns one range/watch stream at a time.
-    def __init__(self, client: httpx.AsyncClient, settings: GatewaySettings) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        settings: GatewaySettings,
+        metrics: GatewayMetrics | None = None,
+    ) -> None:
         self.client, self.settings = client, settings
+        self.metrics = metrics
         self.prefix = settings.discovery_prefix.encode()
         self.range_body = {
             "key": b64encode(self.prefix).decode(),
@@ -73,6 +80,11 @@ class EtcdDiscovery:
                         yield last
                 raise DiscoveryError("etcd watch ended")
             except (httpx.HTTPError, ValueError, KeyError, TypeError, TimeoutError) as exc:
+                if self.metrics is not None:
+                    self.metrics.inc(
+                        "discovery_reconciliations",
+                        "timeout" if isinstance(exc, TimeoutError) else "error",
+                    )
                 logger.warning(
                     "etcd discovery requires reconciliation",
                     extra={

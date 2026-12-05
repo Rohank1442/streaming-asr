@@ -12,10 +12,12 @@ import math
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import current_thread
+from time import monotonic
 from typing import TypeVar
 
 from asr_gateway.application.audio_pipeline import VadFrame
 from asr_gateway.domain.errors import GatewayOverloaded, GatewayUnavailable, InvalidTransition
+from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.vad import NativeVadModel, NativeVadStream
 
 logger = logging.getLogger(__name__)
@@ -41,12 +43,15 @@ class VadCoordinator:
         max_sessions: int = 32,
         *,
         instance_id: str | None = None,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         if any(type(n) is not int or n <= 0 for n in (workers, max_jobs, max_sessions)):
             raise ValueError("VAD executor/session/job limits must be positive integers")
         self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="asr-vad")
         self.max_jobs, self.max_sessions, self.instance_id = max_jobs, max_sessions, instance_id
         self._jobs = 0
+        self.metrics = metrics
+        self._timings: dict[asyncio.Future, list[float]] = {}
         self._capacity = asyncio.Event()
         self._sessions: dict[str, CoordinatedVadSession] = {}
         self._model: NativeVadModel | None = None
@@ -64,8 +69,9 @@ class VadCoordinator:
         max_jobs: int = 32,
         max_sessions: int = 32,
         instance_id: str | None = None,
+        metrics: GatewayMetrics | None = None,
     ) -> "VadCoordinator":
-        owner = cls(workers, max_jobs, max_sessions, instance_id=instance_id)
+        owner = cls(workers, max_jobs, max_sessions, instance_id=instance_id, metrics=metrics)
 
         # Retain startup as owned work even if the create caller abandons its wait.
         async def load() -> None:
@@ -74,8 +80,10 @@ class VadCoordinator:
         owner._startup = asyncio.create_task(load(), name="vad-startup")
         try:
             await asyncio.shield(owner._startup)
-        except BaseException:
+        except BaseException as exc:
             owner._begin_close()
+            if not isinstance(exc, asyncio.CancelledError):
+                await owner.aclose()
             raise
         owner.log("vad_model_ready")
         return owner
@@ -117,12 +125,23 @@ class VadCoordinator:
         if self._jobs >= self.max_jobs:
             raise GatewayOverloaded("VAD queued/running job capacity exceeded")
         self._jobs += 1
+        timing = [monotonic(), 0.0, 0.0]
+
+        # Native code writes only this job-local timing handoff; loop completion owns aggregation.
+        def timed_operation() -> T:
+            timing[1] = monotonic()
+            try:
+                return operation()
+            finally:
+                timing[2] = monotonic()
+
         try:
-            future = asyncio.get_running_loop().run_in_executor(self._executor, operation)
+            future = asyncio.get_running_loop().run_in_executor(self._executor, timed_operation)
         except BaseException:
             self._jobs -= 1
             self._capacity.set()
             raise
+        self._timings[future] = timing
 
         # Native completion, not cancellation of an awaiting caller, ends frame/permit ownership.
         def completed(done: asyncio.Future[T]) -> None:
@@ -130,6 +149,13 @@ class VadCoordinator:
                 frame.close()
             self._jobs -= 1
             self._capacity.set()
+            self._timings.pop(done, None)
+            if self.metrics is not None:
+                self.metrics.observe("vad_queue_wait_seconds", max(0, timing[1] - timing[0]))
+                self.metrics.observe("vad_execution_seconds", max(0, timing[2] - timing[1]))
+                self.metrics.inc(
+                    "vad_jobs", "error" if done.cancelled() or done.exception() else "ok"
+                )
             if not done.cancelled():
                 done.exception()
             self.log("vad_job_completed", frame.raw.account.session_id if frame else None)
@@ -137,6 +163,19 @@ class VadCoordinator:
         future.add_done_callback(completed)
         self.log("vad_job_submitted", frame.raw.account.session_id if frame else None)
         return future
+
+    # Timing handoffs are diagnostic snapshots only and never participate in admission policy.
+    def resource_counts(self) -> dict[str, float]:
+        now = monotonic()
+        return {
+            "vad_queue_jobs": sum(timing[1] == 0 for timing in self._timings.values()),
+            "vad_in_flight_jobs": sum(
+                timing[1] > 0 and timing[2] == 0 for timing in self._timings.values()
+            ),
+            "vad_queue_oldest_seconds": max(
+                (now - timing[0] for timing in self._timings.values() if timing[1] == 0), default=0
+            ),
+        }
 
     # Lifecycle callers may wait for capacity; inference fails fast instead of queuing coroutines.
     async def _control(self, operation: Callable[[], T]) -> T:
