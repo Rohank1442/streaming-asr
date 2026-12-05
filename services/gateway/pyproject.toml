@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 asr-gateway = "asr_gateway.main:main"
+asr-gateway-smoke = "asr_gateway.smoke:main"
 
 [tool.uv.sources]
 asr-contracts = { workspace = true }

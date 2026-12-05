@@ -23,10 +23,15 @@ from test_worker import FakeRecognizer
 
 class WorkerFixture:
     # Use deterministic native operations while keeping real worker application/transport code.
-    def __init__(self, capacity: int = 2) -> None:
-        self.fake = FakeRecognizer()
+    def __init__(
+        self, capacity: int = 2, *, recognizer=None, finalization_seconds: float = 2
+    ) -> None:
+        self.fake = recognizer if recognizer is not None else FakeRecognizer()
         self.settings = WorkerSettings(
-            Path("."), capacity=capacity, inactivity_seconds=2, finalization_seconds=2
+            Path("."),
+            capacity=capacity,
+            inactivity_seconds=2,
+            finalization_seconds=finalization_seconds,
         )
 
     # Bind loopback dynamically so integration tests run without external services.
