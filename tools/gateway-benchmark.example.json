@@ -1,0 +1,36 @@
+{
+  "evidence_kind": "live_etcd",
+  "etcd_endpoint": "http://127.0.0.1:2379",
+  "gateway": {
+    "url": "ws://127.0.0.1:8000/v1/asr/stream",
+    "metrics_url": "http://127.0.0.1:8000/metrics",
+    "settings": {
+      "config_file": "services/gateway/config.example.yaml",
+      "runtime_overrides": {}
+    }
+  },
+  "workers": [
+    {
+      "address": "127.0.0.1:50051",
+      "metrics_url": "http://127.0.0.1:9108/metrics",
+      "settings": {
+        "model_dir": "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+        "capacity": 1,
+        "max_batch_size": 4,
+        "batch_wait_ms": 0,
+        "max_pending_audio_ms": 1000,
+        "inactivity_seconds": 5,
+        "finalization_seconds": 2
+      }
+    }
+  ],
+  "artifacts": [
+    "services/gateway/config.example.yaml",
+    "models/silero-vad-v5.1.2/silero_vad.onnx",
+    "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/encoder-epoch-99-avg-1.onnx",
+    "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/decoder-epoch-99-avg-1.onnx",
+    "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/joiner-epoch-99-avg-1.onnx",
+    "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/tokens.txt"
+  ],
+  "notes": "Template for the G8 Windows startup commands. Verify settings and add each real Python PID before a complete CPU/RSS evaluation; versions reported by the driver do not verify remote runtime versions."
+}
