@@ -69,6 +69,40 @@ These experiments expand concurrency coverage using the same recording. Broader 
 - [sustained-4clients-1worker](../outputs/gateway/sustained-4clients-1worker/default.json). Result JSON SHA-256 is 4a69208362f4a6bd8d496490a5f88c8b4bda3080f0d29c5b62b2088daed80e0a.
 - [baseline-8clients-1worker](../outputs/gateway/baseline-8clients-1worker/default.json). Result JSON SHA-256 is e5a383a6d835d9d23a42e10b11e19a1cd040d9dcbead5918543d3cfc0f5a2389.
 
+## Eight-client repeated input and second recording
+
+Recorded 2026-12-07 with one worker, capacity eight, real etcd and the full gateway path. The repeated-input run uses 0.wav for nine cycles per connection. The second-recording burst uses 1.wav with speech boundaries 0.31 and 16.715 seconds. Both have one warm-up and eight measured connections.
+
+| Run | Successful | Audio seconds/client | Finals | First partial P50/P95, ms | Endpoint-to-final P95, ms | WER | Paced wall RTF P50 | Effective batch |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| sustained-8clients-1worker | 8/8 | 66.625 | 72 | 1301.2 / 1331.2 | 243.3 | 16.67% | 1.000 | 2.69 |
+| baseline-8clients-clip1 | 8/8 | 17.715 | 8 | 988.1 / 1017.3 | 155.0 | 4.17% | 1.000 | 2.59 |
+
+| Run | Worker CPU | Gateway CPU | Combined CPU | Worker RAM, MiB | Gateway RAM, MiB | Chunks over 20 ms late | Maximum lateness, ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| sustained-8clients-1worker | 47.3% | 45.1% | 92.4% | 218.1 | 108.3 | 314 | 30.8 |
+| baseline-8clients-clip1 | 45.9% | 38.0% | 83.8% | 217.3 | 106.2 | 131 | 28.8 |
+
+CPU uses the one-logical-CPU scale and excludes etcd, generator and OS overhead. Memory values are individual sampled process peaks.
+
+| Run | Sampled queue/buffer metric | Peak | Last |
+|---|---|---:|---:|
+| sustained-8clients-1worker | worker_0:asr_worker_pending_audio_bytes | 20096 | 0 |
+| sustained-8clients-1worker | worker_0:asr_worker_ready_queue_depth | 3 | 0 |
+| sustained-8clients-1worker | gateway:asr_gateway_audio_pending_bytes | 64128 | 0 |
+| sustained-8clients-1worker | gateway:asr_gateway_vad_queue_jobs | 6 | 0 |
+| baseline-8clients-clip1 | worker_0:asr_worker_pending_audio_bytes | 12800 | 0 |
+| baseline-8clients-clip1 | worker_0:asr_worker_ready_queue_depth | 3 | 0 |
+| baseline-8clients-clip1 | gateway:asr_gateway_audio_pending_bytes | 61440 | 0 |
+| baseline-8clients-clip1 | gateway:asr_gateway_vad_queue_jobs | 8 | 0 |
+
+Both experiments completed without session or utterance failures and returned to idle cleanup. The longer run produced 72 finals. First-partial latency remained similar to the short eight-client burst, but endpoint-to-final P95 increased to 243.3 ms, compared with 167.0 ms in the short burst. Investigate finalization and simultaneous endpoints in further measurements.
+
+The second recording produced lower WER and first-partial latency on this run. Different recordings require separate accuracy and latency comparisons. All eight clients replay the same clip within each experiment. This extends coverage to two source recordings while a mixed-speaker/input workload remains untested. First-partial measurements still cover only the first partial per connection. Sampled queues returned to zero; a brief full-window slope does not establish sustainable capacity.
+
+- [sustained-8clients-1worker](../outputs/gateway/sustained-8clients-1worker/default.json). JSON SHA-256 is eecc07d99ff0d1441b480c49e7241743d1d616ee664084829891532f2ef05f7e.
+- [baseline-8clients-clip1](../outputs/gateway/baseline-8clients-clip1/default.json). JSON SHA-256 is 6fba201bb37f21e1a1af0c8b911b044e1005497b8d1106bdc775cd893c320ffb.
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
