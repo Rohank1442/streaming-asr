@@ -1,0 +1,7 @@
+{
+  "host": "127.0.0.1",
+  "port": 50100,
+  "etcd_endpoint": "http://127.0.0.1:50085",
+  "vad_model_path": "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+  "log_level": "INFO"
+}
