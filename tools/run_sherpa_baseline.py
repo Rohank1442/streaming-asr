@@ -1,4 +1,9 @@
-"""Run one LibriSpeech WAV directly through Sherpa's streaming Zipformer recognizer."""
+"""Compare FP32 and mixed INT8 Zipformer recognition directly on a WAV.
+
+Select INT8 for the encoder alone or for both encoder and decoder; the joiner
+always stays FP32. FP32 remains the default for reproducible comparisons.
+Model loading is timed separately from feeding, decoding and finalization.
+"""
 
 from __future__ import annotations
 
@@ -20,25 +25,42 @@ DEFAULT_MODEL_DIR = (
     / "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"
 )
 DEFAULT_WAV = DEFAULT_MODEL_DIR / "test_wavs" / "0.wav"
-MODEL_FILES = (
-    "tokens.txt",
-    "encoder-epoch-99-avg-1.onnx",
-    "decoder-epoch-99-avg-1.onnx",
-    "joiner-epoch-99-avg-1.onnx",
-)
+ENCODER_FILES = {
+    "fp32": "encoder-epoch-99-avg-1.onnx",
+    "int8-encoder": "encoder-epoch-99-avg-1.int8.onnx",
+    "int8-encoder-decoder": "encoder-epoch-99-avg-1.int8.onnx",
+}
+NUM_THREADS = 2
 
 
-def load_recognizer(model_dir: Path) -> sherpa_onnx.OnlineRecognizer:
-    paths = {name: model_dir / name for name in MODEL_FILES}
+# Resolve the selected component files explicitly; never fall back to another precision.
+def model_files(precision: str) -> dict[str, str]:
+    if precision not in ENCODER_FILES:
+        raise ValueError(f"unsupported precision: {precision}")
+    return {
+        "tokens": "tokens.txt",
+        "encoder": ENCODER_FILES[precision],
+        "decoder": (
+            "decoder-epoch-99-avg-1.int8.onnx"
+            if precision == "int8-encoder-decoder"
+            else "decoder-epoch-99-avg-1.onnx"
+        ),
+        "joiner": "joiner-epoch-99-avg-1.onnx",
+    }
+
+
+# Load the selected weights with identical CPU and decoding settings for comparison.
+def load_recognizer(model_dir: Path, precision: str = "fp32") -> sherpa_onnx.OnlineRecognizer:
+    paths = {name: model_dir / filename for name, filename in model_files(precision).items()}
     for name, path in paths.items():
         if not path.is_file() or path.stat().st_size == 0:
             raise FileNotFoundError(f"Missing model file: {path}")
     return sherpa_onnx.OnlineRecognizer.from_transducer(
-        tokens=str(paths["tokens.txt"]),
-        encoder=str(paths["encoder-epoch-99-avg-1.onnx"]),
-        decoder=str(paths["decoder-epoch-99-avg-1.onnx"]),
-        joiner=str(paths["joiner-epoch-99-avg-1.onnx"]),
-        num_threads=2,
+        tokens=str(paths["tokens"]),
+        encoder=str(paths["encoder"]),
+        decoder=str(paths["decoder"]),
+        joiner=str(paths["joiner"]),
+        num_threads=NUM_THREADS,
         sample_rate=SAMPLE_RATE,
         feature_dim=80,
         enable_endpoint_detection=False,
@@ -78,12 +100,14 @@ def word_error_rate(reference: str, hypothesis: str) -> float | None:
     return previous[-1] / len(reference_words)
 
 
-def run(model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool) -> dict[str, object]:
+def run(
+    model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool, precision: str = "fp32"
+) -> dict[str, object]:
     if chunk_ms <= 0 or 1000 % chunk_ms:
         raise ValueError("chunk-ms must be a positive divisor of 1000")
     chunk_frames = SAMPLE_RATE * chunk_ms // 1000
     load_started = time.perf_counter()
-    recognizer = load_recognizer(model_dir)
+    recognizer = load_recognizer(model_dir, precision)
     model_load_seconds = time.perf_counter() - load_started
 
     with wave.open(str(wav_path), "rb") as audio:
@@ -128,7 +152,11 @@ def run(model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool) -> dict[str
     report: dict[str, object] = {
         "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
         "provider": "cpu",
-        "num_threads": 2,
+        "num_threads": NUM_THREADS,
+        "precision": precision,
+        "model_dir": str(model_dir.resolve()),
+        "model_files": model_files(precision),
+        "wav": str(wav_path.resolve()),
         "chunk_ms": chunk_ms,
         "paced": paced,
         "audio_duration_seconds": round(duration_seconds, 4),
@@ -156,6 +184,12 @@ def main() -> int:
     parser.add_argument("--wav", type=Path, default=DEFAULT_WAV)
     parser.add_argument("--chunk-ms", type=int, default=20)
     parser.add_argument(
+        "--precision",
+        choices=tuple(ENCODER_FILES),
+        default="fp32",
+        help="FP32, INT8 encoder, or INT8 encoder and decoder; joiner stays FP32 (default: fp32)",
+    )
+    parser.add_argument(
         "--paced",
         action="store_true",
         help="send audio in real time instead of decoding the full file as fast as possible",
@@ -163,7 +197,7 @@ def main() -> int:
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args()
 
-    report = run(args.model_dir, args.wav, args.chunk_ms, args.paced)
+    report = run(args.model_dir, args.wav, args.chunk_ms, args.paced, args.precision)
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
