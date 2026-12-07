@@ -6,6 +6,7 @@ import os
 import unittest
 from base64 import b64encode
 from collections import deque
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -208,6 +209,63 @@ class EtcdDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await anext(self.views)).synchronized)
         await asyncio.sleep(0.04)
         self.assertFalse((await anext(self.views)).synchronized)
+
+    # A healthy quiet registry keeps its watch, admission authority and status samples.
+    # A later replay already covered by the verification range must not resurrect a worker.
+    async def test_quiet_watch_verifies_without_replaying_stale_membership(self) -> None:
+        await self.views.aclose()
+        settings = GatewaySettings(discovery_watch_seconds=0.4, discovery_request_seconds=0.2)
+        self.views = EtcdDiscovery(self.client, settings).snapshots()
+        await anext(self.views)
+        await anext(self.views)
+        self.ranges.extend([snapshot(revision=20), snapshot(revision=20)])
+        waiting = asyncio.create_task(anext(self.views))
+        try:
+            async with asyncio.timeout(2):
+                while sum(path == "/v3/kv/range" for path, _ in self.requests) < 3:
+                    await asyncio.sleep(0.01)
+            self.stream.put(reply(12, events=[{"kv": kv("gone", revision=12)}]))
+            self.stream.put(reply(16, events=[{"type": "DELETE", "kv": kv("gone", revision=16)}]))
+            self.stream.put(reply(21, events=[{"kv": kv("new", revision=21)}]))
+            view = await asyncio.wait_for(waiting, 1)
+            self.assertTrue(view.synchronized)
+            self.assertEqual(view.revision, 21)
+            self.assertEqual({item.instance_id for item in view.workers}, {"a", "new"})
+            self.assertEqual(sum(path == "/v3/watch" for path, _ in self.requests), 1)
+        finally:
+            waiting.cancel()
+            await asyncio.gather(waiting, return_exceptions=True)
+
+    # If the watch misses a membership change, revoke admission and rebuild at the new revision.
+    async def test_verification_mismatch_requires_new_range_and_watch(self) -> None:
+        await self.views.aclose()
+        self.views = EtcdDiscovery(
+            self.client, GatewaySettings(discovery_watch_seconds=0.2, discovery_retry_seconds=0.001)
+        ).snapshots()
+        await anext(self.views)
+        await anext(self.views)
+        changed = snapshot([kv("replacement", revision=11)], revision=11)
+        self.ranges.extend([changed, changed])
+        self.streams.append(QueueStream(reply(11, created=True)))
+        self.assertFalse((await asyncio.wait_for(anext(self.views), 1)).synchronized)
+        self.assertTrue(self.stream.closed)
+        restored = await anext(self.views)
+        self.assertTrue(restored.synchronized)
+        self.assertEqual([item.instance_id for item in restored.workers], ["replacement"])
+        self.assertEqual(self.requests[-1][1]["create_request"]["start_revision"], "12")
+
+    # An open but silent socket cannot keep the gateway ready when the etcd range stalls.
+    async def test_stalled_verification_expires_and_closes_watch(self) -> None:
+        await self.views.aclose()
+        adapter = EtcdDiscovery(self.client, GatewaySettings(discovery_watch_seconds=0.25))
+        self.views = adapter.snapshots()
+        await anext(self.views)
+        await anext(self.views)
+        with patch.object(adapter, "_snapshot", side_effect=asyncio.Event().wait) as verification:
+            view = await asyncio.wait_for(anext(self.views), 2)
+        verification.assert_awaited_once()
+        self.assertFalse(view.synchronized)
+        self.assertTrue(self.stream.closed)
 
     # Progress marks a completely delivered prefix, unlike the potentially-ahead creation header.
     async def test_progress_checkpoint_then_next_event(self) -> None:

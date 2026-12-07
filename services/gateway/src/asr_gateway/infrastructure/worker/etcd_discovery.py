@@ -75,7 +75,7 @@ class EtcdDiscovery:
         while True:
             try:
                 members, revision, cluster = await self._snapshot()
-                async with aclosing(self._views(members, revision, cluster)) as views:
+                async with aclosing(self._verified_views(members, revision, cluster)) as views:
                     async for last in views:
                         yield last
                 raise DiscoveryError("etcd watch ended")
@@ -96,17 +96,78 @@ class EtcdDiscovery:
                 yield DiscoveryView(last.workers, last.revision, False, "etcd_reconciling")
                 await asyncio.sleep(self.settings.discovery_retry_seconds)
 
-    # Scope the watch deadline to reads, never across a yield into the consumer's own work.
+    # A quiet watch is normal. Verify its membership before the last proof expires while
+    # keeping one watch read alive. Only an ambiguous or failed check invalidates status.
+    async def _verified_views(
+        self, members: dict[bytes, WorkerEndpoint], revision: int, cluster: int
+    ) -> AsyncGenerator[DiscoveryView, None]:
+        clock = asyncio.get_running_loop().time
+        lifetime = self.settings.discovery_watch_seconds
+        margin = min(self.settings.discovery_request_seconds, lifetime / 2)
+        deadline = clock() + lifetime
+        pending: asyncio.Task[DiscoveryView] | None = None
+        async with aclosing(self._views(members, revision, cluster)) as watch:
+            async with asyncio.timeout_at(deadline):
+                current = await anext(watch)
+            try:
+                yield current
+                while True:
+                    now = clock()
+                    if now >= deadline:
+                        raise TimeoutError("membership verification expired")
+                    if pending is None:
+                        pending = asyncio.create_task(anext(watch))
+                    if now >= deadline - margin:
+                        async with asyncio.timeout_at(deadline):
+                            sampled, head, sampled_cluster = await self._snapshot()
+                        if clock() >= deadline:
+                            raise TimeoutError("membership verification expired")
+                        if (
+                            sampled_cluster != cluster
+                            or head < current.revision
+                            or set(sampled.values()) != set(current.workers)
+                        ):
+                            raise DiscoveryError("membership verification disagrees with watch")
+                        # The linearizable range covers any delayed watch replay through head.
+                        # The watch parser still consumes and validates every historical frame.
+                        current = DiscoveryView(current.workers, head, True)
+                        logger.debug(
+                            "verified worker membership on the open etcd watch",
+                            extra={
+                                "event": "etcd_membership_verified",
+                                "discovery_revision": head,
+                                "worker_count": len(current.workers),
+                            },
+                        )
+                        deadline = now + lifetime
+                    else:
+                        await asyncio.wait((pending,), timeout=deadline - margin - now)
+                        if clock() >= deadline:
+                            raise TimeoutError("membership verification expired")
+                    if pending.done():
+                        observed = pending.result()
+                        pending = None
+                        if observed.revision == current.revision and set(observed.workers) != set(
+                            current.workers
+                        ):
+                            raise DiscoveryError("watch replay disagrees with verified revision")
+                        if observed.revision > current.revision:
+                            current = observed
+                            yield current
+            finally:
+                if pending is not None:
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
+
+    # Parse the continuous revision-ordered watch independently of periodic range verification.
     async def _views(
         self, members: dict[bytes, WorkerEndpoint], revision: int, cluster: int
     ) -> AsyncGenerator[DiscoveryView, None]:
         created = False
-        deadline = asyncio.get_running_loop().time() + self.settings.discovery_watch_seconds
         async with aclosing(self._watch(revision + 1)) as watch:
             while True:
                 try:
-                    async with asyncio.timeout_at(deadline):
-                        reply = await anext(watch)
+                    reply = await anext(watch)
                 except StopAsyncIteration:
                     raise DiscoveryError("etcd watch ended") from None
                 header = object_value(reply.get("header"))
@@ -175,9 +236,9 @@ class EtcdDiscovery:
                 "progress_notify": True,
             }
         }
-        timeout = httpx.Timeout(
-            self.settings.discovery_watch_seconds, connect=self.settings.discovery_request_seconds
-        )
+        # A healthy etcd cluster may send no prefix events for minutes. The owning
+        # iterator bounds membership verification independently of idle socket reads.
+        timeout = httpx.Timeout(self.settings.discovery_request_seconds, read=None)
         async with self.client.stream(
             "POST", "/v3/watch", json=body, timeout=timeout, headers={"Accept-Encoding": "identity"}
         ) as response:

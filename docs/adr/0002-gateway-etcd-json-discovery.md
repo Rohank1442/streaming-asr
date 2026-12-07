@@ -1,7 +1,8 @@
 # ADR 0002: Use the existing etcd v3 JSON gateway for gateway discovery
 
 - Date: 2026-12-04
-- Status: implemented within the approved G7 slice; live-etcd validation remains pending locally
+- Status: implemented in G7, corrected after native failure reproduction, validated with real etcd 3.5.21
+- Review recorded 2026-12-07, with native measurements from 2026-12-05
 - Scope: client adapter and reconciliation; worker wire schema is unchanged
 
 ## Context
@@ -16,13 +17,17 @@ The adapter requests the configured prefix, at most max_worker_entries+1 keys, a
 
 Disconnect, compaction/cancellation, malformed or backwards replay, unsupported fragments, cluster changes and byte/entry overflow publish uncertainty and require a fresh full range/watch. Uncertainty immediately disables new placement and invalidates status; it does not cancel healthy recognition RPCs. Confirmed removal/replacement retires the old channel while preserving active calls.
 
-Provisional finite defaults: range request timeout 1 second, watch refresh deadline 5 seconds, reconnect delay 250 ms, response/frame ceiling 262,144 bytes, and membership ceiling 32. The watch deadline closes/resnapshots even a continuously active stream. Refresh conservatively publishes uncertainty until the new watch is established; a lost connection cannot leave admission enabled indefinitely. These limits require later measurement. A fresh status is required after reconciliation.
+Provisional finite defaults remain a one-second range request timeout, five-second membership verification lifetime, 250 ms reconnect delay, 262,144-byte response/frame ceiling and 32 members. The existing `discovery_watch_seconds` setting now bounds membership verification.
 
-The deadline scopes each awaited watch read; it never remains active across a generator yield into consumer code. Closing the discovery iterator explicitly closes all nested HTTP/generator owners. The HTTP client is closed after the monitor has joined its watch/poll tasks.
+Keep the revision-ordered watch open. Before the proof expires, verify a linearizable prefix range on the second bounded HTTP connection. Start verification one request-timeout before expiry, capped at half the lifetime. With defaults verification starts after four seconds and must finish before five seconds. Matching cluster and membership preserve cached worker statuses. A range revision covers delayed watch history through that revision. Continue parsing historical frames for validity while suppressing publication of already-covered revisions. A membership disagreement, failed check, expired proof or watch error publishes uncertainty and starts a fresh range/watch. Reconciliation requires fresh worker statuses.
+
+One pending watch-read task belongs to the iterator. Cancellation joins it before closing nested HTTP/generator owners. Verification deadlines apply to awaits inside the iterator and never span a yield into caller work. The HTTP client closes after the monitor joins its tasks.
 
 ## Trade-offs and validation
 
-The adapter owns JSON framing, byte limits and reconciliation behavior rather than delegating them to a separate etcd client library. Tests cover these responsibilities using streamed HTTP frames, an actual loopback HTTP peer, and unchanged gRPC worker servers. This is not proof against a live etcd installation: the opt-in test remains skipped locally because no reachable etcd service/configured Docker daemon was available. Run the live test before relying on discovery in a deployment.
+The original forced watch restart cleared all status samples every five seconds. A reproduced staggered pair then selected the first one-slot worker twice before the second status poll finished. Periodic range verification removes that scheduled admission interruption while retaining bounded detection of registry uncertainty.
+
+Tests exercise quiet verification, delayed replay, inconsistent membership, stalled verification, consumer suspension, cancellation and the existing wire limits. Real-etcd lease and range/watch checks pass. The [live review](../GATEWAY_E2E.md) records the native reproduction and subsequent measurements.
 
 Production WebSocket/VAD/scheduler composition remains G8. Readiness and benchmark targets are not declared met by G7.
 
