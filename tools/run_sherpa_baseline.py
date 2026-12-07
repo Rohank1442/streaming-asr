@@ -1,7 +1,7 @@
 """Compare FP32 and mixed INT8 Zipformer recognition directly on a WAV.
 
-Select INT8 for the encoder alone or for both encoder and decoder; the joiner
-always stays FP32. FP32 remains the default for reproducible comparisons.
+Select FP32 or INT8 for the encoder; the decoder and joiner always stay FP32.
+INT8 encoder is the default; select --precision fp32 for FP32 comparisons.
 Model loading is timed separately from feeding, decoding and finalization.
 """
 
@@ -28,7 +28,6 @@ DEFAULT_WAV = DEFAULT_MODEL_DIR / "test_wavs" / "0.wav"
 ENCODER_FILES = {
     "fp32": "encoder-epoch-99-avg-1.onnx",
     "int8-encoder": "encoder-epoch-99-avg-1.int8.onnx",
-    "int8-encoder-decoder": "encoder-epoch-99-avg-1.int8.onnx",
 }
 NUM_THREADS = 2
 
@@ -40,17 +39,15 @@ def model_files(precision: str) -> dict[str, str]:
     return {
         "tokens": "tokens.txt",
         "encoder": ENCODER_FILES[precision],
-        "decoder": (
-            "decoder-epoch-99-avg-1.int8.onnx"
-            if precision == "int8-encoder-decoder"
-            else "decoder-epoch-99-avg-1.onnx"
-        ),
+        "decoder": "decoder-epoch-99-avg-1.onnx",
         "joiner": "joiner-epoch-99-avg-1.onnx",
     }
 
 
 # Load the selected weights with identical CPU and decoding settings for comparison.
-def load_recognizer(model_dir: Path, precision: str = "fp32") -> sherpa_onnx.OnlineRecognizer:
+def load_recognizer(
+    model_dir: Path, precision: str = "int8-encoder"
+) -> sherpa_onnx.OnlineRecognizer:
     paths = {name: model_dir / filename for name, filename in model_files(precision).items()}
     for name, path in paths.items():
         if not path.is_file() or path.stat().st_size == 0:
@@ -101,7 +98,7 @@ def word_error_rate(reference: str, hypothesis: str) -> float | None:
 
 
 def run(
-    model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool, precision: str = "fp32"
+    model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool, precision: str = "int8-encoder"
 ) -> dict[str, object]:
     if chunk_ms <= 0 or 1000 % chunk_ms:
         raise ValueError("chunk-ms must be a positive divisor of 1000")
@@ -186,8 +183,8 @@ def main() -> int:
     parser.add_argument(
         "--precision",
         choices=tuple(ENCODER_FILES),
-        default="fp32",
-        help="FP32, INT8 encoder, or INT8 encoder and decoder; joiner stays FP32 (default: fp32)",
+        default="int8-encoder",
+        help="encoder precision; decoder and joiner stay FP32 (default: int8-encoder)",
     )
     parser.add_argument(
         "--paced",

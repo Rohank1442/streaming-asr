@@ -1,0 +1,80 @@
+{
+  "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+  "provider": "cpu",
+  "num_threads": 2,
+  "precision": "fp32",
+  "model_dir": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+  "model_files": {
+    "tokens": "tokens.txt",
+    "encoder": "encoder-epoch-99-avg-1.onnx",
+    "decoder": "decoder-epoch-99-avg-1.onnx",
+    "joiner": "joiner-epoch-99-avg-1.onnx"
+  },
+  "wav": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\0.wav",
+  "chunk_ms": 20,
+  "paced": false,
+  "audio_duration_seconds": 6.625,
+  "model_load_seconds": 1.7858,
+  "first_partial_seconds": 0.1238,
+  "partial_event_count": 13,
+  "finalization_seconds": 0.028,
+  "total_seconds": 0.383,
+  "real_time_factor": 0.0578,
+  "partials": [
+    {
+      "time_seconds": 0.1238,
+      "text": "THE YE"
+    },
+    {
+      "time_seconds": 0.1367,
+      "text": "THE YELLOW LA"
+    },
+    {
+      "time_seconds": 0.1533,
+      "text": "THE YELLOW LAMPS"
+    },
+    {
+      "time_seconds": 0.1735,
+      "text": "THE YELLOW LAMPS WOULD LIGHT"
+    },
+    {
+      "time_seconds": 0.1945,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP"
+    },
+    {
+      "time_seconds": 0.2127,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE"
+    },
+    {
+      "time_seconds": 0.2306,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"
+    },
+    {
+      "time_seconds": 0.2632,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUA"
+    },
+    {
+      "time_seconds": 0.2805,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID"
+    },
+    {
+      "time_seconds": 0.3007,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER"
+    },
+    {
+      "time_seconds": 0.319,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE"
+    },
+    {
+      "time_seconds": 0.3384,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRA"
+    },
+    {
+      "time_seconds": 0.3541,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRAFFLEL"
+    }
+  ],
+  "final_transcript": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRAFFLELS",
+  "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "word_error_rate": 0.2222
+}
