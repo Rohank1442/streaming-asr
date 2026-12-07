@@ -2,7 +2,7 @@
 
 ## Scope and current position
 
-The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 and G9 benchmark tooling are implemented. GATEWAY_BENCHMARK.md records native diagnostic measurements and explicit limitations: the broad matrix completed 56/60 sessions, the precision confirmation 12/12, and all cohorts returned to cleanup baseline. Live-etcd validation, representative measurements and review remain pending before the G9 exit gate/optimization. Follow GATEWAY_IMPLEMENTATION_SPEC.md and the actual worker contract; do not tune defaults from a functional smoke or claim 10k capacity.
+The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 and G9 benchmark tooling are implemented. GATEWAY_BENCHMARK.md records native diagnostic measurements and explicit limitations: the broad matrix completed 56/60 sessions, the precision confirmation 12/12, and all cohorts returned to cleanup baseline. The subsequent [live local review](GATEWAY_E2E.md) records the discovery correction, passing live-etcd tests and native workloads. Larger performance experiments remain pending. Follow GATEWAY_IMPLEMENTATION_SPEC.md and the actual worker contract; do not tune defaults from a functional smoke or claim 10k capacity.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.
 
@@ -136,7 +136,7 @@ See the [standalone worker benchmark and exit gate evidence](WORKER_BENCHMARK.md
 
 ## Gateway implementation sequence
 
-Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G8 and G9 tooling have local evidence below; live-etcd validation and reviewed representative G9 measurements remain pending. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
+Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire contract](STREAMING_CONTRACT.md) and [ADR 0001](adr/0001-adopt-gateway-spec.md). G0-G9 supersedes the earlier G1-G5 outline. G0-G8 and G9 tooling have local evidence below. The [live local review](GATEWAY_E2E.md) supersedes the earlier pending-etcd status. The source handover's conceptual Stage 3-8 topics do not renumber these repository milestones.
 
 ### G0. Repository integration audit and baseline
 

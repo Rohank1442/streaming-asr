@@ -62,7 +62,7 @@ All limits are configurable provisional defaults, not measured capacity recommen
 | discovery_retry_seconds | 0.25 seconds |
 | max_discovery_response_bytes | 262,144 bytes per range or watch frame |
 
-The finite watch deadline deliberately refreshes membership, including quiet/open or active streams. Admission is conservatively disabled during reconciliation; new status samples restore eligibility afterward. Registry failure therefore has bounded observation time, subject to event-loop responsiveness. These defaults do not establish first-partial latency or deployment scale targets.
+The discovery fix now verifies the open watch with a bounded linearizable prefix range before the five-second membership proof expires. Matching membership preserves worker status samples. Failed or inconsistent checks, watch errors and expired proof disable new admission until reconciliation. See the [live review](GATEWAY_E2E.md) for the failure trace, current tests and measurements. The original G7 results below predate this correction.
 
 ## Run and inspect
 
@@ -158,4 +158,4 @@ git add -- AGENTS.md README.md docs/ARCHITECTURE.md docs/STAGES.md docs/IMPLEMEN
 git commit -m "docs(gateway): record G7 validation and scheduler debugging"
 ```
 
-Next: G8 production pipeline composition and observability, after approval. Live-etcd validation remains explicitly pending until a server is available.
+Current follow-up is documented in the [live local review](GATEWAY_E2E.md), including native composition and real-etcd checks.

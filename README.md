@@ -1,6 +1,6 @@
 # Streaming ASR
 
-The project includes a standalone inference worker and a WebSocket gateway composing native Silero VAD, etcd discovery, embedded scheduling and worker gRPC. See the [v1 contract](docs/STREAMING_CONTRACT.md) for audio/message order and [G8 walkthrough](docs/GATEWAY_G8.md) for end-to-end setup/debugging. [G9 benchmarking](docs/GATEWAY_BENCHMARK.md) adds direct-worker/gateway workload comparisons and native diagnostic reports, including observed admission failures and pacing limits. Live-etcd validation and the reviewed exit gate remain pending; no 10k-session or latency target is claimed.
+The WebSocket gateway detects speech with Silero, discovers workers through etcd and forwards utterances to Sherpa over gRPC. Start with the [single-command native end-to-end test](docs/GATEWAY_E2E.md). The [wire contract](docs/STREAMING_CONTRACT.md) gives the message order and the [G8 walkthrough](docs/GATEWAY_G8.md) maps it to code.
 
 ## Run the worker on Windows
 
@@ -14,7 +14,7 @@ G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flo
 
 G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
 
-G7 adds etcd prefix reconciliation, bounded/staggered status polling, fresh-worker eligibility, stable round robin and accepted allocation with bounded pre-audio retries. See [scheduler verification and debugging](docs/GATEWAY_G7.md). G8 connects the complete pipeline, metrics and server draining. G9 records native runs with both default and explicit diagnostic deadlines; short default bursts passed, while the broader matrix exposed admission/readiness failures. Live etcd remains pending locally.
+G7 adds discovery, status polling and admission. G8 connects the complete pipeline and graceful drain. G9 compares direct gRPC with the full gateway. See the [live baseline and discovery failure diagnosis](docs/GATEWAY_E2E.md) and [benchmark methodology](docs/GATEWAY_BENCHMARK.md).
 
 With Python 3.11 and `uv` installed, run from the repository root.
 

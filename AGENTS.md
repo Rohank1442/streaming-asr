@@ -2,11 +2,11 @@
 
 ## Project status
 
-This repository contains a standalone gRPC worker with recorded benchmark evidence and gateway G1-G8 production composition, bounded ownership, lifecycle/draining and observability. G9 benchmark tooling and native diagnostic reports are implemented; see `docs/GATEWAY_BENCHMARK.md` for measurements, failure counts and remaining exit-gate work. The broad native matrix completed 56/60 sessions; the high-resolution burst confirmation completed 12/12. All cohorts returned to cleanup baseline. Live-etcd verification and reviewed representative measurements remain pending; no sustainable/10k capacity, annotated 300 ms latency or completed production gate is claimed. No serving defaults were tuned. See `docs/GATEWAY_G8.md` for the runnable pipeline and debugger trace. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md`, and `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. Fakes remain test dependencies only. Production requires a configured native VAD model and real etcd; readiness requires synchronized discovery and an eligible fresh worker. The actual worker proto remains authoritative. See ADRs 0001/0002; do not invent absent worker fields or begin optimization without reviewed evidence and approval.
+The standalone gRPC worker and WebSocket gateway run with native Silero, Sherpa and real etcd. See `docs/GATEWAY_E2E.md` for the live local test, measurement scope and reproduction commands. Keep fakes in tests. Production readiness requires usable VAD, synchronized discovery and fresh worker capacity. The worker proto is authoritative. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md` and `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. See ADRs 0001/0002. Optimization needs reviewed evidence and approval.
 
 ## Engineering principles
 
-Final G9 verification: 309 passed/two live-etcd skips with native model checks enabled; G9 Ruff/format and mypy (79 serving/benchmark modules) pass. Functional same-loop fixtures use explicit timing margins; the native workload test uses normal runtime loop settings. These checks do not turn the diagnostic measurements into a completed live-etcd/performance exit gate.
+Run regression checks with both native model paths and ASR_TEST_ETCD_ENDPOINT set to include the live integration tests. Use normal runtime settings for timed loads. Record the registry type, pacing and cleanup alongside latency results.
 
 - Use Python for both the WebSocket gateway and inference worker. Use native libraries for expensive VAD and ASR computation.
 - Use pragmatic hexagonal architecture and feature-oriented modules. Keep domain and application logic independent of frameworks and infrastructure adapters.

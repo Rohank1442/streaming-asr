@@ -1,8 +1,8 @@
 # G8: Complete gateway pipeline and operations
 
-Later evidence: [G9](GATEWAY_BENCHMARK.md) now records successful native default-deadline bursts at one/two sessions, plus broader workload failures. The historical G8 diagnostic/default timing limitation below describes its original test run; G9 does not establish a general deadline or capacity guarantee.
+Current evidence is in the [live local review](GATEWAY_E2E.md), covering real etcd, two native workers and the gateway with default deadlines. The G8 results below describe the earlier simulated-registry fixture.
 
-G8 connects the public WebSocket endpoint to native Silero VAD, G7 discovery/status/round-robin allocation, and the unchanged worker gRPC service. It adds production resource ownership, dependency-based readiness, server draining, bounded metrics and a paced WAV client. G9 load generation and optimization remain separate work. Live-etcd validation remains pending; the network fixture simulates its HTTP wire protocol explicitly.
+G8 connects the public WebSocket endpoint to native Silero VAD, G7 discovery/status/round-robin allocation, and the unchanged worker gRPC service. It adds production resource ownership, dependency-based readiness, server draining, bounded metrics and a paced WAV client. G9 adds load generation and live validation. This original network fixture simulates the registry HTTP protocol. The live harness uses an actual etcd binary.
 
 ## Code and ownership
 
@@ -178,5 +178,5 @@ git add -- AGENTS.md README.md docs/ARCHITECTURE.md docs/STAGES.md docs/IMPLEMEN
 git commit -m "docs(gateway): record G8 evidence and end-to-end debugging"
 ```
 
-Next: G9 load generation and baseline measurement, after approval. Complete live-etcd validation when the server is available; default native timing remains unverified on this host.
+Current follow-up is documented in the [live local review](GATEWAY_E2E.md), including default-deadline native runs against real etcd.
 
