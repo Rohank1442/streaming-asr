@@ -17,7 +17,7 @@ MODEL_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f
 MODEL_BYTES = 2327524
 MODEL_URL = f"https://raw.githubusercontent.com/snakers4/silero-vad/{MODEL_REVISION}/src/silero_vad/data/silero_vad.onnx"
 
-
+# test vad number of threads too only 1 at this point
 class SileroModel:
     # Called by coordinator startup on its executor, before readiness can be published.
     def __init__(self, path: Path, *, intra_threads: int = 1, inter_threads: int = 1) -> None:
