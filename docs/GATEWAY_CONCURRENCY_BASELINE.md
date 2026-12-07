@@ -159,8 +159,28 @@ Pending worker audio peaked at 458,112 aggregate bytes in the one-worker run. In
 
 The second worker adds an independent recognizer and inference executor. In this paired setup it completed all utterances with less average per-worker queue waiting, at higher CPU and memory cost. These are sequential experiments on one machine using one repeatedly synchronized source clip. They do not establish a universal per-worker capacity or isolate a causal performance effect from run-to-run variation.
 
-- [sustained-16clients-1worker](../outputs/gateway/sustained-16clients-1worker/default.json). JSON SHA-256 is 7c9e5c380a84479e4f0e47b3df83412062618da3651116aa313d1af7332d0387.
+- [Original failed sustained-16clients-1worker run](../outputs/gateway/sustained-16clients-1worker-failed/default.json). JSON SHA-256 is 7c9e5c380a84479e4f0e47b3df83412062618da3651116aa313d1af7332d0387.
 - [sustained-16clients-2workers](../outputs/gateway/sustained-16clients-2workers/default.json). JSON SHA-256 is a9f0839699bbea1f672009895b9235888684fd15373d75d7c7f4547a5b111ff8.
+
+## Successful repeat of sustained sixteen-client run
+
+The one-worker experiment was rerun on 2026-12-07 with the same workload settings. It completed 16/16 sessions and all 144 utterances, with cleanup passing. The primary result directory now contains this successful repeat. The previous failed report and its companion files were preserved byte-for-byte from Git in the -failed archive linked above. Embedded paths in those archived reports describe the original run location.
+
+| Measurement | Successful repeat |
+|---|---:|
+| First partial P50 / P95 | 1312.1 / 1375.6 ms |
+| Endpoint-to-final P95 | 625.8 ms |
+| WER | 16.67% |
+| Paced wall RTF P50 | 1.000 |
+| Worker / gateway CPU | 95.1% / 77.7% |
+| Worker / gateway sampled peak RAM | 228.0 / 109.7 MiB |
+| Mean worker ready-queue wait | 49.22 ms |
+| Chunks over 20 ms late | 599 |
+| Maximum send lateness | 29.7 ms |
+
+A successful repeat does not erase the earlier failure. The repeat had higher average server CPU usage and longer final latency than the earlier two-worker run. Detailed correlated logs and controlled repetitions are still needed to establish what caused the variation.
+
+[Successful repeat raw result](../outputs/gateway/sustained-16clients-1worker/default.json). SHA-256 is 7f826cd3b1860589a93080a7d89be6f5f57b9c4c15b541c1505da3d2bbcc0851.
 
 ## Saved source results
 

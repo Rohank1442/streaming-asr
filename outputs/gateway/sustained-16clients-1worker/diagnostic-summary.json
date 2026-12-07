@@ -3,7 +3,7 @@
   "reports": [
     {
       "profile": "default",
-      "exit_code": 1,
+      "exit_code": 0,
       "report": "outputs\\gateway\\sustained-16clients-1worker\\default.json"
     }
   ],

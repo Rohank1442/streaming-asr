@@ -1,14 +1,14 @@
 {
   "evidence_kind": "live_etcd",
   "profile": "default",
-  "etcd_endpoint": "http://127.0.0.1:56551",
+  "etcd_endpoint": "http://127.0.0.1:50092",
   "gateway": {
-    "url": "ws://127.0.0.1:56566/v1/asr/stream",
-    "pid": 23728,
-    "metrics_url": "http://127.0.0.1:56566/metrics",
+    "url": "ws://127.0.0.1:50106/v1/asr/stream",
+    "pid": 23160,
+    "metrics_url": "http://127.0.0.1:50106/metrics",
     "settings": {
       "host": "127.0.0.1",
-      "port": 56566,
+      "port": 50106,
       "log_level": "INFO",
       "sample_rate_hz": 16000,
       "channels": 1,
@@ -57,18 +57,18 @@
       "inactivity_seconds": 5.0,
       "finalization_seconds": 2.0,
       "max_utterance_seconds": 60.0,
-      "etcd_endpoint": "http://127.0.0.1:56551",
+      "etcd_endpoint": "http://127.0.0.1:50092",
       "discovery_prefix": "/streaming-asr/v1/workers/"
     }
   },
   "workers": [
     {
-      "address": "127.0.0.1:56555",
-      "pid": 1720,
-      "metrics_url": "http://127.0.0.1:56556/metrics",
+      "address": "127.0.0.1:50096",
+      "pid": 23184,
+      "metrics_url": "http://127.0.0.1:50097/metrics",
       "settings": {
         "model_dir": "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
-        "port": 56555,
+        "port": 50096,
         "capacity": 16,
         "max_audio_seconds": 60,
         "inactivity_seconds": 5.0,
@@ -81,26 +81,26 @@
         },
         "bind_host": "127.0.0.1",
         "advertise_address": null,
-        "etcd_endpoint": "http://127.0.0.1:56551",
+        "etcd_endpoint": "http://127.0.0.1:50092",
         "etcd_lease_ttl_seconds": 5,
         "etcd_renew_interval_seconds": 1.0,
         "etcd_request_timeout_seconds": 1.0,
         "watchdog_interval_seconds": 0.25,
         "inference_stall_seconds": 2.0,
-        "metrics_port": 56556
+        "metrics_port": 50097
       },
       "command": [
         "asr_worker.main",
         "--model-dir",
         "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
         "--port",
-        "56555",
+        "50096",
         "--metrics-port",
-        "56556",
+        "50097",
         "--capacity",
         "16",
         "--etcd-endpoint",
-        "http://127.0.0.1:56551"
+        "http://127.0.0.1:50092"
       ]
     }
   ],
@@ -117,8 +117,8 @@
   "notes": "Separate client, gateway and native worker processes.",
   "registered_workers": [
     {
-      "instance_id": "0827adb0126449a7bf651ef031144c7a",
-      "address": "127.0.0.1:56555"
+      "instance_id": "de06081c68f44ff793f16c5bd9d844a8",
+      "address": "127.0.0.1:50096"
     }
   ],
   "etcd_version": {
