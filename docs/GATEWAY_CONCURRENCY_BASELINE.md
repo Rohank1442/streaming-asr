@@ -182,6 +182,33 @@ A successful repeat does not erase the earlier failure. The repeat had higher av
 
 [Successful repeat raw result](../outputs/gateway/sustained-16clients-1worker/default.json). SHA-256 is 7f826cd3b1860589a93080a7d89be6f5f57b9c4c15b541c1505da3d2bbcc0851.
 
+## Sixty-four-client burst failure inspection
+
+Both 64-client gateway experiments completed their planned cohort with zero successful sessions and generator exit code one. Each used gateway session and VAD job limits of 64. Total worker capacity was 64 in both deployments. Other gateway defaults remained in force, including 100 ms acceptance, 200 ms allocation, 32,000 retained raw bytes per session and 1,024,000 aggregate raw bytes.
+
+| Evidence | One worker | Two workers |
+|---|---:|---:|
+| Sessions initialized | 64 | 64 |
+| Successful sessions / finals | 0 / 0 | 0 / 0 |
+| Successful gateway allocation handoffs | 0 | 1 |
+| Allocation attempts | 60 | 65 |
+| Recorded allocation attempt timeouts | 43 | 57 |
+| Client utterance errors | 60 DEADLINE_EXCEEDED, 4 UNAVAILABLE | 63 DEADLINE_EXCEEDED, 1 RESOURCE_EXHAUSTED |
+| Final session error in every row | RESOURCE_EXHAUSTED, speech pipeline capacity exceeded | RESOURCE_EXHAUSTED, speech pipeline capacity exceeded |
+| Native decode batches during measured cohort | 0 | 1 |
+| Sampled peak gateway retained PCM | 979,840 bytes | 927,360 bytes |
+| Aggregate raw PCM ceiling | 1,024,000 bytes | 1,024,000 bytes |
+| Cleanup baseline | Passed | Passed |
+
+The measured failure boundary is chiefly gateway allocation and session pipeline overload. All clients initialized, so the 64-session ceiling admitted them. Most allocation handshakes did not meet the current budgets. Worker selection removes a cached status following an allocation failure until a fresh status succeeds, which can explain subsequent UNAVAILABLE outcomes. The exact per-request order requires retained logs.
+
+Worker decode activity was absent or minimal. These runs do not establish the sustained native decode capacity of one or two workers. Buffer peaks near the aggregate ceiling are sampled observations and cannot identify the exact exception site. Session capacity errors originate from GatewayOverloaded, with PCM budget and VAD job-limit checks as possible sources in the pipeline. The safe public message hides the internal exception detail.
+
+Only client error codes and the final session message survive in the current report. The harness consumes child logs into a bounded in-memory tail and does not persist the complete exception traces. Thus the timeout boundary is supported, while the exact fatal VAD-versus-PCM overload and the cause of slow acceptance remain unresolved. Preserve gateway/worker logs and per-attempt timing before rerunning or changing deadlines and budgets. Increasing only worker count did not remove the shared gateway failure in these experiments.
+
+- [baseline-64clients-1worker](../outputs/gateway/baseline-64clients-1worker/default.json). JSON SHA-256 is dfc0ea7460c075abd717f55d842362ea476d4db82879564c81b4ed30b4ac3185.
+- [baseline-64clients-2workers](../outputs/gateway/baseline-64clients-2workers/default.json). JSON SHA-256 is 0ed23c44e6cb81f43c4e2a434621eeeb6dd3bd2c7de1b25bc08a05551b43b49c.
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
