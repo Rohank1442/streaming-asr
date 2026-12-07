@@ -1,0 +1,149 @@
+{
+  "reviewed_utc": "2026-12-07T09:26:48.482168+00:00",
+  "reports": {
+    "g9-live-etcd": {
+      "report": "outputs/gateway/g9-live-etcd/default.json",
+      "sha256": "21455009de711fe84fa1aa4c93c0c434ba72f38e262a864059c007f7008ab4ad",
+      "groups": {
+        "direct": {
+          "attempted_sessions": 15,
+          "successful_sessions": 15,
+          "finals": 15,
+          "failures_by_code": {},
+          "all_cohorts_idle": true,
+          "late_chunks_over_20ms": 55,
+          "pacing_lag_max_seconds": 0.3357592000011209,
+          "annotated_onset_first_partial_min_seconds": 2.004215799998856,
+          "annotated_onset_first_partial_max_seconds": 2.038337699999029,
+          "endpoint_to_final_max_seconds": null,
+          "word_edits": 72,
+          "reference_words": 486,
+          "scrape_errors": 0,
+          "discovery_reconciliation_counts": {},
+          "effective_batch_size": 1.0,
+          "sampled_peak_rss_bytes": {
+            "worker_0": 204066816,
+            "worker_1": 205025280,
+            "generator": 56614912
+          }
+        },
+        "gateway": {
+          "attempted_sessions": 15,
+          "successful_sessions": 15,
+          "finals": 27,
+          "failures_by_code": {},
+          "all_cohorts_idle": true,
+          "late_chunks_over_20ms": 61,
+          "pacing_lag_max_seconds": 0.030397500000617583,
+          "annotated_onset_first_partial_min_seconds": 1.2474118000001182,
+          "annotated_onset_first_partial_max_seconds": 1.274658199999176,
+          "endpoint_to_final_max_seconds": 0.07108139999945706,
+          "word_edits": 81,
+          "reference_words": 486,
+          "scrape_errors": 0,
+          "discovery_reconciliation_counts": {
+            "asr_gateway_discovery_reconciliations_total{outcome=\"timeout\"}": 0.0,
+            "asr_gateway_discovery_reconciliations_total{outcome=\"error\"}": 0.0
+          },
+          "effective_batch_size": 1.0,
+          "sampled_peak_rss_bytes": {
+            "worker_0": 204406784,
+            "worker_1": 205324288,
+            "gateway": 119349248,
+            "generator": 64098304
+          }
+        }
+      }
+    },
+    "g9-live-repeated": {
+      "report": "outputs/gateway/g9-live-repeated/default.json",
+      "sha256": "ad7102380424abf0682eaef9a0e085a8798183519846bf5e2d58091d3bf97fbe",
+      "groups": {
+        "gateway": {
+          "attempted_sessions": 2,
+          "successful_sessions": 2,
+          "finals": 12,
+          "failures_by_code": {},
+          "all_cohorts_idle": true,
+          "late_chunks_over_20ms": 82,
+          "pacing_lag_max_seconds": 0.029047799998807022,
+          "annotated_onset_first_partial_min_seconds": 0.9495436000010522,
+          "annotated_onset_first_partial_max_seconds": 0.9550992999988375,
+          "endpoint_to_final_max_seconds": 0.0500661999994918,
+          "word_edits": 40,
+          "reference_words": 576,
+          "scrape_errors": 0,
+          "discovery_reconciliation_counts": {
+            "asr_gateway_discovery_reconciliations_total{outcome=\"timeout\"}": 0.0,
+            "asr_gateway_discovery_reconciliations_total{outcome=\"error\"}": 0.0
+          },
+          "effective_batch_size": 1.0,
+          "sampled_peak_rss_bytes": {
+            "worker_0": 204693504,
+            "worker_1": 205049856,
+            "gateway": 113971200,
+            "generator": 50864128
+          }
+        }
+      }
+    }
+  },
+  "test_evidence": {
+    "prior_full_suite": {
+      "passed": 313,
+      "skipped": 0,
+      "seconds": 199.46,
+      "note": "Before the final stalled-verification test and DEBUG log were added."
+    },
+    "final_focused_suite": {
+      "passed": 41,
+      "skipped": 0,
+      "seconds": 17.05,
+      "files": [
+        "tests/test_gateway_etcd_discovery.py",
+        "tests/test_etcd_registrar.py",
+        "tests/test_gateway_worker_monitor.py",
+        "tests/test_gateway_scheduler_integration.py"
+      ]
+    },
+    "lint_and_format": "4 changed Python files passed",
+    "mypy": "79 serving and benchmark modules passed"
+  },
+  "limitations": [
+    "Two source clips, one/two concurrent connections and a shared Windows host.",
+    "Late chunks remain in the measurements. These runs do not establish sustainable capacity or latency SLOs.",
+    "Owned idle children are terminated. Native process shutdown in this harness does not establish graceful drain.",
+    "First partial is measured once per connection. Endpoint-to-final covers each final."
+  ],
+  "documented_quick_command_check": {
+    "started_utc": "2026-12-07T09:30:37.401145+00:00",
+    "finished_utc": "2026-12-07T09:30:47.249940+00:00",
+    "generator_exit_code": 0,
+    "evidence_kind": "live_etcd",
+    "etcd_version": {
+      "etcdserver": "3.5.21",
+      "etcdcluster": "3.5.0"
+    },
+    "successful_sessions": 1,
+    "all_cohorts_idle": true,
+    "empty_registry_after_shutdown": [
+      "default"
+    ],
+    "smoke": {
+      "samples": 106000,
+      "chunks": 332,
+      "partials": 16,
+      "finals": [
+        "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROFFALS"
+      ],
+      "session_id": "b7cfa476a9e843218ea3300cce91cbc2",
+      "session_ended": true
+    }
+  },
+  "reviewed_source_sha256": {
+    "services/gateway/src/asr_gateway/infrastructure/worker/etcd_discovery.py": "23c03aa5a447464ea0bae5787ec24ac733f55c5845d015cc03df437224d81a02",
+    "tests/test_gateway_etcd_discovery.py": "a2709f61992f4c9d20e46c7b71c97bbe017bb95f1df43a5e4e7beba11c1bcd58",
+    "tests/gateway_live_etcd.py": "96b958b9befaa13bdc5144e8268fdf1ab80a71f4932d5ab8004c7e604e17ad5d",
+    "tests/run_gateway_benchmark_diagnostic.py": "63be651cbd05d38ffeece31f06d35e5e812cb1cd19a60c57ee29af949dc464db"
+  }
+}

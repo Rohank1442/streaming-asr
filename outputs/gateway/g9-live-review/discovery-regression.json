@@ -1,0 +1,277 @@
+{
+  "evidence_kind": "simulated_registry",
+  "baseline_source_commit": "0c1b345",
+  "interpretation": "This replay reproduces a refresh followed by both utterances selecting the first one-slot worker while the second worker status was pending. It supports this failure mechanism. Historical failures lacked these per-attempt traces.",
+  "cases": [
+    {
+      "source_report_sha256": "87fe2f0cf60d34d239eaae3b62851d98870468978e475e6c21cab71ad86fa91f",
+      "case": "g9-control-quiet",
+      "successful_sessions": 11,
+      "attempted_sessions": 12,
+      "all_idle": true,
+      "workload": {
+        "wav": "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\0.wav",
+        "wav_sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "wav_seconds": 6.625,
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+        "annotated_speech_start": null,
+        "annotated_speech_end": null,
+        "leading_seconds": 0.25,
+        "silence_seconds": 0.75,
+        "chunk_samples": 320,
+        "levels": [
+          2
+        ],
+        "scenarios": [
+          "stagger",
+          "churn",
+          "soak"
+        ],
+        "waves": 4,
+        "cycles": 1,
+        "warmup_sessions_per_transport": 1,
+        "soak_requested_seconds": 30.0,
+        "sample_seconds": 0.25,
+        "timeout_seconds": 120,
+        "stagger_seconds": 0.1
+      },
+      "failures": [
+        {
+          "scenario": "stagger",
+          "wave": 0,
+          "code": "utterance_error",
+          "errors": [
+            {
+              "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+              "code": "RESOURCE_EXHAUSTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source_report_sha256": "4546c69d6d30793fcb7cc5843ab9d202da58dd0c31433377df3df74a9fb9aacf",
+      "case": "g9-verified-quiet",
+      "successful_sessions": 12,
+      "attempted_sessions": 12,
+      "all_idle": true,
+      "workload": {
+        "wav": "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\0.wav",
+        "wav_sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "wav_seconds": 6.625,
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+        "annotated_speech_start": null,
+        "annotated_speech_end": null,
+        "leading_seconds": 0.25,
+        "silence_seconds": 0.75,
+        "chunk_samples": 320,
+        "levels": [
+          2
+        ],
+        "scenarios": [
+          "stagger",
+          "churn",
+          "soak"
+        ],
+        "waves": 4,
+        "cycles": 1,
+        "warmup_sessions_per_transport": 1,
+        "soak_requested_seconds": 30.0,
+        "sample_seconds": 0.25,
+        "timeout_seconds": 120,
+        "stagger_seconds": 0.1
+      },
+      "failures": []
+    }
+  ],
+  "gateway_trace": [
+    {
+      "seconds_before_rejection": -0.459569,
+      "log": {
+        "level": "WARNING",
+        "logger": "asr_gateway.infrastructure.worker.etcd_discovery",
+        "message": "etcd discovery requires reconciliation",
+        "event": "etcd_reconciling",
+        "discovery_revision": 10,
+        "reason": "TimeoutError"
+      }
+    },
+    {
+      "seconds_before_rejection": -0.459382,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_directory",
+        "message": "discovery uncertain",
+        "event": "discovery_uncertain",
+        "discovery_revision": 10,
+        "discovery_synchronized": false,
+        "worker_count": 2,
+        "reason": "etcd_reconciling"
+      }
+    },
+    {
+      "seconds_before_rejection": -0.435122,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.runtime",
+        "message": "gateway dependency readiness changed",
+        "event": "gateway_readiness_changed",
+        "gateway_instance_id": "ebb3357c824f44b4a687772d56ffe720",
+        "ready": false,
+        "reasons": [
+          "discovery_not_synchronized",
+          "no_eligible_workers"
+        ]
+      }
+    },
+    {
+      "seconds_before_rejection": -0.165973,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_directory",
+        "message": "discovery synchronized",
+        "event": "discovery_synchronized",
+        "discovery_revision": 10,
+        "discovery_synchronized": true,
+        "worker_count": 2,
+        "reason": ""
+      }
+    },
+    {
+      "seconds_before_rejection": -0.120776,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.utterance_manager",
+        "message": "utterance speech_started",
+        "event": "speech_started",
+        "gateway_instance_id": "ebb3357c824f44b4a687772d56ffe720",
+        "session_id": "d7375e07bc3443e1be144d1c63256038",
+        "utterance_id": "0451e7922e7d4459b7c8ff24be14da27",
+        "silence_samples": 0,
+        "suppressed": false,
+        "owned_utterances": 0
+      }
+    },
+    {
+      "seconds_before_rejection": -0.120329,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_allocator",
+        "message": "worker allocation attempt",
+        "event": "worker_allocation_attempt",
+        "utterance_id": "0451e7922e7d4459b7c8ff24be14da27",
+        "attempt_id": "477dfe7b65c047b987d40873c00d1656",
+        "worker_instance_id": "diagnostic-0",
+        "attempt_number": 1,
+        "allocation_remaining_ms": 200.0000000007276,
+        "audio_forwarded": false
+      }
+    },
+    {
+      "seconds_before_rejection": -0.117357,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_allocator",
+        "message": "worker allocation accepted",
+        "event": "worker_allocation_accepted",
+        "utterance_id": "0451e7922e7d4459b7c8ff24be14da27",
+        "attempt_id": "477dfe7b65c047b987d40873c00d1656",
+        "worker_instance_id": "diagnostic-0",
+        "attempt_number": 1,
+        "allocation_remaining_ms": 200.0000000007276,
+        "audio_forwarded": false
+      }
+    },
+    {
+      "seconds_before_rejection": -0.117246,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.utterance_flow",
+        "message": "worker assignment accepted",
+        "event": "utterance_accepted",
+        "state": "active",
+        "session_id": "d7375e07bc3443e1be144d1c63256038",
+        "utterance_id": "0451e7922e7d4459b7c8ff24be14da27",
+        "attempt_id": "477dfe7b65c047b987d40873c00d1656",
+        "worker_instance_id": "diagnostic-0",
+        "finish_pending": false
+      }
+    },
+    {
+      "seconds_before_rejection": -0.013996,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.utterance_manager",
+        "message": "utterance speech_started",
+        "event": "speech_started",
+        "gateway_instance_id": "ebb3357c824f44b4a687772d56ffe720",
+        "session_id": "5441a2ddfd0a488c8334de4ce8b17ee9",
+        "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+        "silence_samples": 0,
+        "suppressed": false,
+        "owned_utterances": 0
+      }
+    },
+    {
+      "seconds_before_rejection": -0.013651,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_allocator",
+        "message": "worker allocation attempt",
+        "event": "worker_allocation_attempt",
+        "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+        "attempt_id": "0f4f7b99bb614f1a8b1ecab8b9a0bc66",
+        "worker_instance_id": "diagnostic-0",
+        "attempt_number": 1,
+        "allocation_remaining_ms": 200.0000000007276,
+        "audio_forwarded": false
+      }
+    },
+    {
+      "seconds_before_rejection": 0.0,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.worker_allocator",
+        "message": "worker allocation failed",
+        "event": "worker_allocation_failed",
+        "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+        "error_code": "RESOURCE_EXHAUSTED",
+        "attempt_id": "0f4f7b99bb614f1a8b1ecab8b9a0bc66",
+        "worker_instance_id": "diagnostic-0",
+        "attempt_number": 1,
+        "allocation_remaining_ms": 184.00000000110595,
+        "audio_forwarded": false
+      }
+    },
+    {
+      "seconds_before_rejection": 0.000108,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.utterance_manager",
+        "message": "utterance speech_ended",
+        "event": "speech_ended",
+        "gateway_instance_id": "ebb3357c824f44b4a687772d56ffe720",
+        "session_id": "5441a2ddfd0a488c8334de4ce8b17ee9",
+        "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+        "silence_samples": 0,
+        "suppressed": true,
+        "owned_utterances": 1
+      }
+    },
+    {
+      "seconds_before_rejection": 0.00014,
+      "log": {
+        "level": "INFO",
+        "logger": "asr_gateway.application.utterance_manager",
+        "message": "utterance error",
+        "event": "error",
+        "gateway_instance_id": "ebb3357c824f44b4a687772d56ffe720",
+        "session_id": "5441a2ddfd0a488c8334de4ce8b17ee9",
+        "utterance_id": "cc4f3ae15065436f95cb3008d151be13",
+        "silence_samples": 0,
+        "suppressed": true,
+        "owned_utterances": 1
+      }
+    }
+  ]
+}

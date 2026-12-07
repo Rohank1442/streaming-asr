@@ -1,0 +1,369 @@
+{
+  "kind": "independent automatic forced alignment",
+  "methodology": "The first/last nonempty word intervals define the speech span. These are automatic labels, with possible alignment error.",
+  "alignment_source": "https://github.com/Tom-Brenner/librispeech-vctk-phone-alignments",
+  "alignment_archive": "https://github.com/Tom-Brenner/librispeech-vctk-phone-alignments/releases/download/v1.0.0/LibriSpeech-aligned-test-clean.tar.gz",
+  "alignment_archive_sha256": "0b361593d13f850d5f69530d270b7ec6b5bf3fef315d68f6632e11b220d92921",
+  "clips": [
+    {
+      "wav": "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav",
+      "wav_sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+      "pcm_sha256": "2aa0a48c7e229970380a3b20853b34373fbd3067f1135a12fbbfadeddb003b9e",
+      "original_flac": "1089-134686-0002.flac",
+      "original_pcm_md5": "db78eb23f100d9ff17d7df88faf6b166",
+      "original_audio_archive": "https://www.openslr.org/resources/12/test-clean.tar.gz",
+      "pcm_identity_check": "Local PCM MD5 equals the original FLAC STREAMINFO MD5. A decoded Hugging Face LibriSpeech copy also matched the full local PCM.",
+      "alignment_member": "aligned-test-clean/1089/1089-134686.json",
+      "alignment_key": "1089-134686-0002.flac",
+      "speech_start": 0.38,
+      "speech_end": 6.15,
+      "word_intervals": [
+        {
+          "xmin": 0.38,
+          "xmax": 0.69,
+          "text": "after"
+        },
+        {
+          "xmin": 0.69,
+          "xmax": 1.05,
+          "text": "early"
+        },
+        {
+          "xmin": 1.05,
+          "xmax": 1.78,
+          "text": "nightfall"
+        },
+        {
+          "xmin": 1.78,
+          "xmax": 1.92,
+          "text": "the"
+        },
+        {
+          "xmin": 1.92,
+          "xmax": 2.16,
+          "text": "yellow"
+        },
+        {
+          "xmin": 2.16,
+          "xmax": 2.6,
+          "text": "lamps"
+        },
+        {
+          "xmin": 2.6,
+          "xmax": 2.74,
+          "text": "would"
+        },
+        {
+          "xmin": 2.74,
+          "xmax": 3.01,
+          "text": "light"
+        },
+        {
+          "xmin": 3.01,
+          "xmax": 3.27,
+          "text": "up"
+        },
+        {
+          "xmin": 3.27,
+          "xmax": 3.52,
+          "text": "here"
+        },
+        {
+          "xmin": 3.52,
+          "xmax": 3.65,
+          "text": "and"
+        },
+        {
+          "xmin": 3.65,
+          "xmax": 4.1,
+          "text": "there"
+        },
+        {
+          "xmin": 4.1,
+          "xmax": 4.21,
+          "text": "the"
+        },
+        {
+          "xmin": 4.21,
+          "xmax": 4.79,
+          "text": "squalid"
+        },
+        {
+          "xmin": 4.79,
+          "xmax": 5.31,
+          "text": "quarter"
+        },
+        {
+          "xmin": 5.31,
+          "xmax": 5.42,
+          "text": "of"
+        },
+        {
+          "xmin": 5.42,
+          "xmax": 5.5,
+          "text": "the"
+        },
+        {
+          "xmin": 5.5,
+          "xmax": 6.15,
+          "text": "brothels"
+        }
+      ]
+    },
+    {
+      "wav": "models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/1.wav",
+      "wav_sha256": "5143a6ba93c4b274e2c4ac22deb75c2c48936c853f0519add1de828b6c79cc5a",
+      "pcm_sha256": "662b170e0a2bae386343249aa9c35d5e32c931e6edef15af0ecd179c5e2ee526",
+      "original_flac": "1221-135766-0001.flac",
+      "original_pcm_md5": "fc4dc6ee326d61653ded756f335f8bad",
+      "original_audio_archive": "https://www.openslr.org/resources/12/test-clean.tar.gz",
+      "pcm_identity_check": "Local PCM MD5 equals the original FLAC STREAMINFO MD5. A decoded Hugging Face LibriSpeech copy also matched the full local PCM.",
+      "alignment_member": "aligned-test-clean/1221/1221-135766.json",
+      "alignment_key": "1221-135766-0001.flac",
+      "speech_start": 0.31,
+      "speech_end": 16.715,
+      "word_intervals": [
+        {
+          "xmin": 0.31,
+          "xmax": 0.7,
+          "text": "god"
+        },
+        {
+          "xmin": 0.7,
+          "xmax": 0.9,
+          "text": "as"
+        },
+        {
+          "xmin": 0.9,
+          "xmax": 0.95,
+          "text": "a"
+        },
+        {
+          "xmin": 0.95,
+          "xmax": 1.35,
+          "text": "direct"
+        },
+        {
+          "xmin": 1.35,
+          "xmax": 2.07,
+          "text": "consequence"
+        },
+        {
+          "xmin": 2.07,
+          "xmax": 2.22,
+          "text": "of"
+        },
+        {
+          "xmin": 2.22,
+          "xmax": 2.31,
+          "text": "the"
+        },
+        {
+          "xmin": 2.31,
+          "xmax": 2.67,
+          "text": "sin"
+        },
+        {
+          "xmin": 2.67,
+          "xmax": 2.87,
+          "text": "which"
+        },
+        {
+          "xmin": 2.87,
+          "xmax": 3.19,
+          "text": "man"
+        },
+        {
+          "xmin": 3.19,
+          "xmax": 3.45,
+          "text": "thus"
+        },
+        {
+          "xmin": 3.48,
+          "xmax": 4.02,
+          "text": "punished"
+        },
+        {
+          "xmin": 4.29,
+          "xmax": 4.47,
+          "text": "had"
+        },
+        {
+          "xmin": 4.47,
+          "xmax": 4.73,
+          "text": "given"
+        },
+        {
+          "xmin": 4.73,
+          "xmax": 4.98,
+          "text": "her"
+        },
+        {
+          "xmin": 4.98,
+          "xmax": 5.09,
+          "text": "a"
+        },
+        {
+          "xmin": 5.09,
+          "xmax": 5.5,
+          "text": "lovely"
+        },
+        {
+          "xmin": 5.5,
+          "xmax": 6.03,
+          "text": "child"
+        },
+        {
+          "xmin": 6.35,
+          "xmax": 6.52,
+          "text": "whose"
+        },
+        {
+          "xmin": 6.52,
+          "xmax": 6.96,
+          "text": "place"
+        },
+        {
+          "xmin": 6.96,
+          "xmax": 7.14,
+          "text": "was"
+        },
+        {
+          "xmin": 7.14,
+          "xmax": 7.37,
+          "text": "on"
+        },
+        {
+          "xmin": 7.37,
+          "xmax": 7.59,
+          "text": "that"
+        },
+        {
+          "xmin": 7.59,
+          "xmax": 7.97,
+          "text": "same"
+        },
+        {
+          "xmin": 7.97,
+          "xmax": 8.65,
+          "text": "dishonoured"
+        },
+        {
+          "xmin": 8.65,
+          "xmax": 9.07,
+          "text": "bosom"
+        },
+        {
+          "xmin": 9.12,
+          "xmax": 9.26,
+          "text": "to"
+        },
+        {
+          "xmin": 9.26,
+          "xmax": 9.7,
+          "text": "connect"
+        },
+        {
+          "xmin": 9.7,
+          "xmax": 9.81,
+          "text": "her"
+        },
+        {
+          "xmin": 9.81,
+          "xmax": 10.32,
+          "text": "parent"
+        },
+        {
+          "xmin": 10.65,
+          "xmax": 10.76,
+          "text": "for"
+        },
+        {
+          "xmin": 10.76,
+          "xmax": 11.05,
+          "text": "ever"
+        },
+        {
+          "xmin": 11.05,
+          "xmax": 11.26,
+          "text": "with"
+        },
+        {
+          "xmin": 11.26,
+          "xmax": 11.36,
+          "text": "the"
+        },
+        {
+          "xmin": 11.36,
+          "xmax": 11.8,
+          "text": "race"
+        },
+        {
+          "xmin": 11.83,
+          "xmax": 11.96,
+          "text": "and"
+        },
+        {
+          "xmin": 11.96,
+          "xmax": 12.51,
+          "text": "descent"
+        },
+        {
+          "xmin": 12.55,
+          "xmax": 12.74,
+          "text": "of"
+        },
+        {
+          "xmin": 12.74,
+          "xmax": 13.28,
+          "text": "mortals"
+        },
+        {
+          "xmin": 13.66,
+          "xmax": 13.8,
+          "text": "and"
+        },
+        {
+          "xmin": 13.8,
+          "xmax": 13.91,
+          "text": "to"
+        },
+        {
+          "xmin": 13.91,
+          "xmax": 14.03,
+          "text": "be"
+        },
+        {
+          "xmin": 14.03,
+          "xmax": 14.59,
+          "text": "finally"
+        },
+        {
+          "xmin": 14.59,
+          "xmax": 14.67,
+          "text": "a"
+        },
+        {
+          "xmin": 14.67,
+          "xmax": 15.21,
+          "text": "blessed"
+        },
+        {
+          "xmin": 15.21,
+          "xmax": 15.69,
+          "text": "soul"
+        },
+        {
+          "xmin": 15.69,
+          "xmax": 15.85,
+          "text": "in"
+        },
+        {
+          "xmin": 15.85,
+          "xmax": 16.715,
+          "text": "heaven"
+        }
+      ]
+    }
+  ]
+}
