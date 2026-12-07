@@ -16,7 +16,7 @@ from collections import deque
 from contextlib import AsyncExitStack, aclosing
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import httpx
 from asr_gateway.config import GatewaySettings
@@ -37,6 +37,7 @@ ENTRY = (
     "runpy.run_path(target,run_name='__main__') if target.endswith('.py') "
     "else runpy.run_module(target,run_name='__main__')"
 )
+LOG_LIMIT_BYTES = 16 * 1024 * 1024
 
 
 # Select an unused loopback port; bind races fail startup explicitly rather than killing an owner.
@@ -48,8 +49,11 @@ def free_port() -> int:
 
 class Child:
     # Retain bounded logs and the real Python PID, which may differ from a Windows venv launcher.
-    def __init__(self, label: str) -> None:
+    def __init__(self, label: str, log_path: Path | None = None) -> None:
         self.label = label
+        self.log_path = log_path
+        self.log_bytes = self.dropped_log_bytes = 0
+        self._log: BinaryIO | None = None
         self.pid: int | None = None
         self.lines: deque[str] = deque(maxlen=100)
         self.configuration: dict[str, Any] | None = None
@@ -59,23 +63,45 @@ class Child:
         environment = {
             key: value for key, value in os.environ.items() if not key.startswith("ASR_GATEWAY_")
         }
-        self.process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-c",
-            ENTRY,
-            *arguments,
-            cwd=ROOT,
-            env=environment,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
+        if self.log_path is not None:
+            self._log = self.log_path.open("xb")
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-c",
+                ENTRY,
+                *arguments,
+                cwd=ROOT,
+                env=environment,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+        except BaseException:
+            if self._log is not None:
+                self._log.close()
+            raise
         self.reader = asyncio.create_task(self.read(), name="diagnostic-child-logs")
         return self
 
-    # Consume all child logs without retaining unbounded transcript/model output.
+    # Persist bounded stdout/stderr, including JSON exception traces; retain the live tail too.
     async def read(self) -> None:
+        try:
+            await self._read()
+        finally:
+            if self._log is not None:
+                self._log.close()
+
+    # Keep reading after the disk ceiling so child pipes cannot block; expose dropped byte counts.
+    async def _read(self) -> None:
         assert self.process.stdout is not None
         while line := await self.process.stdout.readline():
+            if self._log is not None:
+                if self.log_bytes + len(line) <= LOG_LIMIT_BYTES and not self.dropped_log_bytes:
+                    self._log.write(line)
+                    self._log.flush()
+                    self.log_bytes += len(line)
+                else:
+                    self.dropped_log_bytes += len(line)
             text = line.decode(errors="replace").strip()
             self.lines.append(text)
             try:
@@ -146,6 +172,8 @@ async def run(args: argparse.Namespace) -> bool:
     }
     for profile in args.profiles.split(","):
         children: list[Child] = []
+        logs = args.output_directory / f"{profile}-logs"
+        logs.mkdir(exist_ok=False)
         owners = AsyncExitStack()
         registry = None
         live_url = None
@@ -177,7 +205,7 @@ async def run(args: argparse.Namespace) -> bool:
                 ]
                 if live_url:
                     command.extend(["--etcd-endpoint", live_url])
-                child = await Child(f"worker-{index}").start(command)
+                child = await Child(f"worker-{index}", logs / f"worker-{index}.log").start(command)
                 children.append(child)
                 metrics = f"http://127.0.0.1:{metrics_port}/metrics"
                 await wait_http(child, metrics)
@@ -206,11 +234,18 @@ async def run(args: argparse.Namespace) -> bool:
                 "vad_model_path": str(args.vad_model),
                 "log_level": "INFO",
             }
+            # Explicit experiment overrides are recorded in YAML and startup configuration.
+            for field, value in (
+                ("max_sessions", args.gateway_max_sessions),
+                ("max_vad_jobs", args.gateway_max_vad_jobs),
+            ):
+                if value is not None:
+                    config[field] = value
             if profile == "diagnostic":
                 config.update(acceptance_timeout_ms=1000, allocation_timeout_ms=2000)
             config_path = args.output_directory / f"{profile}-gateway.yaml"
             config_path.write_text(json.dumps(config, indent=2))
-            gateway = await Child("gateway").start(
+            gateway = await Child("gateway", logs / "gateway.log").start(
                 ["asr_gateway.main", "--config", str(config_path)]
             )
             children.append(gateway)
@@ -232,11 +267,12 @@ async def run(args: argparse.Namespace) -> bool:
                     *(str(p) for p in sorted(args.model_dir.glob("*.onnx"))),
                 ],
                 "notes": "Separate client, gateway and native worker processes.",
+                "log_directory": str(logs),
             }
             if live_url:
                 deployment["registered_workers"] = registrations
                 deployment["etcd_version"] = versions
-                smoke = await Child("smoke").start(
+                smoke = await Child("smoke", logs / "smoke.log").start(
                     [
                         "asr_gateway.smoke",
                         str(args.model_dir / "test_wavs" / "0.wav"),
@@ -256,7 +292,7 @@ async def run(args: argparse.Namespace) -> bool:
             manifest = args.output_directory / f"{profile}-deployment.json"
             manifest.write_text(json.dumps(deployment, default=str, indent=2))
             output = args.output_directory / f"{profile}.json"
-            benchmark = await Child("benchmark").start(
+            benchmark = await Child("benchmark", logs / "benchmark.log").start(
                 [
                     "tools/benchmark_gateway.py",
                     "--wav",
@@ -317,6 +353,15 @@ async def run(args: argparse.Namespace) -> bool:
                 await owners.aclose()
             if errors:
                 summary.setdefault("cleanup_errors", []).extend(errors)
+            summary.setdefault("logs", {})[profile] = {
+                child.label: {
+                    "path": str(child.log_path),
+                    "bytes_written": child.log_bytes,
+                    "bytes_dropped": child.dropped_log_bytes,
+                    "limit_bytes": LOG_LIMIT_BYTES,
+                }
+                for child in children
+            }
             (args.output_directory / "diagnostic-summary.json").write_text(
                 json.dumps(summary, indent=2)
             )
@@ -350,12 +395,26 @@ def main() -> None:
         help="maximum active utterances per worker, recorded in deployment settings (default: 1)",
     )
     parser.add_argument("--concurrency", default="1,2")
+    parser.add_argument(
+        "--gateway-max-sessions",
+        type=int,
+        help="override gateway session capacity for this experiment",
+    )
+    parser.add_argument(
+        "--gateway-max-vad-jobs",
+        type=int,
+        help="override gateway queued-plus-running VAD job capacity for this experiment",
+    )
     parser.add_argument("--scenarios", default="burst,stagger,churn,soak")
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)
     args = parser.parse_args()
     if args.worker_capacity < 1:
         parser.error("worker-capacity must be a positive integer")
+    for name in ("gateway_max_sessions", "gateway_max_vad_jobs"):
+        value = getattr(args, name)
+        if value is not None and value < 1:
+            parser.error(f"{name.replace('_', '-')} must be a positive integer")
     if (args.speech_start is None) != (args.speech_end is None):
         parser.error("supply both WAV-relative speech boundaries")
     if any(profile not in ("default", "diagnostic") for profile in args.profiles.split(",")):
