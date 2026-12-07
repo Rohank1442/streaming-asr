@@ -3,6 +3,7 @@
 Load one shared native recognizer, create one native stream per utterance,
 convert PCM bytes into samples, and expose feed, readiness, batch decode,
 result retrieval, finalization, and stream cleanup operations.
+Use an INT8 encoder with FP32 decoder and joiner on the CPU.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from asr_worker.recognizer import BatchRecognitionStream
 
 MODEL_FILES = (
     "tokens.txt",
-    "encoder-epoch-99-avg-1.onnx",
+    "encoder-epoch-99-avg-1.int8.onnx",
     "decoder-epoch-99-avg-1.onnx",
     "joiner-epoch-99-avg-1.onnx",
 )
