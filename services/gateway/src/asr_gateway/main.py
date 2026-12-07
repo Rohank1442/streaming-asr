@@ -10,8 +10,10 @@ import json
 import logging
 import math
 import platform
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from time import perf_counter
 
 import uvicorn
 
@@ -25,6 +27,9 @@ class JsonFormatter(logging.Formatter):
     # Render process identity and state transitions without dumping request/audio data.
     def format(self, record: logging.LogRecord) -> str:
         payload = {
+            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "monotonic_seconds": perf_counter(),
+            "process_id": record.process,
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -44,7 +49,11 @@ class JsonFormatter(logging.Formatter):
             "sample_end",
             "retained_audio_bytes",
             "aggregate_audio_bytes",
+            "requested_audio_bytes",
+            "session_audio_limit_bytes",
+            "aggregate_audio_limit_bytes",
             "vad_jobs",
+            "max_vad_jobs",
             "speech_probability",
             "thread_name",
             "attempt_id",
@@ -71,6 +80,10 @@ class JsonFormatter(logging.Formatter):
             "capacity",
             "attempt_number",
             "allocation_remaining_ms",
+            "attempt_elapsed_ms",
+            "allocation_elapsed_ms",
+            "allocation_jobs",
+            "eligible_workers",
             "audio_forwarded",
             "configuration",
             "versions",

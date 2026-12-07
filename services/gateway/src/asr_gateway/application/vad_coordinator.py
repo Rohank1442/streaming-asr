@@ -123,6 +123,15 @@ class VadCoordinator:
         self, operation: Callable[[], T], frame: VadFrame | None = None
     ) -> asyncio.Future[T]:
         if self._jobs >= self.max_jobs:
+            logger.warning(
+                "VAD submission exceeds queued/running job capacity",
+                extra={
+                    "event": "vad_capacity_exhausted",
+                    "session_id": frame.raw.account.session_id if frame is not None else None,
+                    "vad_jobs": self._jobs,
+                    "max_vad_jobs": self.max_jobs,
+                },
+            )
             raise GatewayOverloaded("VAD queued/running job capacity exceeded")
         self._jobs += 1
         timing = [monotonic(), 0.0, 0.0]

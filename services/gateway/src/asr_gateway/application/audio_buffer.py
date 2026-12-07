@@ -80,6 +80,18 @@ class AudioAccount:
             self.used_bytes + size > self.budget.session_limit
             or self.budget.used_bytes + size > self.budget.global_limit
         ):
+            logger.warning(
+                "retained PCM reservation exceeds its byte ceiling",
+                extra={
+                    "event": "audio_capacity_exhausted",
+                    "session_id": self.session_id,
+                    "retained_audio_bytes": self.used_bytes,
+                    "aggregate_audio_bytes": self.budget.used_bytes,
+                    "requested_audio_bytes": size,
+                    "session_audio_limit_bytes": self.budget.session_limit,
+                    "aggregate_audio_limit_bytes": self.budget.global_limit,
+                },
+            )
             self.log("audio_budget_exhausted", position)
             raise GatewayOverloaded("retained PCM exceeds the session or gateway byte ceiling")
         self.used_bytes += size

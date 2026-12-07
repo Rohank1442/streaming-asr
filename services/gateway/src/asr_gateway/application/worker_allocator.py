@@ -9,9 +9,9 @@ cannot authorize forwarding. Cleanup tasks remain bounded until they exit.
 import asyncio
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
-from time import monotonic
+from time import monotonic, perf_counter
 from uuid import uuid4
 
 from asr_gateway.application.worker_directory import WorkerDirectory
@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 class _Attempt:
     endpoint: WorkerEndpoint
     identity: str
+    started_at: float = field(default_factory=perf_counter, init=False)
     call: UtteranceCall | None = None
     task: asyncio.Task[AcceptedUtterance] | None = None
     abandoned: bool = False
@@ -79,6 +80,7 @@ class WorkerAllocator:
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
         started = monotonic()
+        observed_start = perf_counter()
         try:
             return await self._allocate(
                 utterance_id,
@@ -86,6 +88,20 @@ class WorkerAllocator:
                 deadline=deadline,
                 rpc_timeout_seconds=rpc_timeout_seconds,
             )
+        except (WorkerFailure, asyncio.CancelledError) as exc:
+            logger.info(
+                "worker allocation ended without handoff",
+                extra={
+                    "event": "worker_allocation_no_handoff",
+                    "utterance_id": utterance_id,
+                    "error_code": exc.code if isinstance(exc, WorkerFailure) else "CANCELLED",
+                    "reason": str(exc),
+                    "allocation_elapsed_ms": (perf_counter() - observed_start) * 1000,
+                    "allocation_jobs": self.pending_jobs,
+                    "eligible_workers": len(self.directory.eligible()),
+                },
+            )
+            raise
         finally:
             if self.metrics is not None:
                 self.metrics.observe("allocation_seconds", monotonic() - started)
@@ -182,6 +198,7 @@ class WorkerAllocator:
                     index,
                     deadline - self.directory.clock(),
                     error_code=exc.code,
+                    reason=str(exc),
                 )
                 self.directory.invalidate(endpoint)
                 if not exc.retryable:
@@ -287,6 +304,7 @@ class WorkerAllocator:
                 "worker_instance_id": owner.endpoint.instance_id,
                 "attempt_number": index + 1,
                 "allocation_remaining_ms": max(0, remaining * 1000),
+                "attempt_elapsed_ms": (perf_counter() - owner.started_at) * 1000,
                 "audio_forwarded": False,
                 **fields,
             },

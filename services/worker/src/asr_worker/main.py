@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
+from time import perf_counter
 
 from asr_worker.bootstrap import serve
 from asr_worker.config import (
@@ -26,6 +27,8 @@ class JsonFormatter(logging.Formatter):
     # so a request can be traced across worker modules.
     def format(self, record: logging.LogRecord) -> str:
         values = {
+            "monotonic_seconds": perf_counter(),
+            "process_id": record.process,
             "timestamp": self.formatTime(record),
             "level": record.levelname,
             "logger": record.name,
