@@ -1,0 +1,55 @@
+# One-worker concurrency baseline
+
+Measurements recorded 2026-12-07 for the current native gateway and worker architecture. Retain these results as the comparison point for subsequent concurrency experiments and optimizations.
+
+## Configuration
+
+Each experiment uses one worker with capacity equal to the tested concurrency, respectively 1, 2 and 4. Direct gRPC and full gateway WebSocket paths run sequentially. Each path has one warm-up session followed by one measured burst. Real etcd, Silero and Sherpa run in separate owned service processes.
+
+Every client streams the same 6.625-second `0.wav` in at most 20 ms chunks, with 250 ms leading and 750 ms trailing silence. Program duration is 7.625 seconds. Independent speech onset/end annotations are 0.38/6.15 seconds. Annotation provenance is in [the live review](GATEWAY_E2E.md).
+
+The worker uses one dedicated native executor, one native compute thread, a maximum decode batch of four and zero intentional batching delay. Capacity is an experimental admission setting. Exact configuration, versions, artifact hashes and hardware are retained in each result directory.
+
+## Recognition and latency
+
+First partial measures scheduled source speech onset to client receipt. All latencies below are milliseconds. Endpoint-to-final begins when the client receives the gateway speech-ended event, after VAD endpoint detection.
+
+| Clients | Path | Successful | First partial P50 | First partial P95 | Endpoint-to-final P50 | WER | Paced wall RTF P50 |
+|---|---|---|---:|---:|---:|---:|---:|
+| 1 | Direct | 1/1 | 2020.0 | 2020.0 | Unavailable | 22.22% | 1.005 |
+| 1 | Gateway | 1/1 | 1264.8 | 1264.8 | 30.1 | 16.67% | 1.002 |
+| 2 | Direct | 2/2 | 2009.7 | 2015.7 | Unavailable | 22.22% | 1.007 |
+| 2 | Gateway | 2/2 | 1277.1 | 1282.9 | 65.1 | 16.67% | 1.001 |
+| 4 | Direct | 4/4 | 2043.1 | 2052.5 | Unavailable | 22.22% | 1.011 |
+| 4 | Gateway | 4/4 | 1283.1 | 1293.9 | 92.5 | 16.67% | 1.000 |
+
+The direct path records its own Finish-to-final timing in the raw reports. Paced wall RTF includes waiting for streamed audio and transmitted silence. Stage timers overlap and use different start points. Their averages cannot be added to derive end-to-end latency. VAD segmentation changes recognition context between paths.
+
+## Decode and process resources
+
+CPU values are cohort-average process usage, where 100% equals one logical CPU worth of execution. RAM values are sampled peak working sets in MiB. Individual peaks can occur at different times. etcd, the generator and OS overhead are additional.
+
+| Clients | Path | Effective batch size | Decode mean, ms/call | Worker CPU | Worker RAM | Gateway CPU | Gateway RAM |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | Direct | 1.000 | 14.44 | 11.8% | 195.1 | Unobserved | Unobserved |
+| 1 | Gateway | 1.000 | 14.14 | 6.1% | 195.1 | 2.8% | 104.3 |
+| 2 | Direct | 1.000 | 15.94 | 23.0% | 196.2 | Unobserved | Unobserved |
+| 2 | Gateway | 1.024 | 15.17 | 16.4% | 199.6 | 14.4% | 104.7 |
+| 4 | Direct | 2.000 | 21.24 | 30.9% | 206.9 | Unobserved | Unobserved |
+| 4 | Gateway | 1.500 | 17.59 | 26.3% | 209.5 | 19.6% | 104.9 |
+
+In the four-client gateway experiment both processes contribute to serving the same clients. Their approximate combined average is 45.9% of one logical CPU. Adding their individual RAM peaks gives 314.4 MiB, which is an approximate sum of peaks.
+
+## Outcomes and limits
+
+All measured sessions succeeded and every cohort returned to its idle cleanup baseline. Through the gateway, first-partial P50 rose by 18.3 ms from one to four clients. Endpoint-to-final P50 rose from 30.1 ms to 92.5 ms. Effective batching increased while WER stayed constant on this reference clip.
+
+These are short single-clip cohorts with only 1/2/4 first-partial samples. Their P95 values have limited statistical support. Sustainable capacity, long-duration reliability and a 10k-user deployment remain unmeasured. The candidate 300 ms first-partial target remains unmet. Generator pacing warnings and detailed queue observations are preserved in the raw files.
+
+## Saved source results
+
+- [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
+- [Two clients, capacity two](../outputs/gateway/baseline-2clients-1worker/default.json).
+- [Four clients, capacity four](../outputs/gateway/baseline-4clients-1worker/default.json).
+
+Each directory also contains deployment settings, gateway configuration, smoke output and the shutdown summary. Preserve those alongside `default.json`. Measurement definitions are in [GATEWAY_BENCHMARK.md](GATEWAY_BENCHMARK.md).
