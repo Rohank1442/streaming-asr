@@ -46,6 +46,29 @@ All measured sessions succeeded and every cohort returned to its idle cleanup ba
 
 These are short single-clip cohorts with only 1/2/4 first-partial samples. Their P95 values have limited statistical support. Sustainable capacity, long-duration reliability and a 10k-user deployment remain unmeasured. The candidate 300 ms first-partial target remains unmet. Generator pacing warnings and detailed queue observations are preserved in the raw files.
 
+## Longer four-client run and eight-client burst
+
+These subsequent measurements use the same clip and model settings. The longer run repeats the clip nine times per connection, totaling 66.625 seconds. The eight-client experiment is a short burst with worker capacity eight and maximum decode batch four.
+
+| Run | Path | Successful | First partial P50, ms | First partial P95, ms | Endpoint-to-final P95, ms | WER | Paced wall RTF P50 | Effective batch |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| sustained-4clients-1worker | gateway | 4/4 | 1277.1 | 1288.1 | 139.9 | 16.67% | 1.000 | 1.542 |
+| baseline-8clients-1worker | direct | 8/8 | 2044.2 | 2058.4 | Unavailable | 22.22% | 1.019 | 2.941 |
+| baseline-8clients-1worker | gateway | 8/8 | 1305.4 | 1334.6 | 167.0 | 16.67% | 1.001 | 2.710 |
+
+| Run | Path | Worker CPU | Worker RAM, MiB | Gateway CPU | Gateway RAM, MiB | Chunks over 20 ms late | Maximum lateness, ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| sustained-4clients-1worker | gateway | 26.2% | 210.0 | 21.3% | 106.6 | 205 | 29.0 |
+| baseline-8clients-1worker | direct | 49.2% | 217.1 | Unobserved | Unobserved | 122 | 211.7 |
+| baseline-8clients-1worker | gateway | 50.3% | 216.3 | 42.0% | 106.1 | 50 | 28.0 |
+
+All measured sessions succeeded and cleanup reached idle baseline. The longer gateway run produced 36 finals. Eight-client gateway worker and gateway CPU averaged about 50.3% and 42.0% respectively, totaling approximately 92.3% on the one-logical-CPU scale. Memory values remain separate sampled process peaks.
+
+These experiments expand concurrency coverage using the same recording. Broader input coverage across speakers, recording durations, pauses and acoustic conditions is still needed. First-partial timing remains one measurement per connection. Late sends remain visible because they distort the offered load.
+
+- [sustained-4clients-1worker](../outputs/gateway/sustained-4clients-1worker/default.json). Result JSON SHA-256 is 4a69208362f4a6bd8d496490a5f88c8b4bda3080f0d29c5b62b2088daed80e0a.
+- [baseline-8clients-1worker](../outputs/gateway/baseline-8clients-1worker/default.json). Result JSON SHA-256 is e5a383a6d835d9d23a42e10b11e19a1cd040d9dcbead5918543d3cfc0f5a2389.
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
