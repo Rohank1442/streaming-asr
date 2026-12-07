@@ -103,6 +103,32 @@ The second recording produced lower WER and first-partial latency on this run. D
 - [sustained-8clients-1worker](../outputs/gateway/sustained-8clients-1worker/default.json). JSON SHA-256 is eecc07d99ff0d1441b480c49e7241743d1d616ee664084829891532f2ef05f7e.
 - [baseline-8clients-clip1](../outputs/gateway/baseline-8clients-clip1/default.json). JSON SHA-256 is 6fba201bb37f21e1a1af0c8b911b044e1005497b8d1106bdc775cd893c320ffb.
 
+## Sixteen-client burst
+
+Recorded 2026-12-07 with one worker, capacity sixteen and maximum decode batch four. All sixteen clients replay 0.wav once through the gateway with the same independent speech boundaries and one warm-up session.
+
+| Measurement | Result |
+|---|---:|
+| Successful sessions | 16/16 |
+| First-partial P50 / P95 | 1334.2 / 1396.0 ms |
+| Endpoint-to-final P95 | 304.2 ms |
+| WER | 16.67% |
+| Paced wall RTF P50 | 1.002 |
+| Effective batch size | 3.20 |
+| Mean decode execution | 27.56 ms/call |
+| Mean worker ready-queue wait | 42.30 ms |
+| Worker / gateway average CPU, one-logical-CPU scale | 69.3% / 61.4% |
+| Combined average CPU, same scale | 130.8% |
+| Worker / gateway peak sampled RAM | 226.5 / 107.5 MiB |
+| Chunks sent over 20 ms late | 101 |
+| Maximum send lateness | 30.1 ms |
+| Session and utterance failures | Zero |
+| Cleanup baseline | Passed |
+
+Sampled worker ready-queue depth peaked at ten, pending worker PCM at 45,568 bytes, retained gateway PCM at 130,944 bytes and VAD queue depth at sixteen. Each returned to zero. Greater batching and increased queue wait warrant a longer sixteen-client run before inferring sustainable capacity. Combined CPU is about 1.31 logical CPUs worth of average execution. It excludes etcd, the generator and OS overhead.
+
+First-partial observations cover the first partial per connection and latency tails remain based on sixteen samples. Memory values are individual process peaks. Raw outcomes, timings, pacing warnings, settings and queue samples are retained in [the sixteen-client result](../outputs/gateway/baseline-16clients-1worker/default.json).
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
