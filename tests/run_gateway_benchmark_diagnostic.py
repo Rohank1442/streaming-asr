@@ -1,9 +1,9 @@
-"""Run isolated native benchmark processes against a SIMULATED registry, never live-etcd evidence.
+"""Run native gateway benchmarks with a simulated peer or a private real etcd.
 
 This explicit test harness owns its child processes and an HTTP wire peer. It
-records separate default and diagnostic configurations without changing serving
-source. Only confirmed child PIDs are terminated, after idle checks whenever
-possible. Forced idle termination does not prove graceful server shutdown.
+records the registry kind, releases and separate deadline profiles. Passing
+--etcd-bin additionally exercises actual registration, discovery, the public
+WAV smoke client and lease expiry. Only owned children are stopped.
 """
 
 import argparse
@@ -13,13 +13,17 @@ import os
 import socket
 import sys
 from collections import deque
+from contextlib import AsyncExitStack, aclosing
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import httpx
+from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
+from asr_gateway.infrastructure.worker.etcd_discovery import EtcdDiscovery
 from asr_worker.config import WorkerSettings
+from gateway_live_etcd import local_etcd
 from gateway_network_fixture import RegistryPeer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,22 +120,50 @@ async def wait_http(child: Child, url: str, *, ready: bool = False) -> None:
             await asyncio.sleep(0.05)
 
 
-# Keep default and diagnostic datasets separate; preserve nonzero generator outcomes as evidence.
-async def run(args: argparse.Namespace) -> None:
+# Verify the individual registrations through the real range/watch path, including lease expiry.
+async def wait_members(url: str, addresses: set[str]) -> list[dict[str, str]]:
+    settings = GatewaySettings(etcd_endpoint=url)
+    async with asyncio.timeout(20), httpx.AsyncClient(base_url=url, trust_env=False) as client:
+        async with aclosing(EtcdDiscovery(client, settings).snapshots()) as views:
+            async for view in views:
+                if (
+                    view.synchronized
+                    and len(view.workers) == len(addresses)
+                    and {worker.address for worker in view.workers} == addresses
+                ):
+                    return [asdict(worker) for worker in view.workers]
+    raise RuntimeError("registry watch ended before expected membership was observed")
+
+
+# Keep profiles separate and propagate unsuccessful benchmark or cleanup results to the shell.
+async def run(args: argparse.Namespace) -> bool:
     args.output_directory.mkdir(parents=True, exist_ok=True)
-    summary = {
-        "evidence_kind": "simulated_registry",
+    kind = "live_etcd" if args.etcd_bin else "simulated_registry"
+    summary: dict[str, Any] = {
+        "evidence_kind": kind,
         "reports": [],
-        "limitations": ["not live etcd", "idle child termination is not graceful drain evidence"],
+        "limitations": ["idle child termination is not graceful drain evidence"],
     }
     for profile in args.profiles.split(","):
         children: list[Child] = []
+        owners = AsyncExitStack()
         registry = None
+        live_url = None
+        registrations = None
         try:
+            if args.etcd_bin:
+                live_url, versions = await owners.enter_async_context(local_etcd(args.etcd_bin))
+                summary["etcd_version"] = versions
             workers, endpoints = [], []
             for index in range(args.workers):
                 port, metrics_port = free_port(), free_port()
-                settings = WorkerSettings(args.model_dir, port=port, metrics_port=metrics_port)
+                settings = WorkerSettings(
+                    args.model_dir,
+                    port=port,
+                    metrics_port=metrics_port,
+                    etcd_endpoint=live_url,
+                    capacity=args.worker_capacity,
+                )
                 command = [
                     "asr_worker.main",
                     "--model-dir",
@@ -140,7 +172,11 @@ async def run(args: argparse.Namespace) -> None:
                     str(port),
                     "--metrics-port",
                     str(metrics_port),
+                    "--capacity",
+                    str(settings.capacity),
                 ]
+                if live_url:
+                    command.extend(["--etcd-endpoint", live_url])
                 child = await Child(f"worker-{index}").start(command)
                 children.append(child)
                 metrics = f"http://127.0.0.1:{metrics_port}/metrics"
@@ -156,12 +192,17 @@ async def run(args: argparse.Namespace) -> None:
                         "command": command,
                     }
                 )
-            registry = await RegistryPeer(endpoints).start()
+            if live_url:
+                registry_url = live_url
+                registrations = await wait_members(live_url, {ep.address for ep in endpoints})
+            else:
+                registry = await RegistryPeer(endpoints).start()
+                registry_url = registry.url
             port = free_port()
             config = {
                 "host": "127.0.0.1",
                 "port": port,
-                "etcd_endpoint": registry.url,
+                "etcd_endpoint": registry_url,
                 "vad_model_path": str(args.vad_model),
                 "log_level": "INFO",
             }
@@ -175,9 +216,9 @@ async def run(args: argparse.Namespace) -> None:
             children.append(gateway)
             await wait_http(gateway, f"http://127.0.0.1:{port}/health/ready", ready=True)
             deployment = {
-                "evidence_kind": "simulated_registry",
+                "evidence_kind": kind,
                 "profile": profile,
-                "etcd_endpoint": registry.url,
+                "etcd_endpoint": registry_url,
                 "gateway": {
                     "url": f"ws://127.0.0.1:{port}/v1/asr/stream",
                     "pid": gateway.pid,
@@ -190,8 +231,28 @@ async def run(args: argparse.Namespace) -> None:
                     str(args.model_dir / "tokens.txt"),
                     *(str(p) for p in sorted(args.model_dir.glob("*.onnx"))),
                 ],
-                "notes": "Separate client/gateway/worker processes; simulated HTTP registry.",
+                "notes": "Separate client, gateway and native worker processes.",
             }
+            if live_url:
+                deployment["registered_workers"] = registrations
+                deployment["etcd_version"] = versions
+                smoke = await Child("smoke").start(
+                    [
+                        "asr_gateway.smoke",
+                        str(args.model_dir / "test_wavs" / "0.wav"),
+                        "--url",
+                        deployment["gateway"]["url"],
+                        "--expect-contains",
+                        "yellow lamps",
+                        "--json-out",
+                        str(args.output_directory / f"{profile}-smoke.json"),
+                    ]
+                )
+                children.append(smoke)
+                async with asyncio.timeout(100):
+                    if await smoke.process.wait():
+                        await smoke.reader
+                        raise RuntimeError("public WAV smoke failed: " + "\n".join(smoke.lines))
             manifest = args.output_directory / f"{profile}-deployment.json"
             manifest.write_text(json.dumps(deployment, default=str, indent=2))
             output = args.output_directory / f"{profile}.json"
@@ -199,7 +260,7 @@ async def run(args: argparse.Namespace) -> None:
                 [
                     "tools/benchmark_gateway.py",
                     "--wav",
-                    str(args.model_dir / "test_wavs" / "0.wav"),
+                    str(args.wav or args.model_dir / "test_wavs" / "0.wav"),
                     "--deployment",
                     str(manifest),
                     "--output",
@@ -208,10 +269,24 @@ async def run(args: argparse.Namespace) -> None:
                     args.concurrency,
                     "--scenarios",
                     args.scenarios,
+                    "--transport",
+                    args.transport,
+                    "--waves",
+                    str(args.waves),
                     "--soak-seconds",
                     str(args.soak_seconds),
                     "--warmup",
                     str(args.warmup),
+                    *(
+                        [
+                            "--speech-start",
+                            str(args.speech_start),
+                            "--speech-end",
+                            str(args.speech_end),
+                        ]
+                        if args.speech_start is not None
+                        else []
+                    ),
                 ]
             )
             children.append(benchmark)
@@ -222,18 +297,32 @@ async def run(args: argparse.Namespace) -> None:
                 {"profile": profile, "exit_code": code, "report": str(output)}
             )
             print(f"{profile}: generator exit={code}; {output}", flush=True)
+        except Exception as exc:
+            summary["error"] = f"{type(exc).__name__}: {exc}"
+            raise
         finally:
             results = await asyncio.gather(
                 *(child.close() for child in reversed(children)), return_exceptions=True
             )
             errors = [str(result) for result in results if isinstance(result, BaseException)]
+            try:
+                if registry is not None:
+                    await registry.aclose()
+                if live_url:
+                    await wait_members(live_url, set())
+                    summary.setdefault("empty_registry_after_shutdown", []).append(profile)
+            except Exception as exc:
+                errors.append(f"{type(exc).__name__}: {exc}")
+            finally:
+                await owners.aclose()
             if errors:
-                summary["cleanup_errors"] = errors
-            if registry is not None:
-                await registry.aclose()
+                summary.setdefault("cleanup_errors", []).extend(errors)
             (args.output_directory / "diagnostic-summary.json").write_text(
                 json.dumps(summary, indent=2)
             )
+    return not summary.get("cleanup_errors") and all(
+        r["exit_code"] == 0 for r in summary["reports"]
+    )
 
 
 # Provide an explicit opt-in diagnostic harness, separate from the real-deployment benchmark CLI.
@@ -242,16 +331,36 @@ def main() -> None:
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--vad-model", required=True, type=Path)
     parser.add_argument("--output-directory", required=True, type=Path)
+    parser.add_argument(
+        "--etcd-bin", type=Path, help="start this real etcd on private loopback ports"
+    )
+    parser.add_argument("--wav", type=Path, help="benchmark WAV (public smoke always uses 0.wav)")
+    parser.add_argument(
+        "--speech-start", type=float, help="independent WAV-relative onset in seconds"
+    )
+    parser.add_argument("--speech-end", type=float, help="independent WAV-relative end in seconds")
+    parser.add_argument("--transport", choices=("gateway", "direct", "compare"), default="compare")
+    parser.add_argument("--waves", type=int, choices=range(1, 101), default=2)
     parser.add_argument("--profiles", default="default,diagnostic")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=2)
+    parser.add_argument(
+        "--worker-capacity",
+        type=int,
+        default=1,
+        help="maximum active utterances per worker, recorded in deployment settings (default: 1)",
+    )
     parser.add_argument("--concurrency", default="1,2")
     parser.add_argument("--scenarios", default="burst,stagger,churn,soak")
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)
     args = parser.parse_args()
+    if args.worker_capacity < 1:
+        parser.error("worker-capacity must be a positive integer")
+    if (args.speech_start is None) != (args.speech_end is None):
+        parser.error("supply both WAV-relative speech boundaries")
     if any(profile not in ("default", "diagnostic") for profile in args.profiles.split(",")):
         parser.error("profiles must be default and/or diagnostic")
-    asyncio.run(run(args))
+    raise SystemExit(0 if asyncio.run(run(args)) else 1)
 
 
 if __name__ == "__main__":
