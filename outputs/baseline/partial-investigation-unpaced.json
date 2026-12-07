@@ -1,0 +1,71 @@
+{
+  "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+  "provider": "cpu",
+  "num_threads": 1,
+  "chunk_ms": 20,
+  "paced": false,
+  "audio_duration_seconds": 6.625,
+  "model_load_seconds": 1.6052,
+  "first_partial_seconds": 0.0974,
+  "partial_event_count": 13,
+  "finalization_seconds": 0.0286,
+  "total_seconds": 0.329,
+  "real_time_factor": 0.0497,
+  "partials": [
+    {
+      "time_seconds": 0.0974,
+      "text": "THE YE"
+    },
+    {
+      "time_seconds": 0.1126,
+      "text": "THE YELLOW LA"
+    },
+    {
+      "time_seconds": 0.1276,
+      "text": "THE YELLOW LAMPS"
+    },
+    {
+      "time_seconds": 0.1429,
+      "text": "THE YELLOW LAMPS WOULD LIGHT"
+    },
+    {
+      "time_seconds": 0.1589,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP"
+    },
+    {
+      "time_seconds": 0.1735,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE"
+    },
+    {
+      "time_seconds": 0.1886,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"
+    },
+    {
+      "time_seconds": 0.2182,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUA"
+    },
+    {
+      "time_seconds": 0.2331,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID"
+    },
+    {
+      "time_seconds": 0.2487,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER"
+    },
+    {
+      "time_seconds": 0.2666,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE"
+    },
+    {
+      "time_seconds": 0.283,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRA"
+    },
+    {
+      "time_seconds": 0.2999,
+      "text": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRAFFLEL"
+    }
+  ],
+  "final_transcript": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRAFFLELS",
+  "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "word_error_rate": 0.2222
+}

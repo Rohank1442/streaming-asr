@@ -38,7 +38,7 @@ class SherpaRecognizer:
             encoder=str(encoder),
             decoder=str(decoder),
             joiner=str(joiner),
-            num_threads=1,
+            num_threads=2,
             sample_rate=SAMPLE_RATE_HZ,
             feature_dim=80,
             enable_endpoint_detection=False,

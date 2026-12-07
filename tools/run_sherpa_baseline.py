@@ -38,7 +38,7 @@ def load_recognizer(model_dir: Path) -> sherpa_onnx.OnlineRecognizer:
         encoder=str(paths["encoder-epoch-99-avg-1.onnx"]),
         decoder=str(paths["decoder-epoch-99-avg-1.onnx"]),
         joiner=str(paths["joiner-epoch-99-avg-1.onnx"]),
-        num_threads=1,
+        num_threads=2,
         sample_rate=SAMPLE_RATE,
         feature_dim=80,
         enable_endpoint_detection=False,
@@ -128,7 +128,7 @@ def run(model_dir: Path, wav_path: Path, chunk_ms: int, paced: bool) -> dict[str
     report: dict[str, object] = {
         "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
         "provider": "cpu",
-        "num_threads": 1,
+        "num_threads": 2,
         "chunk_ms": chunk_ms,
         "paced": paced,
         "audio_duration_seconds": round(duration_seconds, 4),
