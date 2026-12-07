@@ -129,6 +129,39 @@ Sampled worker ready-queue depth peaked at ten, pending worker PCM at 45,568 byt
 
 First-partial observations cover the first partial per connection and latency tails remain based on sixteen samples. Memory values are individual process peaks. Raw outcomes, timings, pacing warnings, settings and queue samples are retained in [the sixteen-client result](../outputs/gateway/baseline-16clients-1worker/default.json).
 
+## Sustained sixteen-client comparison across one and two workers
+
+Recorded 2026-12-07 with sixteen gateway connections, nine repetitions of 0.wav per connection and 66.625 seconds of input. Both deployments have total admission capacity sixteen. The first uses one worker at capacity sixteen. The second uses two workers at capacity eight each. Maximum batch size remains four per worker.
+
+| Measurement | One worker | Two workers |
+|---|---:|---:|
+| Fully successful sessions | 0/16 | 16/16 |
+| Actual final transcripts in session rows | 113/144 attempted utterances | 144/144 attempted utterances |
+| Utterance errors | 15 RESOURCE_EXHAUSTED, 16 UNAVAILABLE | Zero |
+| First-partial P50 / P95 among fully successful sessions | Unavailable | 1343.5 / 1367.5 ms |
+| Endpoint-to-final P95 among fully successful sessions | Unavailable | 333.5 ms |
+| WER among fully successful sessions | Unavailable | 16.67% |
+| Paced wall RTF P50 among fully successful sessions | Unavailable | 1.000 |
+| Combined process CPU, one-logical-CPU scale | 155.2% | 174.2% |
+| Sum of process RAM peaks | 340.5 MiB | 544.6 MiB |
+| Effective batch size by worker | 3.182 | 2.649 / 2.640 |
+| Mean ready-queue wait by worker | 45.86 ms | 14.12 / 14.00 ms |
+| Mean decode execution by worker | 33.48 ms | 29.53 / 29.39 ms |
+| Generator chunks over 20 ms late | 795 | 798 |
+| Maximum generator lateness | 30.6 ms | 30.0 ms |
+| Cleanup baseline | Passed | Passed |
+
+The report status completed means the requested workload ran to completion. Its one-worker exit code is one because measured sessions contained errors. Every connection had at least one failed utterance, so zero sessions qualified for the successful-session summary. The session rows nevertheless preserve 113 final transcripts. The summary successful_final_transcripts field is zero because it counts finals only from fully successful sessions. Successful-session WER and latency fields are absent for the same reason.
+
+The gateway counted 144 speech starts in each experiment. In the failing run, 128 allocation attempts were accepted and fifteen accepted RPCs ended RESOURCE_EXHAUSTED. Another sixteen utterances ended UNAVAILABLE without corresponding allocation attempts. This places the resource errors after acceptance. Aggregate evidence supports investigating buffered audio and eligibility during subsequent speech onsets. Error messages and per-attempt runtime traces are needed to establish the exact causes.
+
+Pending worker audio peaked at 458,112 aggregate bytes in the one-worker run. In the two-worker run, the individual peaks were 26,240 and 18,560 bytes. Those two peaks may occur at different times. All sampled buffers and queues returned to zero. The one-worker outcome demonstrates that success in the earlier short burst did not establish successful repeated operation under this workload.
+
+The second worker adds an independent recognizer and inference executor. In this paired setup it completed all utterances with less average per-worker queue waiting, at higher CPU and memory cost. These are sequential experiments on one machine using one repeatedly synchronized source clip. They do not establish a universal per-worker capacity or isolate a causal performance effect from run-to-run variation.
+
+- [sustained-16clients-1worker](../outputs/gateway/sustained-16clients-1worker/default.json). JSON SHA-256 is 7c9e5c380a84479e4f0e47b3df83412062618da3651116aa313d1af7332d0387.
+- [sustained-16clients-2workers](../outputs/gateway/sustained-16clients-2workers/default.json). JSON SHA-256 is a9f0839699bbea1f672009895b9235888684fd15373d75d7c7f4547a5b111ff8.
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
