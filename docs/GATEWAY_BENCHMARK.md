@@ -1,6 +1,8 @@
 # G9: Gateway load generation and baseline evidence
 
-G9 adds a standalone asyncio benchmark against deployed services. It measures the same source program over direct worker gRPC and the gateway WebSocket path, preserving failures and cleanup evidence. Serving code, worker admission, queue limits and deadline defaults are unchanged. A completed run means the requested cohorts ran; it does not establish the system exit gate, sustainable capacity or the candidate 300 ms P95 target.
+G9 adds a standalone asyncio benchmark against deployed services. It measures the same source program over direct worker gRPC and the gateway WebSocket path, preserving failures and cleanup evidence. The original G9 tooling addition preserved serving behavior and default limits. The subsequent discovery correction is documented in the live review. A completed run means the requested cohorts ran; it does not establish the system exit gate, sustainable capacity or the candidate 300 ms P95 target.
+
+The [live local review](GATEWAY_E2E.md) updates the initial diagnostic results below with real etcd, the discovery fix and annotation provenance.
 
 ## Reproduce against real services
 
@@ -76,7 +78,7 @@ Warm-up is excluded from measured counter deltas and latency rows. Programs, set
 
 ## Native diagnostic harness
 
-`tests/run_gateway_benchmark_diagnostic.py` is explicitly test-only. It launches separate actual generator, gateway and native worker processes with a simulated etcd HTTP wire peer. There is no fake-discovery option in the production benchmark CLI or serving startup. The harness distinguishes this evidence with `evidence_kind: simulated_registry`.
+`tests/run_gateway_benchmark_diagnostic.py` is explicitly test-only. It launches separate generator, gateway and native worker processes. Its default uses a simulated etcd HTTP peer. Passing `--etcd-bin` starts a private real etcd, verifies registration, runs the public WAV smoke client and checks lease removal after stopping the owned workers. There is no fake-discovery option in the production benchmark CLI or serving startup. The harness distinguishes this evidence with `evidence_kind: simulated_registry`.
 
 ```powershell
 & .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/g9-local --profiles default,diagnostic --workers 2 --concurrency 1,2 --scenarios burst,stagger,churn,soak --soak-seconds 8 --warmup 1
@@ -122,7 +124,7 @@ Pacing exceeded 20 ms on some chunks: the broad default matrix recorded 47 late 
 
 Unit/integration checks cover exact sample reconstruction, annotation validation, absolute pacing without drift, weighted WER, percentile/bucket semantics, counter resets, queue slopes, protocol failure recording, all workload profiles, direct/WebSocket comparison and physical cleanup. Tests use deterministic adapters to exercise serving components, not to establish native performance. The diagnostic harness supplies separate native-process measurements.
 
-The exit gate still requires real-etcd registration/discovery tests, representative longer annotated workloads with adequate generator headroom, and reviewed results. The local etcd health probe still timed out. Complete local evidence does not replace absent infrastructure or sufficient tail-latency sample sizes. No optimization or capacity/default timeout change is authorized by a successful benchmark invocation.
+At this initial measurement point, local etcd was unavailable and source speech boundaries were absent. The [subsequent live review](GATEWAY_E2E.md) records passing registration/discovery tests and independent forced-alignment boundaries for two clips. Larger workloads and generator headroom remain required for deployment capacity and latency conclusions.
 
 Final verification recorded 2026-12-05:
 
@@ -181,5 +183,5 @@ git add -- AGENTS.md README.md docs/ARCHITECTURE.md docs/STAGES.md docs/IMPLEMEN
 git commit -m "docs(gateway): document G9 measurements and pending exit gate"
 ```
 
-Next: validate real etcd and review admission/freshness failures, pacing fidelity and representative annotated workloads. Optimization requires a separate approved change after that review.
+Continue with the [live local review and reproduction commands](GATEWAY_E2E.md). Optimization requires an approved change supported by measurements.
 
