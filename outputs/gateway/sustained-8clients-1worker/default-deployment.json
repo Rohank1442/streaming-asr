@@ -1,0 +1,128 @@
+{
+  "evidence_kind": "live_etcd",
+  "profile": "default",
+  "etcd_endpoint": "http://127.0.0.1:62541",
+  "gateway": {
+    "url": "ws://127.0.0.1:62556/v1/asr/stream",
+    "pid": 5500,
+    "metrics_url": "http://127.0.0.1:62556/metrics",
+    "settings": {
+      "host": "127.0.0.1",
+      "port": 62556,
+      "log_level": "INFO",
+      "sample_rate_hz": 16000,
+      "channels": 1,
+      "encoding": "pcm_s16le",
+      "client_chunk_samples": 320,
+      "vad_frame_samples": 512,
+      "vad_threads": 2,
+      "vad_intra_op_threads": 1,
+      "vad_inter_op_threads": 1,
+      "max_vad_jobs": 32,
+      "max_vad_operations_per_session": 1,
+      "vad_model_path": "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+      "onset_probability": 0.5,
+      "offset_probability": 0.35,
+      "onset_frames": 1,
+      "pre_roll_ms": 200,
+      "endpoint_silence_ms": 500,
+      "max_sessions": 32,
+      "max_outstanding_utterances_per_session": 2,
+      "max_terminal_utterances": 64,
+      "max_session_audio_bytes": 32000,
+      "max_pending_audio_bytes": 1024000,
+      "max_worker_entries": 32,
+      "max_worker_channels": 32,
+      "max_status_polls": 8,
+      "max_allocation_jobs": 64,
+      "discovery_request_seconds": 1.0,
+      "discovery_watch_seconds": 5.0,
+      "discovery_retry_seconds": 0.25,
+      "max_discovery_response_bytes": 262144,
+      "observability_interval_seconds": 0.25,
+      "status_poll_ms": 500,
+      "status_rpc_timeout_ms": 300,
+      "status_max_age_ms": 1500,
+      "acceptance_timeout_ms": 100,
+      "allocation_timeout_ms": 200,
+      "max_allocation_retries": 2,
+      "max_outbound_messages": 64,
+      "max_outbound_bytes": 262144,
+      "max_control_bytes": 4096,
+      "max_inbound_messages": 4,
+      "initialization_seconds": 5.0,
+      "websocket_write_seconds": 2.0,
+      "worker_write_seconds": 2.0,
+      "shutdown_grace_seconds": 30.0,
+      "inactivity_seconds": 5.0,
+      "finalization_seconds": 2.0,
+      "max_utterance_seconds": 60.0,
+      "etcd_endpoint": "http://127.0.0.1:62541",
+      "discovery_prefix": "/streaming-asr/v1/workers/"
+    }
+  },
+  "workers": [
+    {
+      "address": "127.0.0.1:62545",
+      "pid": 7152,
+      "metrics_url": "http://127.0.0.1:62546/metrics",
+      "settings": {
+        "model_dir": "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+        "port": 62545,
+        "capacity": 8,
+        "max_audio_seconds": 60,
+        "inactivity_seconds": 5.0,
+        "finalization_seconds": 2.0,
+        "shutdown_grace_seconds": 30.0,
+        "max_pending_audio_ms": 1000,
+        "batch_policy": {
+          "max_batch_size": 4,
+          "batch_wait_ms": 0.0
+        },
+        "bind_host": "127.0.0.1",
+        "advertise_address": null,
+        "etcd_endpoint": "http://127.0.0.1:62541",
+        "etcd_lease_ttl_seconds": 5,
+        "etcd_renew_interval_seconds": 1.0,
+        "etcd_request_timeout_seconds": 1.0,
+        "watchdog_interval_seconds": 0.25,
+        "inference_stall_seconds": 2.0,
+        "metrics_port": 62546
+      },
+      "command": [
+        "asr_worker.main",
+        "--model-dir",
+        "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+        "--port",
+        "62545",
+        "--metrics-port",
+        "62546",
+        "--capacity",
+        "8",
+        "--etcd-endpoint",
+        "http://127.0.0.1:62541"
+      ]
+    }
+  ],
+  "artifacts": [
+    "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\tokens.txt",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\decoder-epoch-99-avg-1.int8.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\decoder-epoch-99-avg-1.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\encoder-epoch-99-avg-1.int8.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\encoder-epoch-99-avg-1.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\encoder-verified.onnx",
+    "models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\joiner-epoch-99-avg-1.onnx"
+  ],
+  "notes": "Separate client, gateway and native worker processes.",
+  "registered_workers": [
+    {
+      "instance_id": "7c61382484a24b32b348ada3c7e05f2f",
+      "address": "127.0.0.1:62545"
+    }
+  ],
+  "etcd_version": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  }
+}

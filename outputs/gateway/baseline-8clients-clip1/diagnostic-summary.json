@@ -1,0 +1,20 @@
+{
+  "evidence_kind": "live_etcd",
+  "reports": [
+    {
+      "profile": "default",
+      "exit_code": 0,
+      "report": "outputs\\gateway\\baseline-8clients-clip1\\default.json"
+    }
+  ],
+  "limitations": [
+    "idle child termination is not graceful drain evidence"
+  ],
+  "etcd_version": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  },
+  "empty_registry_after_shutdown": [
+    "default"
+  ]
+}
