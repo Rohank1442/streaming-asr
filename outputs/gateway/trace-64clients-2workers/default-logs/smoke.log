@@ -1,0 +1,23 @@
+{"diagnostic_child_pid": 10652}
+{"type": "session_started", "session_id": "f3c996793b204c40bdf50a2511a1d9f6"}
+{"type": "speech_started", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 0, "text": "LY"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 1, "text": "LY NIGHTFA"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 2, "text": "LY NIGHTFALL THE"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 3, "text": "LY NIGHTFALL THE YELLOW"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 4, "text": "LY NIGHTFALL THE YELLOW LAMPS"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 5, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 6, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 7, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 8, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 9, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 10, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 11, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 12, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUAR"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 13, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 14, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRO"}
+{"type": "partial", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 15, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROFFAL"}
+{"type": "speech_ended", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4"}
+{"type": "final", "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "utterance_id": "c6d828e0d75b468aa59c36964b0176a4", "result_sequence": 16, "text": "LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROFFALS"}
+{"type": "session_ended", "session_id": "f3c996793b204c40bdf50a2511a1d9f6"}
+{"samples": 106000, "chunks": 332, "partials": 16, "finals": ["LY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROFFALS"], "session_id": "f3c996793b204c40bdf50a2511a1d9f6", "session_ended": true}

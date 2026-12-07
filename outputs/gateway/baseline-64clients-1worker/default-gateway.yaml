@@ -1,0 +1,9 @@
+{
+  "host": "127.0.0.1",
+  "port": 60530,
+  "etcd_endpoint": "http://127.0.0.1:60515",
+  "vad_model_path": "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+  "log_level": "INFO",
+  "max_sessions": 64,
+  "max_vad_jobs": 64
+}

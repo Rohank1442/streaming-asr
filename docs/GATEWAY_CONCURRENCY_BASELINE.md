@@ -209,6 +209,40 @@ Only client error codes and the final session message survive in the current rep
 - [baseline-64clients-1worker](../outputs/gateway/baseline-64clients-1worker/default.json). JSON SHA-256 is dfc0ea7460c075abd717f55d842362ea476d4db82879564c81b4ed30b4ac3185.
 - [baseline-64clients-2workers](../outputs/gateway/baseline-64clients-2workers/default.json). JSON SHA-256 is 0ed23c44e6cb81f43c4e2a434621eeeb6dd3bd2c7de1b25bc08a05551b43b49c.
 
+## Retained-log diagnosis of the sixty-four-client failures
+
+Both manually repeated trace runs failed all 64 sessions with zero finals. Four log-retention tests passed in the user's terminal. Every child log reports zero dropped bytes. This diagnosis uses the full retained files, beyond the first twelve timeout events printed in the terminal.
+
+### Confirmed failure chain
+
+1. All 64 client sessions initialize and enter a concentrated allocation burst under the existing 100 ms acceptance and 200 ms total allocation budgets.
+2. In the one-worker run, only 45 matching utterances reach the worker. Their median worker receive-to-accept log interval is 3.34 ms, while median gateway attempt-to-worker acceptance log interval is 144.36 ms. Request dispatch/delivery/scheduling before worker receipt contributes materially to the failed handshake.
+3. In the two-worker run, all 64 matching utterances reach workers and record native-ready acceptance. Median worker receive-to-accept interval is 1.89 ms. Every matching acceptance log occurs within 84.77 ms of its initial gateway attempt. Nevertheless, the gateway rejects many as arriving after its attempt deadline. The acceptance log precedes actual gRPC emit completion, so the remaining interval combines worker response-send scheduling, transport, gateway receive processing and application scheduling. The current instrumentation cannot isolate those contributions.
+4. The first failed attempt removes that endpoint's eligibility sample until a new status poll succeeds. Additional attempts and cancellations compete with ongoing client input and VAD.
+5. Gateway input buffering reaches its aggregate PCM budget. Every session ultimately fails with RESOURCE_EXHAUSTED. Cleanup returns ownership to baseline.
+
+### Concrete two-worker timing example
+
+For utterance bd680561f5524899b73b35dcef799d1e, relative to its initial gateway attempt, worker receipt was about 29.61 ms and the acceptance log was at 30.47 ms. The gateway logs late-acceptance rejection at 102.48 ms. This demonstrates a large interval beyond native stream preparation, but does not measure the exact moment the acceptance bytes reached the gateway.
+
+### Exact fatal resource
+
+The first one-worker audio-capacity warning records 15,360 retained bytes in that session, 1,024,000 aggregate bytes, a 640-byte reservation request, a 32,000-byte session limit and a 1,024,000-byte aggregate limit. The corresponding two-worker warning records 16,000 session bytes, the same full aggregate budget and a 640-byte request. The traceback originates in AudioAccount._create called by SpeechPipeline.receive_audio. Both the first reservation and its retry fail.
+
+There are zero vad_capacity_exhausted events in either log. VAD work is nevertheless delayed. Mean VAD queue waits are 31.37 ms with one worker and 13.29 ms with two, against mean native VAD execution times of 1.25 ms and 0.72 ms respectively. Gateway event-loop lag has coarse histogram P95 upper bounds of 300 ms and 500 ms. Those are bucket bounds over short diagnostic windows, rather than exact per-request delays.
+
+At 64 sessions, the aggregate budget averages 16,000 bytes per session, equivalent to half a second of PCM at 32,000 bytes/second. This retained budget covers pre-roll, unprocessed audio and relevant in-flight storage. Increasing sessions and VAD job slots alone did not increase the aggregate budget or eliminate event-loop work.
+
+### Interpretation and remaining uncertainty
+
+The demonstrated bottleneck is burst-time handshake progress followed by exhaustion of a shared gateway audio budget. Native stream creation itself was brief for the accepted worker-side requests. No meaningful inference throughput limit can be inferred from near-zero decoding in these failed trace runs.
+
+Complete logs establish the failure boundary and ordering. They do not establish whether worker gRPC sending, gateway callback scheduling, VAD pressure, logging I/O, GIL contention or some combination dominates the acceptance round trip. Diagnostic file logging adds overhead. The single-worker and two-worker native acceptance counts above describe worker-side logs; they are distinct from successful gateway handoff counts.
+
+A useful controlled next comparison is the same 64-client configuration with staggered starts and the same budgets, followed by targeted timing/profiling of the handshake if necessary. A larger buffer or deadline can be a separately recorded diagnostic experiment, but success under such overrides would not by itself establish a serving optimization.
+
+Raw sources are the gateway and worker logs under [one-worker trace output](../outputs/gateway/trace-64clients-1worker/default.json) and [two-worker trace output](../outputs/gateway/trace-64clients-2workers/default.json). Companion diagnostic summaries record log completeness.
+
 ## Saved source results
 
 - [One client, capacity one](../outputs/gateway/baseline-1client-1worker/default.json).
