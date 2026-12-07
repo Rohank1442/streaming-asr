@@ -127,6 +127,30 @@ Compare first-partial and final timing, WER, paced wall RTF, resource use, queue
 
 The capacity option was added after the live results above. Its runtime verification is pending a manually launched test.
 
+For a 64-client experiment, pass `--gateway-max-sessions 64 --gateway-max-vad-jobs 64`. These optional positive integers override the respective gateway limits only for that experiment. Omitting them uses the gateway defaults. The generated YAML and deployment startup settings record the overrides. Compare one worker at capacity 64 with two workers at capacity 32 each. Other resource ceilings can still reject work and their failures must remain in the report. Run into fresh output directories to preserve each attempt. These options have static checks only until manually exercised.
+
+## Retained runtime diagnostics
+
+The harness now saves each child process's combined stdout/stderr under `default-logs` (or `diagnostic-logs`) inside the selected output directory. Files are `gateway.log`, `worker-0.log`, additional worker logs when applicable, `smoke.log` and `benchmark.log`. JSON service records retain their full exception traces. The smoke log intentionally contains transcript output.
+
+Each log has a 16 MiB ceiling. The harness continues draining child output after the ceiling and records `bytes_written`, `bytes_dropped`, file paths and the ceiling in `diagnostic-summary.json`. A nonzero dropped count means the log is incomplete. Logging files and directories use exclusive creation, so each diagnostic rerun needs a fresh output directory. Startup failure closes any opened log file.
+
+Gateway and worker JSON logs include process IDs and high-resolution monotonic timestamps. Gateway allocation logs include `attempt_elapsed_ms`, remaining budget, attempt/utterance/worker IDs and failure reason. `worker_allocation_no_handoff` reports total elapsed allocation time, current eligible count and owned allocation jobs when a failure or caller cancellation ends allocation. These are observation timers. Policy still uses its existing deadline clock and values.
+
+`audio_capacity_exhausted` records session and aggregate retained bytes, requested bytes and both ceilings. `vad_capacity_exhausted` records queued/running job usage and its ceiling. `speech_pipeline_failed` retains the internal traceback. These events let a diagnostic rerun distinguish the public generic capacity error's source.
+
+For the 64-client comparison use the previous commands with fresh output directories such as `outputs/gateway/trace-64clients-1worker` and `outputs/gateway/trace-64clients-2workers`. Keep the default profile, existing 100/200 ms budgets, 64 session/job experiment limits and total worker capacity 64. File logging adds diagnostic I/O overhead, which should accompany interpretation of the results.
+
+After a run, inspect the relevant events with PowerShell.
+
+```powershell
+Select-String -Path outputs/gateway/trace-64clients-1worker/default-logs/gateway.log -Pattern 'audio_capacity_exhausted|vad_capacity_exhausted|speech_pipeline_failed|worker_allocation_failed|worker_allocation_no_handoff'
+Select-String -Path outputs/gateway/trace-64clients-1worker/default-logs/worker-0.log -Pattern 'utterance_failed|rpc_completed|native_stream_opened'
+Get-Content outputs/gateway/trace-64clients-1worker/diagnostic-summary.json
+```
+
+`tests/test_gateway_benchmark_logs.py` covers byte-preserving output, log truncation with continued pipe draining, existing-file preservation and spawn-failure cleanup using simulated process output. Runtime and focused-test verification of this diagnostics addition awaits manually launched checks.
+
 ## Review and debugger checkpoints
 
 Follow `_verified_views()` at the range comparison. Matching membership should retain `WorkerDirectory` samples and generations. Inspect `pending`, `current.revision`, the range revision and the proof deadline. At DEBUG level, `etcd_membership_verified` marks successful verification. `etcd_reconciling` and `discovery_uncertain` identify loss of authority.
