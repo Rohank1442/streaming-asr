@@ -159,6 +159,60 @@ Follow one session/sample range into its utterance ID and result sequence.
 Compare `queued_ns`, `send_ns`, and `duration_ns`; confirm no client message gets
 profiling fields. Do not use debugger-paused runs as latency evidence.
 
+## First manual aggregate baseline
+
+The owner ran `outputs/gateway/go0-a-20261208-185632/summary.json`: live etcd,
+one worker with capacity one, one client at a time, five churn waves per
+transport, and one warm-up session per transport. Gateway profiling mode was
+`summary`. Source `0.wav` is 6.625 seconds, with source-relative annotated speech
+onset/end 0.38/6.15 seconds; the workload adds 0.25 seconds leading silence and
+0.75 seconds trailing silence. This is a one-clip preliminary baseline.
+
+| Path | Successful | Mean onset-to-first-partial | Observed range | Reference-word-weighted WER |
+|---|---|---|---|---|
+| Direct worker gRPC | 5/5 | 2019.8 ms | 2013.1–2026.0 ms | 22.22% |
+| Gateway + worker | 5/5 | 1251.1 ms | 1238.3–1258.7 ms | 16.67% |
+
+All cohorts reached idle cleanup. Direct/gateway ASR stream boundaries differ
+because the gateway applies VAD segmentation; these rows do not establish that
+gateway processing accelerates recognition on identical native inputs.
+
+Gateway stage means below are weighted by each histogram's observation count:
+
+| Stage | Mean | Observations |
+|---|---:|---:|
+| Frame collection/assembly | 32.153 ms | 1195 |
+| Last contributing receipt to frame assembly | 0.306 ms | 1195 |
+| VAD executor wait | 0.222 ms | 1195 |
+| VAD operation execution | 0.738 ms | 1195 |
+| VAD roundtrip | 1.199 ms | 1195 |
+| Worker allocation | 4.020 ms | 5 |
+| Audio queue residence | 0.453 ms | 2000 |
+| Worker audio write | 0.332 ms | 2000 |
+| Pre-roll flush after acceptance | 3.620 ms | 5 |
+| Backlog flush after acceptance | 3.620 ms | 5 |
+| Partial relay to output publication | 0.354 ms | 80 |
+| Output queue wait, all event types | 0.100 ms | 105 |
+| Output socket send, all event types | 0.145 ms | 105 |
+| Detected onset to first partial publication | 1194.897 ms | 5 |
+| Acoustic endpoint to final publication | 31.548 ms | 5 |
+
+Frame assembly measures time from the first contributing PCM storage receipt,
+including waiting for later packets; it is not 32 ms of CPU work per frame.
+The small backlog/VAD/forwarding means provide no evidence of a large persistent
+gateway queue in this single-stream run. They do not reconstruct the critical
+path or bound rare delays. Pre-roll flush time is measured after acceptance;
+the 200 ms retained-history setting is not a 200 ms sleep.
+
+All five gateway cohorts carry pacing warnings, as does one direct cohort.
+Gateway: 23 chunks more than 20 ms late, maximum lag 28.814 ms. Direct worker:
+two such chunks, maximum lag 22.741 ms. Retain these with comparisons. Paced wall
+RTF is approximately one and does not provide native compute RTF. Five trials
+are insufficient for robust tail estimates, and one clip is not a general WER
+evaluation. Instrumentation-off comparison, correlated trace/audio audit, native
+compute measurements and full regression approval remain pending. GO0 as a whole
+is not complete and no pre-roll optimization is justified by these means alone.
+
 ## Suggested commits
 
 Run from the repository root. Nothing has been committed automatically.
