@@ -19,6 +19,7 @@ from asr_gateway.application.audio_pipeline import VadFrame
 from asr_gateway.domain.errors import GatewayOverloaded, GatewayUnavailable, InvalidTransition
 from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.vad import NativeVadModel, NativeVadStream
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -44,6 +45,7 @@ class VadCoordinator:
         *,
         instance_id: str | None = None,
         metrics: GatewayMetrics | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         if any(type(n) is not int or n <= 0 for n in (workers, max_jobs, max_sessions)):
             raise ValueError("VAD executor/session/job limits must be positive integers")
@@ -51,6 +53,7 @@ class VadCoordinator:
         self.max_jobs, self.max_sessions, self.instance_id = max_jobs, max_sessions, instance_id
         self._jobs = 0
         self.metrics = metrics
+        self.profiler = profiler if profiler is not None else LatencyProfiler()
         self._timings: dict[asyncio.Future, list[float]] = {}
         self._capacity = asyncio.Event()
         self._sessions: dict[str, CoordinatedVadSession] = {}
@@ -70,8 +73,16 @@ class VadCoordinator:
         max_sessions: int = 32,
         instance_id: str | None = None,
         metrics: GatewayMetrics | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> "VadCoordinator":
-        owner = cls(workers, max_jobs, max_sessions, instance_id=instance_id, metrics=metrics)
+        owner = cls(
+            workers,
+            max_jobs,
+            max_sessions,
+            instance_id=instance_id,
+            metrics=metrics,
+            profiler=profiler,
+        )
 
         # Retain startup as owned work even if the create caller abandons its wait.
         async def load() -> None:
@@ -135,14 +146,27 @@ class VadCoordinator:
             raise GatewayOverloaded("VAD queued/running job capacity exceeded")
         self._jobs += 1
         timing = [monotonic(), 0.0, 0.0]
+        native_ns = [self.profiler.now(), 0, 0]
+        context: dict[str, str | int] = {}
+        if self.profiler.enabled and frame is not None:
+            position = frame.raw.sample_range
+            context = dict(
+                session_id=frame.raw.account.session_id,
+                sample_start=position.start,
+                sample_end=position.end,
+                frame_sequence=position.start // frame.analysis_samples,
+            )
+            self.profiler.record("vad_submitted", at_ns=native_ns[0], context=context)
 
         # Native code writes only this job-local timing handoff; loop completion owns aggregation.
         def timed_operation() -> T:
             timing[1] = monotonic()
+            native_ns[1] = self.profiler.now()
             try:
                 return operation()
             finally:
                 timing[2] = monotonic()
+                native_ns[2] = self.profiler.now()
 
         try:
             future = asyncio.get_running_loop().run_in_executor(self._executor, timed_operation)
@@ -154,6 +178,24 @@ class VadCoordinator:
 
         # Native completion, not cancellation of an awaiting caller, ends frame/permit ownership.
         def completed(done: asyncio.Future[T]) -> None:
+            if context:
+                outcome = "error" if done.cancelled() or done.exception() else "ok"
+                self.profiler.record(
+                    "vad_execution_started",
+                    at_ns=native_ns[1],
+                    stage="vad_queue",
+                    started_ns=native_ns[0],
+                    context=context,
+                )
+                self.profiler.record(
+                    "vad_execution_completed",
+                    at_ns=native_ns[2],
+                    stage="vad_execution",
+                    started_ns=native_ns[1],
+                    write_outcome=outcome,
+                    context=context,
+                )
+                self.profiler.record("vad_result_returned", context=context)
             if frame is not None:
                 frame.close()
             self._jobs -= 1

@@ -13,6 +13,7 @@ from time import monotonic
 
 from asr_gateway.domain.audio import SampleRange
 from asr_gateway.domain.errors import GatewayOverloaded
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,12 @@ logger = logging.getLogger(__name__)
 class AudioBudget:
     # Construct one event-loop-owned budget shared by all gateway audio accounts.
     def __init__(
-        self, session_limit: int, global_limit: int, *, instance_id: str | None = None
+        self,
+        session_limit: int,
+        global_limit: int,
+        *,
+        instance_id: str | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         if any(type(n) is not int or n <= 0 or n % 2 for n in (session_limit, global_limit)):
             raise ValueError("audio ceilings must be positive aligned byte counts")
@@ -28,6 +34,7 @@ class AudioBudget:
             raise ValueError("global ceiling must accommodate one session")
         self.session_limit, self.global_limit = session_limit, global_limit
         self.instance_id = instance_id
+        self.profiler = profiler if profiler is not None else LatencyProfiler()
         self.used_bytes = 0
         self._accounts: dict[str, AudioAccount] = {}
         self._retained_at: dict[int, float] = {}
@@ -101,6 +108,7 @@ class AudioAccount:
             if len(pcm) != size:
                 raise ValueError("PCM copy does not match its sample range")
             block = _Block(self, pcm, position)
+            block.received_ns = self.budget.profiler.now()
             lease = PcmLease(block, position)
             self.budget._retained_at[id(block)] = monotonic()
         except BaseException:
@@ -148,6 +156,7 @@ class _Block:
     pcm: bytes
     position: SampleRange
     references: int = 0
+    received_ns: int = 0
 
 
 class PcmLease:
@@ -162,6 +171,12 @@ class PcmLease:
         self.account, self.sample_range = block.account, position
         self._block: _Block | None = block
         block.references += 1
+
+    # Borrow a read-only view; callers must keep this lease alive for the entire borrow.
+    @property
+    def received_ns(self) -> int:
+        """Preserve the source storage receipt time across zero-copy forks."""
+        return self._require_open().received_ns
 
     # Borrow a read-only view; callers must keep this lease alive for the entire borrow.
     def view(self) -> memoryview:

@@ -16,6 +16,7 @@ from asr_gateway.domain.audio import SampleRange
 class WorkerPacket:
     sequence: int
     raw: PcmLease
+    enqueued_ns: int = 0
 
     # Borrow exact real bytes while retaining this packet for the whole transport write.
     @property
@@ -32,6 +33,8 @@ class WorkerAudioBuffer:
     def __init__(self, account: AudioAccount, start_sample: int) -> None:
         SampleRange(start_sample, start_sample)
         self.account = account
+        self.profiler = account.budget.profiler
+        self._timings: deque[tuple[int, int]] = deque()
         self.next_unsent_sample = start_sample
         self.buffered_end = start_sample
         self.packet_count = 0
@@ -48,6 +51,8 @@ class WorkerAudioBuffer:
             raise ValueError("worker audio must continue the exact same session sample range")
         if span.sample_range.samples:
             self._pending.append(span.fork())
+            if self.profiler.enabled:
+                self._timings.append((span.sample_range.end, self.profiler.now()))
         self.buffered_end = span.sample_range.end
 
     # Seal only after all real endpoint samples have arrived; no synthetic VAD padding is admitted.
@@ -90,7 +95,10 @@ class WorkerAudioBuffer:
                 )
             head.close()
         self.next_unsent_sample = position.end
-        packet = WorkerPacket(self.packet_count, payload)
+        enqueued_ns = self._timings[0][1] if self._timings else 0
+        while self._timings and self._timings[0][0] <= position.end:
+            self._timings.popleft()
+        packet = WorkerPacket(self.packet_count, payload, enqueued_ns)
         self.packet_count += 1
         self.account.log("worker_audio_packet_ready", position)
         return packet
@@ -99,6 +107,7 @@ class WorkerAudioBuffer:
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            self._timings.clear()
             while self._pending:
                 self._pending.popleft().close()
 

@@ -19,6 +19,7 @@ from asr_gateway.domain.audio import SampleRange
 class VadFrame:
     raw: AudioSpan
     analysis_samples: int
+    assembled_ns: int = 0
 
     # Allocate an independent read-only float32 analysis array; pad only the analysis tail.
     # G4 must hold a bounded VAD-job permit throughout this array's native lifetime.
@@ -48,6 +49,7 @@ class AudioPipeline:
         if type(pre_roll_samples) is not int or pre_roll_samples < 0:
             raise ValueError("pre_roll_samples must be a nonnegative integer")
         self.account = account
+        self.profiler = account.budget.profiler
         self.frame_samples = frame_samples
         self.pre_roll_samples = max(frame_samples, pre_roll_samples)
         self.next_sample = 0
@@ -78,6 +80,14 @@ class AudioPipeline:
         lease = self.account.own(self.next_sample, pcm)
         self._pending.append(lease)
         self.next_sample = lease.sample_range.end
+        if self.profiler.enabled:
+            self.profiler.record(
+                "audio_buffered",
+                at_ns=lease.received_ns,
+                session_id=self.account.session_id,
+                sample_start=lease.sample_range.start,
+                sample_end=lease.sample_range.end,
+            )
         self.account.log("audio_buffered", lease.sample_range)
 
     # Pop one complete frame, or the final real remainder only after finish_input.
@@ -106,7 +116,29 @@ class AudioPipeline:
         self.analyzed_sample = position.end
         self._trim_pre_roll()
         self.account.log("audio_frame_ready", position)
-        return VadFrame(AudioSpan(self.account, parts, position), self.frame_samples)
+        assembled = self.profiler.now()
+        if self.profiler.enabled:
+            context: dict[str, str | int] = dict(
+                session_id=self.account.session_id,
+                sample_start=position.start,
+                sample_end=position.end,
+                frame_sequence=position.start // self.frame_samples,
+            )
+            self.profiler.record(
+                "frame_assembled",
+                at_ns=assembled,
+                stage="frame_assembly",
+                started_ns=min(part.received_ns for part in parts),
+                context=context,
+            )
+            self.profiler.record(
+                "frame_backlog",
+                at_ns=assembled,
+                stage="frame_backlog",
+                started_ns=max(part.received_ns for part in parts),
+                context=context,
+            )
+        return VadFrame(AudioSpan(self.account, parts, position), self.frame_samples, assembled)
 
     # Pin onset pre-roll once; clip against the previous sealed turn so its audio cannot reappear.
     def capture_pre_roll(self, previous_end: int = 0) -> AudioSpan:

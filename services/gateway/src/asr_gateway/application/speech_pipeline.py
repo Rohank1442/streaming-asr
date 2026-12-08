@@ -70,7 +70,29 @@ class SpeechPipeline:
             while True:
                 while (frame := self.audio.pop_frame()) is not None:
                     try:
+                        submitted_ns = self.audio.profiler.now()
+                        if self.audio.profiler.enabled:
+                            self.audio.profiler.record(
+                                "vad_frame_requested",
+                                at_ns=submitted_ns,
+                                session_id=self.audio.account.session_id,
+                                frame_sequence=frame.raw.sample_range.start
+                                // frame.analysis_samples,
+                                sample_start=frame.raw.sample_range.start,
+                                sample_end=frame.raw.sample_range.end,
+                            )
                         probability = await self.vad.probability(frame)
+                        if self.audio.profiler.enabled:
+                            self.audio.profiler.record(
+                                "vad_frame_completed",
+                                stage="vad_roundtrip",
+                                started_ns=submitted_ns,
+                                session_id=self.audio.account.session_id,
+                                frame_sequence=frame.raw.sample_range.start
+                                // frame.analysis_samples,
+                                sample_start=frame.raw.sample_range.start,
+                                sample_end=frame.raw.sample_range.end,
+                            )
                         self.manager.process(frame, probability)
                     finally:
                         frame.close()
