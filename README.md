@@ -1,267 +1,33 @@
 # Streaming ASR
 
-The WebSocket gateway detects speech with Silero, discovers workers through etcd and forwards utterances to Sherpa over gRPC. Start with the [single-command native end-to-end test](docs/GATEWAY_E2E.md). The [wire contract](docs/STREAMING_CONTRACT.md) gives the message order and the [G8 walkthrough](docs/GATEWAY_G8.md) maps it to code.
+A real-time speech recognition system that carries client audio through speech detection and worker scheduling into a streaming ASR model, then returns partial and final transcripts.
 
-## Run the worker on Windows
+The gateway accepts WebSocket audio, detects speech with Silero VAD, and finds available workers through etcd. Workers receive utterances over gRPC and run Sherpa-ONNX streaming Zipformer. The project focuses on serving behavior: bounded audio, per-utterance state, admission control, inference batching, health monitoring, and measurable latency.
 
-The gateway G2 session protocol is implemented: see [run the complete gateway](#run-the-complete-gateway-on-windows) and [session protocol/debugging](docs/GATEWAY_G2.md). Read the adopted [gateway spec](docs/GATEWAY_IMPLEMENTATION_SPEC.md), [client/worker contract](docs/STREAMING_CONTRACT.md), and [G0-G9 plan](docs/IMPLEMENTATION_PLAN.md#gateway-implementation-sequence) for milestones and remaining verification.
+## How the system was built and tested
 
-G3 adds independently testable audio framing, pre-roll, byte budgets and exact worker-packet reconstruction. See the [audio ownership walkthrough](docs/GATEWAY_G3.md). G5 composes these components into the session pipeline.
+1. **Start with a WAV and the model.** `tools/run_sherpa_baseline.py` fed 20 ms audio chunks directly into Sherpa-ONNX. This established the reference for model compute time, real-time factor (RTF), first partial, and word error rate (WER). The original FP32, one-thread setup averaged 412.6 ms of unpaced processing (RTF 0.0623) across three runs, with 22.22% WER. Its paced first partial arrived about 1.96 seconds after annotated speech onset.
 
-G4 adds a pinned Silero ONNX adapter and bounded two-thread VAD coordinator, with real shared-model/session-isolation checks. See [VAD setup and debugging](docs/GATEWAY_G4.md). G5 adds speech segmentation; G8 supplies production dependency composition.
+2. **Put the model behind a worker.** A bidirectional gRPC service, explicit utterance lifecycles, atomic capacity admission, bounded audio buffers, and a dedicated inference executor formed the worker. `asr_worker.smoke` verified partial and final transcripts; 64 lifecycle and protocol tests covered acceptance, ordering, cancellation, cleanup, and draining. `tools/benchmark_worker.py` exercised five one-, two-, and four-stream batching configurations: all 30 utterances completed, with 9.09% WER on the benchmark references.
 
-G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flow composition, tested with explicit fake allocator/worker dependencies. See [utterance flow and debugging](docs/GATEWAY_G5.md).
+3. **Add the gateway and discovery.** The gateway was built in testable pieces: WebSocket sessions and audio framing, VAD, utterance segmentation, worker gRPC, then etcd discovery and full runtime composition. Component tests use controlled fakes where useful; native checks use the real Silero and Sherpa models. A 313-test full project run and later focused 41- and 44-test runs verified successive integration and profiling changes. Live end-to-end runs verified the WebSocket-to-transcript path with etcd and workers running as separate processes. A 16-client, 60-second run across two workers completed 144 of 144 utterances.
 
-G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
+4. **Measure and tune the model and scheduler.** Paired tests compared FP32 with an INT8 encoder at the same two-thread setting. Unpaced processing RTF improved by 24-27%, with no measured WER change. `tools/benchmark_gateway.py` and the W12 worker benchmark measured client latency, WER, CPU/memory, queue time, and batch behavior.
 
-G7 adds discovery, status polling and admission. G8 connects the complete pipeline and graceful drain. G9 compares direct gRPC with the full gateway. See the [live end-to-end review](docs/GATEWAY_E2E.md) and [benchmark methodology](docs/GATEWAY_BENCHMARK.md).
+## Measured improvements
 
-With Python 3.11 and `uv` installed, run from the repository root.
+![Model RTF before and after INT8 encoder quantization](docs/assets/model-rtf-before-after.svg)
 
-```powershell
-uv sync --all-packages
-uv run python tools/generate_contracts.py
-```
+![Worker CPU use before and after four-stream batching](docs/assets/worker-batching-cpu-before-after.svg)
 
-Download the English CPU model and fixture from the pinned upstream model revision.
+INT8 encoder quantization reduced unpaced model processing time by 24-27%, with measured WER unchanged. In the synchronized four-stream worker workload, batching reduced average CPU use by 21.2% while throughput stayed about the same (0.338 to 0.339 utterances per second). The benchmark guides include configurations and raw reports.
 
-```powershell
-$source = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16'
-$model = 'models/zipformer-en-20m'
-New-Item -ItemType Directory -Force $model | Out-Null
-$files = @(
-    'tokens.txt',
-    'encoder-epoch-99-avg-1.onnx',
-    'decoder-epoch-99-avg-1.onnx',
-    'joiner-epoch-99-avg-1.onnx'
-)
-foreach ($file in $files) {
-    Invoke-WebRequest "$source/$file" -OutFile "$model/$file" -ErrorAction Stop
-}
-Invoke-WebRequest "$source/test_wavs/0.wav" -OutFile "$model/0.wav" -ErrorAction Stop
-uv run --package asr-worker asr-worker --model-dir $model
-```
+## Run and explore
 
-Use `--max-pending-audio-ms` to change how much PCM can wait for inference per utterance. The default is 1,000 ms. If a chunk would exceed the limit, the worker fails the utterance with `RESOURCE_EXHAUSTED`.
+- [Setup and local run instructions](docs/SETUP.md)
+- [Worker flow and standalone benchmark](docs/WORKER_FLOW.md) | [W12 results](docs/WORKER_BENCHMARK.md)
+- [Gateway implementation walkthrough](docs/GATEWAY_G8.md) | [live end-to-end results](docs/GATEWAY_E2E.md)
+- [Concurrency measurements](docs/GATEWAY_CONCURRENCY_BASELINE.md) | [model optimization analysis](docs/MODEL_OPTIMIZATION_ANALYSIS.md)
+- [Architecture](docs/ARCHITECTURE.md) | [client/worker streaming contract](docs/STREAMING_CONTRACT.md)
 
-The worker decodes ready streams in FIFO batches. Configure the limit with `--max-batch-size` (default 4) and the intentional wait with `--batch-wait-ms` (default 0). Use `--capacity` to admit more than one stream at a time.
-
-In a second PowerShell terminal at the repository root, run:
-
-```powershell
-uv run --package asr-worker asr-smoke models/zipformer-en-20m/0.wav --expect-contains "yellow lamps"
-```
-
-The sample is LibriSpeech `test-clean` clip `1089-134686-0001`, distributed under [CC BY 4.0 by OpenSLR](https://www.openslr.org/12). The [upstream model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16) includes the fixture and reference transcript. The smoke check verifies that the stream emits nonempty partial and final transcripts and looks for a known phrase. It is a functional check on one utterance.
-
-## Run the complete gateway on Windows
-
-G8's production CLI requires the pinned Silero model, a local etcd v3 JSON gateway and a registered worker. See [the complete Windows walkthrough](docs/GATEWAY_G8.md#run-manually-on-windows), including prerequisite models and separate terminal commands. Missing model configuration fails clearly; unavailable discovery/workers make readiness false while the running HTTP process remains live.
-
-If `uv` is not on PATH, bootstrap it into the existing venv, then synchronize all locked project dependencies. `--inexact` preserves the bootstrapped uv tool itself in that venv.
-
-```powershell
-& .\.venv\Scripts\python.exe -m pip install uv
-& .\.venv\Scripts\uv.exe sync --all-packages --locked --inexact
-& .\.venv\Scripts\python.exe tools/generate_contracts.py
-```
-
-Start etcd, then the worker in its own terminal:
-
-```powershell
-& .\.venv\Scripts\python.exe -m asr_worker.main --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --etcd-endpoint http://127.0.0.1:2379 --metrics-port 9108 --log-level DEBUG
-```
-
-Start the gateway in another terminal:
-
-```powershell
-& .\.venv\Scripts\python.exe -m asr_gateway.main --config services/gateway/config.example.yaml
-```
-
-In a client terminal:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health/live
-Invoke-RestMethod http://127.0.0.1:8000/health/ready
-& .\.venv\Scripts\python.exe -m asr_gateway.smoke models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --expect-contains 'yellow lamps'
-Invoke-RestMethod http://127.0.0.1:8000/metrics
-```
-
-Expect ready 200 once VAD, synchronized discovery and a fresh eligible worker are available; otherwise readiness returns 503 with reasons. PowerShell 7 supports `Invoke-WebRequest ... -SkipHttpErrorCheck`; Windows PowerShell 5.1 reports 503 as an exception. Override settings using environment variables, for example `$env:ASR_GATEWAY_PORT = '8001'`. Ctrl+C begins application drain before WebSocket teardown and retains physical native cleanup until safe completion.
-
-## Check gateway audio framing without inference
-
-After syncing the updated lockfile, run this G3 check from the repository root:
-
-```powershell
-& .\.venv\Scripts\python.exe tools/check_gateway_audio.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --config services/gateway/config.example.yaml
-```
-
-It compares the real WAV samples with reconstructed worker packets by SHA-256, exercises VAD-only tail padding and verifies zero retained PCM after cleanup. It runs no VAD model or ASR inference and makes no network calls. Set ASR_GATEWAY_LOG_LEVEL to DEBUG to trace sample ranges and retained byte counts. See [G3](docs/GATEWAY_G3.md) for debugger steps and accounting limits.
-
-## Check native gateway VAD
-
-```powershell
-& .\.venv\Scripts\uv.exe sync --all-packages --locked --inexact
-& .\.venv\Scripts\python.exe tools/download_silero.py
-& .\.venv\Scripts\python.exe tools/check_gateway_vad.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --config services/gateway/config.example.yaml
-```
-
-The downloader verifies the pinned model and license hashes. The check compares sequential/concurrent speech and silence probabilities and verifies zero remaining VAD jobs, sessions and PCM. It runs actual VAD inference; ASR and WebSocket speech segmentation remain later integrations. See [G4](docs/GATEWAY_G4.md) for cancellation ownership, logs, tests and debugger steps.
-
-## Check gateway utterance flow with fakes
-
-```powershell
-& .\.venv\Scripts\python.exe -m pytest -q tests/test_gateway_segmentation.py tests/test_gateway_utterances.py tests/test_gateway_speech_pipeline.py
-```
-
-These deterministic tests cover onset/endpoint timing, continued input during allocation, acceptance gating, overlap, final-plus-success ordering, failures/cancellation, deadlines and exact raw PCM cleanup. Add --log-cli-level=INFO to see lifecycle events. The [G5 guide](docs/GATEWAY_G5.md) maps the code, breakpoint exercises and commit groups. No worker RPC runs in these tests.
-
-## Check the gateway adapter with a real worker
-
-First terminal, from the repository root:
-
-```powershell
-& .\.venv\Scripts\python.exe -m asr_worker.main --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --log-level DEBUG
-```
-
-Second terminal:
-
-```powershell
-& .\.venv\Scripts\python.exe tools/check_gateway_worker.py models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --expect-contains 'yellow lamps' --log-level DEBUG
-```
-
-Use an idle worker. This diagnostic connects directly through the new gateway adapter: acceptance, paced PCM, concurrent partials, Finish/half-close, final plus OK, then status confirming zero occupied slots. Status and recognition reuse one channel, closed on exit. It does not run a WebSocket, VAD or discovery. Adjust both model paths if your downloaded folder differs. See [G6](docs/GATEWAY_G6.md) for tests, cancellation and VS Code breakpoints.
-
-## Register with etcd
-
-Once a local etcd server is running and the worker is registered as below, inspect G7 discovery/placement without starting a WebSocket pipeline:
-
-```powershell
-& .\.venv\Scripts\python.exe tools/check_gateway_scheduler.py --allocations 4 --log-level DEBUG
-```
-
-This diagnostic accepts/cancels four streams without audio, checks eventual worker occupancy zero and closes its channels/jobs. Use idle diagnostic workers. See [G7](docs/GATEWAY_G7.md) for live-etcd tests, defaults and breakpoint exercises.
-
-
-To enable discovery, point the worker at a local etcd v3 server with its HTTP gateway enabled:
-
-```powershell
-uv run --package asr-worker asr-worker --model-dir $model --etcd-endpoint http://127.0.0.1:2379
-```
-
-The worker reports `STARTING` until the listener and registration are ready. It registers under `/streaming-asr/v1/workers/<instance_id>`. The value contains the process instance ID and the gRPC address used by callers. The listener defaults to loopback. When using a wildcard `--bind-host`, supply a reachable `--advertise-address` such as `worker.local:50051`.
-
-The provisional defaults are a 5 second lease, renewal every 1 second, a 1 second etcd request timeout, and 30 seconds for gRPC drain. The watchdog checks for an outstanding native call every 0.25 seconds and triggers drain if it has run for 2 seconds. These settings have corresponding CLI flags. The drain deadline bounds RPC grace. A native call still owns its stream until it returns, and a permanently stuck call requires a process supervisor restart.
-
-## Inspect worker metrics and logs
-
-The [worker flow walkthrough](docs/WORKER_FLOW.md) maps the HLD to functions, explains the runtime events, and provides commands for following a WAV request through the worker.
-
-Enable loopback metrics and detailed queue logs for a local run:
-
-```powershell
-uv run --package asr-worker asr-worker --model-dir $model --metrics-port 9108 --log-level DEBUG
-```
-
-Scrape the endpoint from a second terminal while streaming the WAV:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:9108/metrics
-```
-
-All metric names start with `asr_worker_`. Gauges use the same worker state as `GetStatus` for capacity, occupied slots, pending PCM bytes, ready queue depth, and active batch size. `native_in_flight_seconds` shows the age of the current native call and is zero when idle.
-
-| Metric suffix | What one observation measures |
-|---|---|
-| `batch_size` | Number of streams selected for one submitted decode batch. |
-| `ready_queue_wait_seconds` | Time from a stream entering the ready queue to dispatch, for each selected stream. |
-| `batch_execution_seconds` | Time from dispatch to the executor result, including transcript and readiness reads. |
-| `first_partial_seconds` | Time from receipt of the first valid audio chunk to writing the first nonempty partial. |
-| `finalization_seconds` | Time from a valid finish message to writing the final snapshot. |
-
-Counters track recognized RPC outcomes, decode batch outcomes, completed decode steps across streams, and native stalls. The latency histograms describe the worker side of the RPC. The benchmark client measures its own end to end latency. JSON logs carry instance and utterance IDs for correlation. Metric labels only use fixed values for outcomes, status codes, and histogram buckets.
-
-## Benchmark the gateway and worker paths
-
-The [G9 benchmark guide](docs/GATEWAY_BENCHMARK.md) defines deployment manifests, absolute audio pacing, concurrency profiles, metric semantics, raw measurements and remaining gates. Run the single-session comparison after the G8 services are ready and the manifest matches their actual settings:
-
-```powershell
-& .\.venv\Scripts\python.exe tools/benchmark_gateway.py --wav models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav --deployment tools/gateway-benchmark.example.json --output outputs/gateway/g9-live-single.json --concurrency 1 --scenarios burst
-```
-
-The tool never substitutes fake discovery or changes running services. The separate test-only native diagnostic harness uses an explicitly simulated registry; those reports do not prove live-etcd behavior.
-
-## Benchmark the standalone worker
-
-See the [W12 benchmark](docs/WORKER_BENCHMARK.md) for the Windows runner, metric definitions, and measured results.
-
-## Benchmark results and verification
-
-The measurements below were collected on a local Windows laptop (AMD Ryzen 5 5600H, 12 logical CPUs, about 7.35 GiB visible RAM). First-partial latency is measured from annotated speech onset when stated. Paced wall RTF includes real-time audio delivery; model-compute RTF is reported separately.
-
-### Model execution
-
-The current worker uses the INT8 encoder, FP32 decoder and joiner, and two native compute threads. In a paired three-run comparison with the same settings except encoder precision:
-
-| Clip | FP32 processing mean | INT8 encoder mean | Processing time reduction | WER, both modes |
-|---|---:|---:|---:|---:|
-| `0.wav` (6.625 s) | 368.9 ms | 268.0 ms | 27.4% | 22.22% |
-| `1.wav` (16.715 s) | 822.9 ms | 628.5 ms | 23.6% | 4.17% |
-
-![Before-and-after model processing RTF for FP32 and INT8 encoder weights](docs/assets/model-rtf-before-after.svg)
-
-The measured WER was unchanged on both clips. See the [model investigation and raw reports](docs/MODEL_OPTIMIZATION_ANALYSIS.md).
-
-### Standalone worker
-
-The W12 gRPC benchmark tested one, two, and four simultaneous streams, batch caps of one and four, and zero or 40 ms batching wait. All 30 utterances succeeded, with 9.09% WER across the two fixture recordings. With four synchronized streams, a 40 ms wait filled batches of four and reduced worker CPU from 43.8% to 34.5% of one logical CPU (21.2% lower) versus decoding each stream individually; throughput was 0.339 versus 0.338 utterances/second. This result applies to that synchronized workload and wait policy.
-
-![Before-and-after worker CPU use for four synchronized streams](docs/assets/worker-batching-cpu-before-after.svg)
-
-The benchmark also recorded actual batch distributions, queue wait, first partial, finish-to-final latency, throughput, memory, and cleanup. The detailed [W12 results](docs/WORKER_BENCHMARK.md) link the [machine-readable report](outputs/benchmark/zipformer-worker-w12.json). Separately, 64 worker protocol and lifecycle tests passed; the W12 document lists the covered invariants and integration checks.
-
-### Live gateway and worker
-
-The live G9 path used WebSocket, real etcd discovery, Silero VAD, worker gRPC, and Sherpa inference. Across 15 measured gateway sessions, first-partial latency ranged from 1.247 to 1.275 s; all sessions completed and cleaned up. See the [G9 live review](docs/GATEWAY_E2E.md) and its linked raw reports.
-
-The later five-trial GO0-A profile measured mean speech-onset-to-first-partial of 1,251.1 ms for the gateway path, with 5/5 successful trials. Mean worker allocation was 4.020 ms; mean VAD execution was 0.738 ms; mean output queue wait was 0.100 ms. The [GO0-A report](docs/GATEWAY_GO0_A.md) records stage timings, the exact workload, and the [raw summary](outputs/gateway/go0-a-20261208-185632/summary.json).
-
-### Concurrency results
-
-These runs used one or two LibriSpeech recordings on the local test machine, with both short bursts and repeated-input soak tests.
-
-| Workload | Outcome | Selected measurements |
-|---|---|---|
-| 1, 2, and 4 clients; one worker | All sessions succeeded on direct and gateway paths | Gateway first-partial P50: 1,264.8 / 1,277.1 / 1,283.1 ms; WER 16.67% on `0.wav` |
-| 8-client burst; one worker | 8/8 succeeded on both paths | Gateway first-partial P50/P95 1,305.4/1,334.6 ms; effective batch 2.71 |
-| 8-client repeated-input soak; one worker | 8/8 sessions and 72 finals | First-partial P50/P95 1,301.2/1,331.2 ms; WER 16.67% |
-| 8-client burst on `1.wav`; one worker | 8/8 sessions and 8 finals | First-partial P50/P95 988.1/1,017.3 ms; WER 4.17% |
-| 16-client burst; one worker | 16/16 succeeded | First-partial P50/P95 1,334.2/1,396.0 ms; WER 16.67% |
-| 16-client, 60-second soak; two workers | 16/16 sessions and 144/144 utterances completed | First-partial P50/P95 1,343.5/1,367.5 ms; cleanup passed |
-
-The [concurrency report](docs/GATEWAY_CONCURRENCY_BASELINE.md) links the raw results, with CPU/memory, queue samples, pacing, WER, and cleanup measurements.
-
-### Test and evidence status
-
-- Worker protocol/lifecycle: 64 tests passed for the W12 exit gate; the real model also completed its standalone multi-stream gRPC workload.
-- Gateway integration: the G9 review records a 313-test full-suite run before its final verification addition, followed by 41 focused tests; GO0-A later passed 44 focused profiling and gateway tests, plus Ruff and mypy checks.
-- Live checks: real etcd registration/discovery, worker gRPC, gateway WebSocket smoke tests, transcript output, idle cleanup, and registry expiry were exercised as recorded in the linked reports.
-- Benchmark reports include model-compute RTF, paced end-to-end RTF, WER, first-partial and final latency, CPU/memory, batch utilization, queue timing, and cleanup measurements.
-
-Use the linked reports for exact settings, raw distributions, and reproduction commands. Do not compare paced wall RTF with unpaced model-compute RTF.
-
-## Run the worker tests
-
-```powershell
-uv run pytest -q
-```
-
-The tests use a deterministic recognizer behind the same local gRPC API. Model files are required only for the separate WAV smoke check.
-
-With an etcd test server running, exercise the real lease API:
-
-```powershell
-$env:ASR_TEST_ETCD_ENDPOINT = 'http://127.0.0.1:2379'
-uv run pytest -q tests/test_etcd_registrar.py
-```
+Benchmarks use local CPU hardware and LibriSpeech reference audio. RTF in the chart is model-compute RTF; paced end-to-end RTF is reported separately in the benchmark documents.

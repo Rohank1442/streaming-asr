@@ -1,31 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="410" viewBox="0 0 760 410" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="390" viewBox="0 0 760 390" role="img" aria-labelledby="title desc">
   <title id="title">Model processing RTF before and after INT8 encoder quantization</title>
-  <desc id="desc">Three-run mean unpaced RTF decreased from 0.0557 to 0.0404 on clip 0, a 27.4 percent reduction, and from 0.0492 to 0.0376 on clip 1, a 23.6 percent reduction. Measured WER was unchanged for each clip.</desc>
-  <rect width="760" height="410" rx="18" fill="#f8fafc"/>
-  <text x="38" y="42" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">Model compute RTF: FP32 vs INT8 encoder</text>
-  <text x="38" y="70" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="14">Three-run means · lower is faster · same two-thread setting</text>
-  <line x1="90" y1="326" x2="710" y2="326" stroke="#64748b" stroke-width="1.5"/>
-  <line x1="90" y1="121" x2="90" y2="326" stroke="#64748b" stroke-width="1.5"/>
-  <line x1="90" y1="189" x2="710" y2="189" stroke="#cbd5e1" stroke-dasharray="5 5"/>
-  <line x1="90" y1="258" x2="710" y2="258" stroke="#cbd5e1" stroke-dasharray="5 5"/>
-  <text x="54" y="331" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">0.00</text>
-  <text x="54" y="263" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">0.02</text>
-  <text x="54" y="194" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">0.04</text>
-  <text x="54" y="126" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">0.06</text>
-  <text x="34" y="230" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="13" transform="rotate(-90 34 230)">RTF</text>
-  <rect x="165" y="136" width="76" height="190" rx="6" fill="#64748b"/>
-  <rect x="250" y="188" width="76" height="138" rx="6" fill="#0ea5e9"/>
-  <rect x="437" y="158" width="76" height="168" rx="6" fill="#64748b"/>
-  <rect x="522" y="198" width="76" height="128" rx="6" fill="#0ea5e9"/>
-  <text x="203" y="128" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">0.0557</text>
-  <text x="288" y="180" text-anchor="middle" fill="#0369a1" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">0.0404</text>
-  <text x="475" y="150" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">0.0492</text>
-  <text x="560" y="190" text-anchor="middle" fill="#0369a1" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">0.0376</text>
-  <text x="245" y="350" text-anchor="middle" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">0.wav · 27.4% lower</text>
-  <text x="517" y="350" text-anchor="middle" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">1.wav · 23.6% lower</text>
-  <rect x="492" y="91" width="17" height="12" rx="3" fill="#64748b"/>
-  <text x="516" y="102" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13">FP32</text>
-  <rect x="580" y="91" width="17" height="12" rx="3" fill="#0ea5e9"/>
-  <text x="604" y="102" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13">INT8 encoder</text>
-  <text x="380" y="390" text-anchor="middle" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">WER unchanged on both test clips: 22.22% (`0.wav`) · 4.17% (`1.wav`)</text>
+  <desc id="desc">The INT8 encoder reduced unpaced model processing time by 24 to 27 percent compared with FP32. Measured word error rate was unchanged. Lower RTF is faster.</desc>
+  <rect width="760" height="390" rx="18" fill="#f8fafc"/>
+  <text x="38" y="42" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">INT8 encoder quantization: before and after</text>
+  <text x="38" y="70" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="14">Unpaced model processing time, normalized to the FP32 baseline</text>
+  <line x1="130" y1="300" x2="665" y2="300" stroke="#64748b" stroke-width="1.5"/>
+  <line x1="130" y1="116" x2="130" y2="300" stroke="#64748b" stroke-width="1.5"/>
+  <line x1="130" y1="208" x2="665" y2="208" stroke="#cbd5e1" stroke-dasharray="5 5"/>
+  <line x1="130" y1="116" x2="665" y2="116" stroke="#cbd5e1" stroke-dasharray="5 5"/>
+  <text x="91" y="304" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">0%</text>
+  <text x="83" y="212" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">50%</text>
+  <text x="76" y="120" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">100%</text>
+  <rect x="225" y="116" width="130" height="184" rx="7" fill="#64748b"/>
+  <rect x="465" y="160" width="130" height="140" rx="7" fill="#0ea5e9"/>
+  <rect x="465" y="155" width="130" height="5" rx="2" fill="#7dd3fc"/>
+  <text x="290" y="105" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">100%</text>
+  <text x="530" y="145" text-anchor="middle" fill="#0369a1" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">73-76% of baseline</text>
+  <text x="290" y="326" text-anchor="middle" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">FP32 encoder</text>
+  <text x="530" y="326" text-anchor="middle" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">INT8 encoder</text>
+  <rect x="521" y="91" width="145" height="44" rx="10" fill="#e0f2fe" stroke="#7dd3fc"/>
+  <text x="593" y="119" text-anchor="middle" fill="#075985" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">24-27% less time</text>
+  <text x="380" y="370" text-anchor="middle" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12">Measured WER was unchanged; two-thread CPU configuration held constant.</text>
 </svg>
