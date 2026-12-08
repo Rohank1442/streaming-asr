@@ -251,13 +251,23 @@ were hypotheses, not verified findings. The baseline transcript also misses
 AFTER EARLY NIGHTFALL. We must not declare that lost words are an acceptable
 latency optimization or assume a two-second inherent model limit.
 
-Proposed diagnostic, not yet implemented or run:
+The standalone script now records each input feed, every `is_ready()` result,
+and every decode's native execution time and transcript snapshot, including empty
+text. It summarizes first readiness, first decode, first non-empty native result,
+and the number of empty decodes. Detailed events are included in the JSON output
+when `--json-out` is supplied; console output prints the summary without the full
+trace. This adds timer calls and trace collection to the diagnostic run, so use
+audio-fed duration and event ordering to interpret behavior, and treat fine-grained
+timings as instrumented rather than production timings. The assistant has not run
+this diagnostic; the owner runs it manually.
+
+Still to investigate:
 
 1. Verify actual ONNX metadata, model filenames and runtime configuration.
 2. Capture exact PCM entering Sherpa through the gateway, with source sample
    ranges, packet sequence, fed sample counts and monotonic feed timestamps.
-3. Record first readiness, each decode including empty results, first native text
-   and first client-visible text; distinguish partial output from final output.
+3. Compare first readiness, empty decodes, native text and client-visible text;
+   distinguish partial output from final output.
 4. Independently recompute latency using the original annotated speech onset.
 5. Replay those identical native inputs directly with the same feed schedule,
    controlled warm-up and fresh stream state.

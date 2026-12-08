@@ -117,14 +117,59 @@ def run(
         next_chunk_deadline = audio_started
         last_partial = ""
         partial_events: list[dict[str, object]] = []
+        feed_events: list[dict[str, object]] = []
+        readiness_checks: list[dict[str, object]] = []
+        decode_events: list[dict[str, object]] = []
+        fed_samples = 0
 
         while pcm := audio.readframes(chunk_frames):
             sample_count = len(pcm) // SAMPLE_WIDTH_BYTES
             samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+            feed_started = time.perf_counter()
             stream.accept_waveform(SAMPLE_RATE, samples)
+            fed_samples += sample_count
+            feed_events.append(
+                {
+                    "chunk_index": len(feed_events),
+                    "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
+                    "feed_elapsed_ms": round((time.perf_counter() - feed_started) * 1000, 3),
+                    "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
+                }
+            )
 
-            while recognizer.is_ready(stream):
+            while True:
+                readiness_started = time.perf_counter()
+                ready = recognizer.is_ready(stream)
+                readiness_checks.append(
+                    {
+                        "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
+                        "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
+                        "check_elapsed_ms": round(
+                            (time.perf_counter() - readiness_started) * 1000, 3
+                        ),
+                        "ready": ready,
+                    }
+                )
+                if not ready:
+                    break
+                decode_started = time.perf_counter()
                 recognizer.decode_stream(stream)
+                decode_seconds = time.perf_counter() - decode_started
+                result_started = time.perf_counter()
+                decoded_text = str(recognizer.get_result(stream)).strip()
+                decode_events.append(
+                    {
+                        "decode_index": len(decode_events),
+                        "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
+                        "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
+                        "decode_elapsed_ms": round(decode_seconds * 1000, 3),
+                        "result_read_elapsed_ms": round(
+                            (time.perf_counter() - result_started) * 1000, 3
+                        ),
+                        "text": decoded_text,
+                        "text_length": len(decoded_text),
+                    }
+                )
             current_text = str(recognizer.get_result(stream)).strip()
             if current_text and current_text != last_partial:
                 elapsed = time.perf_counter() - audio_started
@@ -137,15 +182,52 @@ def run(
                 time.sleep(max(0.0, next_chunk_deadline - time.perf_counter()))
 
         decode_started = time.perf_counter()
-        stream.accept_waveform(SAMPLE_RATE, np.zeros(int(0.66 * SAMPLE_RATE), dtype=np.float32))
+        tail_samples = int(0.66 * SAMPLE_RATE)
+        stream.accept_waveform(SAMPLE_RATE, np.zeros(tail_samples, dtype=np.float32))
         stream.input_finished()
-        while recognizer.is_ready(stream):
+        while True:
+            readiness_started = time.perf_counter()
+            ready = recognizer.is_ready(stream)
+            readiness_checks.append(
+                {
+                    "phase": "finalization",
+                    "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
+                    "tail_audio_fed_ms": round(tail_samples * 1000 / SAMPLE_RATE, 3),
+                    "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
+                    "check_elapsed_ms": round((time.perf_counter() - readiness_started) * 1000, 3),
+                    "ready": ready,
+                }
+            )
+            if not ready:
+                break
+            decode_started = time.perf_counter()
             recognizer.decode_stream(stream)
+            decode_seconds = time.perf_counter() - decode_started
+            result_started = time.perf_counter()
+            decoded_text = str(recognizer.get_result(stream)).strip()
+            decode_events.append(
+                {
+                    "phase": "finalization",
+                    "decode_index": len(decode_events),
+                    "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
+                    "tail_audio_fed_ms": round(tail_samples * 1000 / SAMPLE_RATE, 3),
+                    "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
+                    "decode_elapsed_ms": round(decode_seconds * 1000, 3),
+                    "result_read_elapsed_ms": round(
+                        (time.perf_counter() - result_started) * 1000, 3
+                    ),
+                    "text": decoded_text,
+                    "text_length": len(decoded_text),
+                }
+            )
         final_text = str(recognizer.get_result(stream)).strip()
         final_seconds = time.perf_counter() - audio_started
         finalization_seconds = time.perf_counter() - decode_started
 
     reference = reference_for(wav_path)
+    first_ready = next((event for event in readiness_checks if event["ready"]), None)
+    first_decode = decode_events[0] if decode_events else None
+    first_text = next((event for event in decode_events if event["text"]), None)
     report: dict[str, object] = {
         "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
         "provider": "cpu",
@@ -163,6 +245,25 @@ def run(
         "finalization_seconds": round(finalization_seconds, 4),
         "total_seconds": round(final_seconds, 4),
         "real_time_factor": round(final_seconds / duration_seconds, 4),
+        "native_timing": {
+            "first_ready": first_ready,
+            "first_decode": first_decode,
+            "first_nonempty_decode_result": first_text,
+            "audio_samples_fed_before_finalization": fed_samples,
+            "audio_fed_seconds_before_finalization": round(fed_samples / SAMPLE_RATE, 4),
+            "decode_count_before_finalization": sum(
+                event.get("phase") != "finalization" for event in decode_events
+            ),
+            "empty_decode_count_before_finalization": sum(
+                event.get("phase") != "finalization" and not event["text"]
+                for event in decode_events
+            ),
+        },
+        "native_trace": {
+            "feeds": feed_events,
+            "readiness_checks": readiness_checks,
+            "decodes": decode_events,
+        },
         "partials": partial_events,
         "final_transcript": final_text,
     }
@@ -171,7 +272,8 @@ def run(
         report["word_error_rate"] = round(word_error_rate(reference, final_text) or 0.0, 4)
 
     print(f"FINAL: {final_text}", flush=True)
-    print("BASELINE: " + json.dumps(report, indent=2), flush=True)
+    console_report = {key: value for key, value in report.items() if key != "native_trace"}
+    print("BASELINE: " + json.dumps(console_report, indent=2), flush=True)
     return report
 
 
