@@ -22,6 +22,7 @@ _CODES = (
     "other",
 )
 _COUNTERS = {
+    "profiling_trace_events": ("emitted", "dropped"),
     "sessions": ("started", "ended", "disconnected", "error", "cleanup"),
     "utterances": ("final", "cancelled", "error"),
     "allocation_attempts": ("started", "accepted", "rejected", "timeout", "retired"),
@@ -44,7 +45,7 @@ _COUNTERS = {
     "outbound_sends": ("ok", "error"),
     "shutdown": ("graceful", "forced"),
 }
-_HISTOGRAMS = (
+_HISTOGRAMS: tuple[str, ...] = (
     "vad_queue_wait_seconds",
     "vad_execution_seconds",
     "allocation_seconds",
@@ -54,6 +55,30 @@ _HISTOGRAMS = (
     "worker_write_seconds",
     "outbound_write_seconds",
 )
+
+# Finite stage names keep identifiers and audio positions out of metric labels.
+PROFILE_STAGES = (
+    "frame_assembly",
+    "frame_backlog",
+    "vad_queue",
+    "vad_execution",
+    "vad_roundtrip",
+    "allocation",
+    "selection",
+    "allocate_write",
+    "acceptance_wait",
+    "audio_queue",
+    "audio_write",
+    "preroll_flush",
+    "buffered_flush",
+    "partial_relay",
+    "output_queue",
+    "output_write",
+    "onset_to_partial",
+    "endpoint_to_final",
+    "sealed_to_final",
+)
+_HISTOGRAMS += tuple(f"profile_{stage}_seconds" for stage in PROFILE_STAGES)
 
 
 class Histogram:

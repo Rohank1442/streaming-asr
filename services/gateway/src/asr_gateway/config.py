@@ -28,6 +28,8 @@ class GatewaySettings(BaseSettings):
     host: str = "127.0.0.1"
     port: Annotated[int, Field(ge=1, le=65535)] = 8000
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    profiling_mode: Literal["off", "summary", "trace"] = "off"
+    profiling_max_events: PositiveInt = 10000
     sample_rate_hz: Literal[16000] = 16000
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
