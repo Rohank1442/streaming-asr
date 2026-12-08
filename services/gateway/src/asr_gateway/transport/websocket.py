@@ -27,12 +27,14 @@ class WebSocketSession:
         self.identity: str | None = None
         self.managed: ManagedSession | None = None
         self._ended = False
+        self._received_samples = 0
         self.writer = OutboundWriter(
             socket.send_text,
             self.settings.max_outbound_messages,
             self.settings.max_outbound_bytes,
             self.settings.websocket_write_seconds,
             metrics=manager.metrics,
+            profiler=manager.profiler,
         )
 
     # Supervise reader/writer together; any failure cancels the sibling before releasing resources.
@@ -282,6 +284,15 @@ class WebSocketSession:
     # Use the receive state machine; disconnect immediately cancels application work.
     async def next_message(self) -> Message:
         message = await self.socket.receive()
+        if self.manager.profiler.enabled and message.get("bytes") is not None:
+            start = self._received_samples
+            self._received_samples += len(message["bytes"]) // 2
+            self.manager.profiler.record(
+                "websocket_audio_received",
+                session_id=self.identity,
+                sample_start=start,
+                sample_end=self._received_samples,
+            )
         if message["type"] == "websocket.disconnect":
             raise ClientDisconnected()
         return message

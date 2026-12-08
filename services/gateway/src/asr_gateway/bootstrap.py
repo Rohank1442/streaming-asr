@@ -80,7 +80,7 @@ def create_production_app(
     resources = GatewayRuntime(
         settings, lifecycle, metrics, native_vad_factory=native_vad_factory, discovery=discovery
     )
-    sessions = SessionManager(settings, lifecycle, resources, metrics)
+    sessions = SessionManager(settings, lifecycle, resources, metrics, profiler=resources.profiler)
     lifecycle.set_dependency_provider(resources.readiness)
 
     # Keep physical cleanup shielded; a grace deadline never destroys running native state.

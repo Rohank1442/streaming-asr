@@ -33,6 +33,7 @@ from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.discovery import Discovery
 from asr_gateway.ports.session_pipeline import EventSink
 from asr_gateway.ports.vad import NativeVadModel
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 
@@ -139,16 +140,24 @@ class GatewayRuntime:
                 inter_threads=settings.vad_inter_op_threads,
             )
         self.settings, self.lifecycle, self.metrics = settings, lifecycle, metrics
+        self.profiler = LatencyProfiler(
+            settings.profiling_mode, metrics, settings.profiling_max_events
+        )
         self.native_vad_factory, self.discovery = native_vad_factory, discovery
         self.budget = AudioBudget(
             settings.max_session_audio_bytes,
             settings.max_pending_audio_bytes,
             instance_id=lifecycle.instance_id,
+            profiler=self.profiler,
         )
         self.channels = WorkerChannelPool(settings.max_worker_channels)
-        self.client = GrpcWorkerClient(self.channels, clock=monotonic, metrics=metrics)
+        self.client = GrpcWorkerClient(
+            self.channels, clock=monotonic, metrics=metrics, profiler=self.profiler
+        )
         self.directory = WorkerDirectory(settings, monotonic, self.channels.retire, metrics=metrics)
-        self.allocator = WorkerAllocator(self.directory, self.client, settings, metrics=metrics)
+        self.allocator = WorkerAllocator(
+            self.directory, self.client, settings, metrics=metrics, profiler=self.profiler
+        )
         self.vad: VadCoordinator | None = None
         self.http: httpx.AsyncClient | None = None
         self.monitor: WorkerMonitor | None = None
@@ -174,6 +183,7 @@ class GatewayRuntime:
                 max_sessions=self.settings.max_sessions,
                 instance_id=self.lifecycle.instance_id,
                 metrics=self.metrics,
+                profiler=self.profiler,
             ),
             name="gateway-native-startup",
         )

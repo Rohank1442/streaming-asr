@@ -18,6 +18,7 @@ from asr_gateway.domain.protocol import SessionError
 from asr_gateway.domain.session import AudioFormat, Session
 from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.session_pipeline import EventSink, PipelineFactory, SessionPipeline
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,16 @@ class SessionManager:
         lifecycle: GatewayLifecycle,
         factory: PipelineFactory | None,
         metrics: GatewayMetrics | None = None,
+        *,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         self.settings, self.lifecycle, self.factory = settings, lifecycle, factory
         self.metrics = metrics
+        self.profiler = (
+            profiler
+            if profiler is not None
+            else LatencyProfiler(settings.profiling_mode, metrics, settings.profiling_max_events)
+        )
         self._connections: set[str] = set()
         self._sessions: dict[str, ManagedSession] = {}
         self._releases: dict[str, asyncio.Task[None]] = {}
