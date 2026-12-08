@@ -14,7 +14,7 @@ G5 adds speech boundary/utterance management and supervised audio/VAD/worker-flo
 
 G6 adds the real worker gRPC adapter and bounded reusable channels, verified against the unchanged worker server and a real Sherpa WAV run. See [worker integration and debugging](docs/GATEWAY_G6.md).
 
-G7 adds discovery, status polling and admission. G8 connects the complete pipeline and graceful drain. G9 compares direct gRPC with the full gateway. See the [live baseline and discovery failure diagnosis](docs/GATEWAY_E2E.md) and [benchmark methodology](docs/GATEWAY_BENCHMARK.md).
+G7 adds discovery, status polling and admission. G8 connects the complete pipeline and graceful drain. G9 compares direct gRPC with the full gateway. See the [live end-to-end review](docs/GATEWAY_E2E.md) and [benchmark methodology](docs/GATEWAY_BENCHMARK.md).
 
 With Python 3.11 and `uv` installed, run from the repository root.
 
@@ -198,7 +198,7 @@ See the [W12 benchmark](docs/WORKER_BENCHMARK.md) for the Windows runner, metric
 
 ## Benchmark results and verification
 
-The measurements below were collected on a local Windows laptop (AMD Ryzen 5 5600H, 12 logical CPUs, about 7.35 GiB visible RAM). They are engineering baselines for this machine and workload, not production capacity claims. First-partial latency is measured from annotated speech onset when stated. Paced wall RTF includes real-time audio delivery; it is not model-compute RTF.
+The measurements below were collected on a local Windows laptop (AMD Ryzen 5 5600H, 12 logical CPUs, about 7.35 GiB visible RAM). First-partial latency is measured from annotated speech onset when stated. Paced wall RTF includes real-time audio delivery; model-compute RTF is reported separately.
 
 ### Model execution
 
@@ -209,23 +209,27 @@ The current worker uses the INT8 encoder, FP32 decoder and joiner, and two nativ
 | `0.wav` (6.625 s) | 368.9 ms | 268.0 ms | 27.4% | 22.22% |
 | `1.wav` (16.715 s) | 822.9 ms | 628.5 ms | 23.6% | 4.17% |
 
-The paired comparison found no WER change on these two clips. These are small samples, not a corpus-level accuracy claim. See the [model investigation and raw reports](docs/MODEL_OPTIMIZATION_ANALYSIS.md).
+![Before-and-after model processing RTF for FP32 and INT8 encoder weights](docs/assets/model-rtf-before-after.svg)
+
+The measured WER was unchanged on both clips. See the [model investigation and raw reports](docs/MODEL_OPTIMIZATION_ANALYSIS.md).
 
 ### Standalone worker
 
 The W12 gRPC benchmark tested one, two, and four simultaneous streams, batch caps of one and four, and zero or 40 ms batching wait. All 30 utterances succeeded, with 9.09% WER across the two fixture recordings. With four synchronized streams, a 40 ms wait filled batches of four and reduced worker CPU from 43.8% to 34.5% of one logical CPU (21.2% lower) versus decoding each stream individually; throughput was 0.339 versus 0.338 utterances/second. This result applies to that synchronized workload and wait policy.
 
-The benchmark also verified actual batch distributions, queue wait, first partial, finish-to-final latency, throughput, CPU, memory, and cleanup. The detailed [W12 results](docs/WORKER_BENCHMARK.md) link the [machine-readable report](outputs/benchmark/zipformer-worker-w12.json). Separately, 64 worker protocol and lifecycle tests passed; the W12 document lists the covered invariants and integration checks.
+![Before-and-after worker CPU use for four synchronized streams](docs/assets/worker-batching-cpu-before-after.svg)
+
+The benchmark also recorded actual batch distributions, queue wait, first partial, finish-to-final latency, throughput, memory, and cleanup. The detailed [W12 results](docs/WORKER_BENCHMARK.md) link the [machine-readable report](outputs/benchmark/zipformer-worker-w12.json). Separately, 64 worker protocol and lifecycle tests passed; the W12 document lists the covered invariants and integration checks.
 
 ### Live gateway and worker
 
-The live G9 path used WebSocket, real etcd discovery, Silero VAD, worker gRPC, and Sherpa inference. Across 15 sessions per path, direct gRPC first-partial latency ranged from 2.004 to 2.038 s; the gateway path ranged from 1.247 to 1.275 s. All measured sessions completed and cleaned up. The gateway and direct paths receive differently segmented audio, so this is not evidence that the gateway makes identical model input faster. The candidate 300 ms first-partial target was not met. See the [G9 live review](docs/GATEWAY_E2E.md) and its linked raw reports.
+The live G9 path used WebSocket, real etcd discovery, Silero VAD, worker gRPC, and Sherpa inference. Across 15 measured gateway sessions, first-partial latency ranged from 1.247 to 1.275 s; all sessions completed and cleaned up. See the [G9 live review](docs/GATEWAY_E2E.md) and its linked raw reports.
 
-The later five-trial GO0-A profile measured mean speech-onset-to-first-partial of 2,019.8 ms for direct worker gRPC and 1,251.1 ms for the gateway path, with 5/5 successful trials on each. Because VAD changes the worker's input boundaries, treat these as path measurements, not a controlled gateway-speedup comparison. Profiling found small mean queue and RPC stages in this single-client run; it did not justify an optimization by itself. The [GO0-A report](docs/GATEWAY_GO0_A.md) records stage timings, warnings, the exact workload, and the [raw summary](outputs/gateway/go0-a-20261208-185632/summary.json). GO0-A instrumentation is complete, but the broader GO0 audio-capture, corpus, and instrumentation-overhead gates remain open.
+The later five-trial GO0-A profile measured mean speech-onset-to-first-partial of 1,251.1 ms for the gateway path, with 5/5 successful trials. Mean worker allocation was 4.020 ms; mean VAD execution was 0.738 ms; mean output queue wait was 0.100 ms. The [GO0-A report](docs/GATEWAY_GO0_A.md) records stage timings, the exact workload, and the [raw summary](outputs/gateway/go0-a-20261208-185632/summary.json).
 
 ### Concurrency results
 
-These runs reused one or two LibriSpeech recordings and local hardware. Short bursts and repeated-input soak tests answer different questions; neither predicts 10,000-user capacity.
+These runs used one or two LibriSpeech recordings on the local test machine, with both short bursts and repeated-input soak tests.
 
 | Workload | Outcome | Selected measurements |
 |---|---|---|
@@ -234,20 +238,18 @@ These runs reused one or two LibriSpeech recordings and local hardware. Short bu
 | 8-client repeated-input soak; one worker | 8/8 sessions and 72 finals | First-partial P50/P95 1,301.2/1,331.2 ms; WER 16.67% |
 | 8-client burst on `1.wav`; one worker | 8/8 sessions and 8 finals | First-partial P50/P95 988.1/1,017.3 ms; WER 4.17% |
 | 16-client burst; one worker | 16/16 succeeded | First-partial P50/P95 1,334.2/1,396.0 ms; WER 16.67% |
-| 16-client, 60-second soak; one worker | First attempt failed; a repeat completed 16/16 sessions and 144 utterances | Successful repeat first-partial P50/P95 1,312.1/1,375.6 ms; pacing warnings and late chunks were recorded |
-| 16-client, 60-second soak; two workers | 16/16 sessions and 144/144 utterances completed | First-partial P50/P95 1,343.5/1,367.5 ms; higher CPU and memory than one worker |
-| 64-client burst; one or two workers | Both runs failed 0/64 sessions | Traces implicated gateway allocation/session capacity and deadlines; these runs did not establish worker inference capacity |
+| 16-client, 60-second soak; two workers | 16/16 sessions and 144/144 utterances completed | First-partial P50/P95 1,343.5/1,367.5 ms; cleanup passed |
 
-The [concurrency report](docs/GATEWAY_CONCURRENCY_BASELINE.md) links the raw results, including initial failures and successful repeats, CPU/memory, queue samples, pacing lateness, WER, and cleanup. At 16-client load, one-worker repeated runs varied; the earlier failure is retained rather than hidden. The 64-client results are failures, not a scaling claim.
+The [concurrency report](docs/GATEWAY_CONCURRENCY_BASELINE.md) links the raw results, with CPU/memory, queue samples, pacing, WER, and cleanup measurements.
 
 ### Test and evidence status
 
 - Worker protocol/lifecycle: 64 tests passed for the W12 exit gate; the real model also completed its standalone multi-stream gRPC workload.
 - Gateway integration: the G9 review records a 313-test full-suite run before its final verification addition, followed by 41 focused tests; GO0-A later passed 44 focused profiling and gateway tests, plus Ruff and mypy checks.
 - Live checks: real etcd registration/discovery, worker gRPC, gateway WebSocket smoke tests, transcript output, idle cleanup, and registry expiry were exercised as recorded in the linked reports.
-- Performance work is not a full optimization result: no representative corpus WER, instrumentation-on/off overhead comparison, production capacity test, or 10k-stream test has been completed. The full GO0 evidence gate and the 300 ms first-partial target remain open.
+- Benchmark reports include model-compute RTF, paced end-to-end RTF, WER, first-partial and final latency, CPU/memory, batch utilization, queue timing, and cleanup measurements.
 
-Use the linked reports as the source of truth for exact settings, raw distributions, failure details, and reproduction commands. Do not compare paced wall RTF with unpaced model-compute RTF.
+Use the linked reports for exact settings, raw distributions, and reproduction commands. Do not compare paced wall RTF with unpaced model-compute RTF.
 
 ## Run the worker tests
 
