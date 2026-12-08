@@ -22,6 +22,7 @@ from asr_gateway.domain.worker_snapshot import WorkerEndpoint
 from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.allocation import AcceptedUtterance
 from asr_gateway.ports.worker_client import UtteranceCall, WorkerClient
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +60,11 @@ class WorkerAllocator:
         settings: GatewaySettings,
         *,
         metrics: GatewayMetrics | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         self.directory, self.client, self.settings = directory, client, settings
         self.metrics = metrics
+        self.profiler = profiler if profiler is not None else LatencyProfiler()
         self._jobs: set[_Attempt] = set()
         self._closing: asyncio.Task[None] | None = None
 
@@ -134,7 +137,24 @@ class WorkerAllocator:
                 raise WorkerFailure(
                     "DEADLINE_EXCEEDED", "worker allocation budget expired", retryable=True
                 )
+            selected_ns = self.profiler.now()
+            if self.profiler.enabled:
+                self.profiler.record(
+                    "worker_selection_started",
+                    at_ns=selected_ns,
+                    utterance_id=utterance_id,
+                    attempt_number=index,
+                )
             endpoint = self.directory.select(tried)
+            if self.profiler.enabled:
+                self.profiler.record(
+                    "worker_selection_completed",
+                    stage="selection",
+                    started_ns=selected_ns,
+                    utterance_id=utterance_id,
+                    attempt_number=index,
+                    worker_instance_id=endpoint.instance_id if endpoint is not None else None,
+                )
             if endpoint is None:
                 if last_error is not None:
                     raise last_error

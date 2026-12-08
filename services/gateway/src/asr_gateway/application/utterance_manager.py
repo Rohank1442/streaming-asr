@@ -92,16 +92,26 @@ class UtteranceManager:
             else:
                 self.receiving.append(frame.raw)
         if boundary is SpeechBoundary.END:
-            self._seal_receiving()
+            self._seal_receiving(reason="vad")
             self.previous_end = position.end
             self.suppressed = False
         self._changed.set()
 
     # Create one logical turn at onset, or reject it once and suppress until its acoustic endpoint.
     def _begin(self) -> None:
+        onset_ns = self.audio.profiler.now()
         identity = self._id_factory()
         if not identity or identity in self._flows or identity in self._terminal_ids:
             raise ValueError("utterance IDs must be nonempty and unique")
+        if self.audio.profiler.enabled:
+            self.audio.profiler.record(
+                "speech_onset_detected",
+                at_ns=onset_ns,
+                session_id=self.session_id,
+                utterance_id=identity,
+                sample_end=self.audio.analyzed_sample,
+                frame_sequence=(self.audio.analyzed_sample - 1) // self.audio.frame_samples,
+            )
         self._emit(
             {"type": "speech_started", "session_id": self.session_id, "utterance_id": identity}
         )
@@ -135,6 +145,7 @@ class UtteranceManager:
                 self._on_terminal,
                 self._on_retired,
                 self.fatal,
+                onset_ns=onset_ns,
             )
         finally:
             initial.close()
@@ -150,10 +161,10 @@ class UtteranceManager:
             self._watchdog.add_done_callback(self._observe)
 
     # Seal all owned endpoint PCM and announce its boundary without awaiting a final transcript.
-    def _seal_receiving(self) -> None:
+    def _seal_receiving(self, *, reason: str = "session_end") -> None:
         flow, self.receiving = self.receiving, None
         if flow is not None:
-            flow.seal()
+            flow.seal(reason=reason)
             self.previous_end = max(self.previous_end, flow.end_sample)
             self._emit(
                 {

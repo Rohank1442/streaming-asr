@@ -24,6 +24,7 @@ from asr_gateway.domain.worker_snapshot import WorkerEndpoint, WorkerSnapshot, W
 from asr_gateway.infrastructure.worker.channels import WorkerChannelPool
 from asr_gateway.metrics import GatewayMetrics
 from asr_gateway.ports.worker_client import WorkerEvent
+from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 _STATES = {
@@ -83,8 +84,11 @@ class GrpcUtteranceCall:
         utterance_id: str,
         endpoint: WorkerEndpoint,
         metrics: GatewayMetrics | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         self._call, self.utterance_id, self.endpoint = call, utterance_id, endpoint
+        self.profiler = profiler if profiler is not None else LatencyProfiler()
+        self._acceptance_ns = 0
         self._writes = asyncio.Lock()
         self._accepted = self._finishing = self._cancelled = self._reading = False
         self._complete = False
@@ -93,6 +97,14 @@ class GrpcUtteranceCall:
 
     # Send Allocate before returning the port; this does not claim worker acceptance.
     async def start(self, audio_format: AudioFormat) -> None:
+        started_ns = self.profiler.now()
+        if self.profiler.enabled:
+            self.profiler.record(
+                "allocate_write_started",
+                at_ns=started_ns,
+                utterance_id=self.utterance_id,
+                worker_instance_id=self.endpoint.instance_id,
+            )
         async with self._writes, rpc_errors(self._call):
             await self._call.write(
                 pb.RecognizeRequest(
@@ -105,6 +117,16 @@ class GrpcUtteranceCall:
                         ),
                     )
                 )
+            )
+        self._acceptance_ns = self.profiler.now()
+        if self.profiler.enabled:
+            self.profiler.record(
+                "allocate_write_completed",
+                at_ns=self._acceptance_ns,
+                stage="allocate_write",
+                started_ns=started_ns,
+                utterance_id=self.utterance_id,
+                worker_instance_id=self.endpoint.instance_id,
             )
         self._log("worker_allocate_sent")
 
@@ -188,6 +210,14 @@ class GrpcUtteranceCall:
                         raise WorkerFailure("INTERNAL", "worker returned invalid utterance output")
                     if kind == "accepted" and not self._accepted:
                         self._accepted = True
+                        if self.profiler.enabled:
+                            self.profiler.record(
+                                "acceptance_received",
+                                stage="acceptance_wait",
+                                started_ns=self._acceptance_ns,
+                                utterance_id=self.utterance_id,
+                                worker_instance_id=self.endpoint.instance_id,
+                            )
                         self._log("worker_utterance_accepted")
                         yield WorkerEvent(self.utterance_id, "accepted")
                     elif kind in ("partial", "final") and self._accepted:
@@ -198,6 +228,12 @@ class GrpcUtteranceCall:
                             final_seen = True
                         elif not text:
                             raise WorkerFailure("INTERNAL", "worker returned an empty partial")
+                        if self.profiler.enabled:
+                            self.profiler.record(
+                                f"worker_{kind}_received",
+                                utterance_id=self.utterance_id,
+                                worker_instance_id=self.endpoint.instance_id,
+                            )
                         self._log(f"worker_{kind}_received")
                         yield WorkerEvent(self.utterance_id, kind, text)
                     else:
@@ -251,9 +287,11 @@ class GrpcWorkerClient:
         clock: Callable[[], float] | None = None,
         *,
         metrics: GatewayMetrics | None = None,
+        profiler: LatencyProfiler | None = None,
     ) -> None:
         self.channels = channels
         self.metrics = metrics
+        self.profiler = profiler if profiler is not None else LatencyProfiler()
         self._clock = clock or asyncio.get_running_loop().time
 
     # Hold the channel through actual RPC completion, even if the caller stops reading.
@@ -274,7 +312,7 @@ class GrpcWorkerClient:
         except BaseException:
             lease.release()
             raise
-        adapter = GrpcUtteranceCall(call, utterance_id, endpoint, self.metrics)
+        adapter = GrpcUtteranceCall(call, utterance_id, endpoint, self.metrics, self.profiler)
         try:
             await adapter.start(audio_format)
             return adapter

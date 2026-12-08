@@ -35,8 +35,17 @@ class UtteranceFlow:
         terminal: Callable[["UtteranceFlow"], None],
         retired: Callable[["UtteranceFlow"], None],
         fatal: Callable[[BaseException], None],
+        *,
+        onset_ns: int | None = None,
     ) -> None:
         self.model, self.settings, self.allocator = model, settings, allocator
+        self.profiler = initial.account.budget.profiler
+        self._onset_ns = self.profiler.now() if onset_ns is None else onset_ns
+        self._accepted_ns = self._endpoint_ns = self._partial_received_ns = 0
+        self._boundary_reason = "session_end"
+        self._preroll_end = initial.sample_range.end
+        self._flush_end = initial.sample_range.end
+        self._preroll_flushed = self._buffered_flushed = self._partial_seen = False
         self.emit, self.clock = emit, clock
         self._terminal, self._retired, self._fatal = terminal, retired, fatal
         self.buffer = WorkerAudioBuffer(initial.account, initial.sample_range.start)
@@ -49,6 +58,28 @@ class UtteranceFlow:
         self._wake = asyncio.Event()
         self._finish_started = self._did_retire = False
         self.written = self.result_sequence = 0
+        self._profile("utterance_created")
+
+    # Correlate process-local stage records without adding metadata to worker/client messages.
+    def _profile(
+        self,
+        event: str,
+        *,
+        at_ns: int | None = None,
+        stage: str | None = None,
+        started_ns: int | None = None,
+        **fields: str | int | float | bool | None,
+    ) -> None:
+        if self.profiler.enabled:
+            self.profiler.record(
+                event,
+                at_ns=at_ns,
+                stage=stage,
+                started_ns=started_ns,
+                session_id=self.model.session_id,
+                utterance_id=self.model.utterance_id,
+                context=fields,
+            )
 
     # Set domain state before scheduling allocation; no audio is sent by this synchronous start.
     def start(self) -> None:
@@ -63,10 +94,18 @@ class UtteranceFlow:
         self._wake.set()
 
     # Preserve finish intent before acceptance; wake the writer after endpoint PCM is owned.
-    def seal(self) -> None:
+    def seal(self, *, reason: str = "session_end") -> None:
         if self.sealed_at is None:
             self.model.request_finish()
             self.sealed_at = self.clock()
+            self._endpoint_ns = self.profiler.now()
+            self._boundary_reason = reason
+            self._profile(
+                "endpoint_detected" if reason == "vad" else "utterance_input_sealed",
+                at_ns=self._endpoint_ns,
+                sample_end=self.end_sample,
+                boundary_reason=reason,
+            )
             self.buffer.seal(self.end_sample)
             self._wake.set()
 
@@ -74,6 +113,7 @@ class UtteranceFlow:
     def fail(self, error: WorkerFailure) -> None:
         if self.model.state.is_terminal:
             return
+        self._profile("utterance_failed", error_code=error.code)
         if error.code == "CANCELLED":
             self.model.cancel()
         else:
@@ -103,6 +143,8 @@ class UtteranceFlow:
     async def _run(self) -> None:
         children: list[asyncio.Task] = []
         try:
+            allocation_ns = self.profiler.now()
+            self._profile("allocation_started", at_ns=allocation_ns)
             deadline = self.started_at + self.settings.allocation_timeout_ms / 1000
             remaining = deadline - self.clock()
             if remaining <= 0:
@@ -125,6 +167,18 @@ class UtteranceFlow:
             if self.clock() >= deadline:
                 raise TimeoutError("allocation deadline exceeded")
             self.model.accept()
+            self._accepted_ns = self.profiler.now()
+            self._flush_end = self.end_sample
+            self._profile(
+                "assignment_accepted",
+                at_ns=self._accepted_ns,
+                stage="allocation",
+                started_ns=allocation_ns,
+                attempt_id=assigned.attempt_id,
+                worker_instance_id=assigned.endpoint.instance_id,
+                sample_start=self.start_sample,
+                sample_end=self._flush_end,
+            )
             logger.info(
                 "worker assignment accepted",
                 extra={
@@ -197,8 +251,55 @@ class UtteranceFlow:
                 packet := self.buffer.pop_packet(self.settings.client_chunk_samples)
             ) is not None:
                 try:
+                    send_ns = self.profiler.now()
+                    position = packet.raw.sample_range
+                    self._profile(
+                        "audio_write_started",
+                        at_ns=send_ns,
+                        stage="audio_queue",
+                        started_ns=packet.enqueued_ns,
+                        sequence=self.written,
+                        sample_start=position.start,
+                        sample_end=position.end,
+                        queue_samples=self.buffer.buffered_end - position.start,
+                    )
+                    if self.written == 0:
+                        self._profile(
+                            "first_audio_forwarding",
+                            at_ns=send_ns,
+                            sample_start=position.start,
+                            sample_end=position.end,
+                        )
                     async with asyncio.timeout(self.settings.worker_write_seconds):
                         await self.assignment.call.send_audio(self.written, packet.pcm)
+                    sent_ns = self.profiler.now()
+                    self._profile(
+                        "audio_write_completed",
+                        at_ns=sent_ns,
+                        stage="audio_write",
+                        started_ns=send_ns,
+                        sequence=self.written,
+                        sample_start=position.start,
+                        sample_end=position.end,
+                    )
+                    if not self._preroll_flushed and position.end >= self._preroll_end:
+                        self._preroll_flushed = True
+                        self._profile(
+                            "preroll_flush_completed",
+                            at_ns=sent_ns,
+                            stage="preroll_flush",
+                            started_ns=self._accepted_ns,
+                            sample_end=self._preroll_end,
+                        )
+                    if not self._buffered_flushed and position.end >= self._flush_end:
+                        self._buffered_flushed = True
+                        self._profile(
+                            "buffered_flush_completed",
+                            at_ns=sent_ns,
+                            stage="buffered_flush",
+                            started_ns=self._accepted_ns,
+                            sample_end=self._flush_end,
+                        )
                     if self.model.state.is_terminal:
                         return
                     logger.debug(
@@ -240,6 +341,12 @@ class UtteranceFlow:
                     "FAILED_PRECONDITION", "invalid worker response order or identity"
                 )
             if event.kind == "partial":
+                self._partial_received_ns = self.profiler.now()
+                self._profile(
+                    "partial_received",
+                    at_ns=self._partial_received_ns,
+                    result_sequence=self.result_sequence,
+                )
                 self._transcript("partial", event.text)
             elif event.kind == "final":
                 if not self._finish_started:
@@ -264,6 +371,28 @@ class UtteranceFlow:
                 "text": text,
             }
         )
+        if kind == "partial":
+            self._profile(
+                "partial_forwarded",
+                stage="partial_relay",
+                started_ns=self._partial_received_ns,
+                result_sequence=self.result_sequence,
+            )
+            if not self._partial_seen:
+                self._partial_seen = True
+                self._profile(
+                    "first_partial_forwarded",
+                    stage="onset_to_partial",
+                    started_ns=self._onset_ns,
+                    result_sequence=self.result_sequence,
+                )
+        elif kind == "final":
+            self._profile(
+                "final_forwarded",
+                stage="endpoint_to_final" if self._boundary_reason == "vad" else "sealed_to_final",
+                started_ns=self._endpoint_ns,
+                result_sequence=self.result_sequence,
+            )
         self.result_sequence += 1
 
     # Retire exactly once, including cancellation before the task gets its first event-loop turn.
