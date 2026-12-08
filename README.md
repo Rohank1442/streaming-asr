@@ -4,6 +4,8 @@ A real-time speech recognition system that carries client audio through speech d
 
 The gateway accepts WebSocket audio, detects speech with Silero VAD, and finds available workers through etcd. Workers receive utterances over gRPC and run Sherpa-ONNX streaming Zipformer. The project focuses on serving behavior: bounded audio, per-utterance state, admission control, inference batching, health monitoring, and measurable latency.
 
+The gateway exposes liveness and readiness endpoints. Workers report readiness and capacity through `GetStatus`, renew etcd leases, and use an inference-stall watchdog to trigger draining. Graceful shutdown drains active work before native resources are cleaned up.
+
 ## How the system was built and tested
 
 1. **Start with a WAV and the model.** `tools/run_sherpa_baseline.py` fed 20 ms audio chunks directly into Sherpa-ONNX. This established the reference for model compute time, real-time factor (RTF), first partial, and word error rate (WER). The original FP32, one-thread setup averaged 412.6 ms of unpaced processing (RTF 0.0623) across three runs, with 22.22% WER. Its paced first partial arrived about 1.96 seconds after annotated speech onset.
