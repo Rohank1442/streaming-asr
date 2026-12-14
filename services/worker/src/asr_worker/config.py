@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from asr_worker.model_profiles import DEFAULT_WORKER_MODEL_PROFILE, MODEL_PROFILES
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 DEFAULT_BATCH_POLICY = FifoBatchPolicy()
@@ -36,10 +37,13 @@ class WorkerSettings:
     watchdog_interval_seconds: float = 0.25
     inference_stall_seconds: float = 2.0
     metrics_port: int | None = None
+    model_profile: str = DEFAULT_WORKER_MODEL_PROFILE
 
     # Validate settings as soon as the configuration is created so startup fails clearly for invalid
     # limits, timeout relationships, or addresses.
     def __post_init__(self) -> None:
+        if self.model_profile not in MODEL_PROFILES:
+            raise ValueError(f"unsupported model profile: {self.model_profile}")
         if not 1 <= self.port <= 65535:
             raise ValueError("port must be between 1 and 65535")
         if self.metrics_port is not None:

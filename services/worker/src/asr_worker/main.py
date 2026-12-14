@@ -19,6 +19,11 @@ from asr_worker.config import (
     WorkerSettings,
 )
 from asr_worker.log_context import worker_instance_id
+from asr_worker.model_profiles import (
+    DEFAULT_WORKER_MODEL_DIR,
+    DEFAULT_WORKER_MODEL_PROFILE,
+    MODEL_PROFILES,
+)
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 
 
@@ -40,6 +45,9 @@ class JsonFormatter(logging.Formatter):
         if instance_id is not None:
             values["instance_id"] = instance_id
         for field in (
+            "model_profile",
+            "model_directory",
+            "model_files",
             "event",
             "utterance_id",
             "utterance_ids",
@@ -78,7 +86,10 @@ class JsonFormatter(logging.Formatter):
 # Return an exit code for startup failure or shutdown.
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", required=True, type=Path)
+    parser.add_argument("--model-dir", type=Path)
+    parser.add_argument(
+        "--model-profile", choices=tuple(MODEL_PROFILES), default=DEFAULT_WORKER_MODEL_PROFILE
+    )
     parser.add_argument("--port", type=int, default=50051)
     parser.add_argument("--bind-host", default=argparse.SUPPRESS)
     parser.add_argument("--advertise-address", default=argparse.SUPPRESS)
@@ -122,6 +133,10 @@ def main() -> int:
         "--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="INFO"
     )
     args = vars(parser.parse_args())
+    if args["model_dir"] is None:
+        args["model_dir"] = (
+            DEFAULT_WORKER_MODEL_DIR.parent / MODEL_PROFILES[args["model_profile"]].directory
+        )
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=args.pop("log_level"), handlers=[handler])

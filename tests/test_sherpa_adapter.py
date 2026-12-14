@@ -7,7 +7,8 @@ from unittest.mock import Mock, call, patch
 
 import numpy as np
 import sherpa_onnx
-
+from asr_worker.config import WorkerSettings
+from asr_worker.model_profiles import DEFAULT_WORKER_MODEL_PROFILE, MODEL_PROFILES, model_files
 from asr_worker.recognizer import BatchRecognizer
 from asr_worker.sherpa import MODEL_FILES, TAIL_PADDING_SAMPLES, SherpaRecognizer, SherpaStream
 
@@ -15,6 +16,35 @@ PCM = b"\x00\x80\x00\x00\x00\x40"
 
 
 class SherpaAdapterTests(unittest.TestCase):
+    # A selected checkpoint must reach native construction with matching files and no fallback.
+    def test_model_profile_selects_native_files(self) -> None:
+        for profile in MODEL_PROFILES:
+            with self.subTest(profile=profile), TemporaryDirectory() as directory:
+                root = Path(directory)
+                files = model_files("int8-encoder", profile)
+                for name in files.values():
+                    (root / name).write_bytes(b"model fixture")
+                with patch.object(sherpa_onnx.OnlineRecognizer, "from_transducer") as factory:
+                    SherpaRecognizer(root, profile)
+                for component, name in files.items():
+                    self.assertEqual(factory.call_args.kwargs[component], str(root / name))
+                self.assertEqual(factory.call_args.kwargs["num_threads"], 2)
+                self.assertEqual(factory.call_args.kwargs["decoding_method"], "greedy_search")
+
+    # Unknown profiles fail during configuration; old files cannot satisfy the June profile.
+    def test_profile_validation_and_missing_files(self) -> None:
+        self.assertEqual(WorkerSettings(Path(".")).model_profile, DEFAULT_WORKER_MODEL_PROFILE)
+        with self.assertRaisesRegex(ValueError, "model profile"):
+            WorkerSettings(Path("."), model_profile="unknown")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in model_files("int8-encoder", "zipformer-en-20m").values():
+                (root / name).write_bytes(b"model fixture")
+            with patch.object(sherpa_onnx.OnlineRecognizer, "from_transducer") as factory:
+                with self.assertRaisesRegex(ValueError, "chunk-16-left-128"):
+                    SherpaRecognizer(root)
+                factory.assert_not_called()
+
     def setUp(self) -> None:
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)

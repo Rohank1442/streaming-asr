@@ -15,22 +15,20 @@ import numpy as np
 import sherpa_onnx
 
 from asr_worker.domain.utterance import SAMPLE_RATE_HZ
+from asr_worker.model_profiles import DEFAULT_WORKER_MODEL_PROFILE, NUM_THREADS, model_files
 from asr_worker.recognizer import BatchRecognitionStream
 
-MODEL_FILES = (
-    "tokens.txt",
-    "encoder-epoch-99-avg-1.int8.onnx",
-    "decoder-epoch-99-avg-1.onnx",
-    "joiner-epoch-99-avg-1.onnx",
-)
+MODEL_FILES = tuple(model_files("int8-encoder", DEFAULT_WORKER_MODEL_PROFILE).values())
 TAIL_PADDING_SAMPLES = SAMPLE_RATE_HZ * 66 // 100
 
 
 class SherpaRecognizer:
     # Validate model files and load one shared CPU transducer. Bootstrap runs this on the executor
     # before starting the listener.
-    def __init__(self, model_dir: Path) -> None:
-        tokens, encoder, decoder, joiner = (model_dir / name for name in MODEL_FILES)
+    def __init__(self, model_dir: Path, model_profile: str = DEFAULT_WORKER_MODEL_PROFILE) -> None:
+        tokens, encoder, decoder, joiner = (
+            model_dir / name for name in model_files("int8-encoder", model_profile).values()
+        )
         for path in (tokens, encoder, decoder, joiner):
             if not path.is_file() or path.stat().st_size == 0:
                 raise ValueError(f"missing or empty model file: {path}")
@@ -39,7 +37,7 @@ class SherpaRecognizer:
             encoder=str(encoder),
             decoder=str(decoder),
             joiner=str(joiner),
-            num_threads=2,
+            num_threads=NUM_THREADS,
             sample_rate=SAMPLE_RATE_HZ,
             feature_dim=80,
             enable_endpoint_detection=False,

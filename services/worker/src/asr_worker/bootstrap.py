@@ -12,8 +12,8 @@ from functools import partial
 from uuid import uuid4
 
 import grpc
-
 from asr_contracts.v1.rpc import register_worker_handlers
+
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
 from asr_worker.grpc_service import RecognitionService
@@ -21,6 +21,7 @@ from asr_worker.inference_coordinator import InferenceCoordinator
 from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.log_context import worker_instance_id
 from asr_worker.metrics import WorkerMetrics
+from asr_worker.model_profiles import model_files
 from asr_worker.recognition_session import RecognitionApplication
 from asr_worker.runtime import run_worker
 from asr_worker.worker import InferenceWorker
@@ -78,9 +79,17 @@ async def serve(settings: WorkerSettings) -> None:
             logger.info(
                 "loading Sherpa model from %s on the inference executor",
                 settings.model_dir,
-                extra={**context, "event": "model_loading"},
+                extra={
+                    **context,
+                    "event": "model_loading",
+                    "model_profile": settings.model_profile,
+                    "model_directory": str(settings.model_dir),
+                    "model_files": model_files("int8-encoder", settings.model_profile),
+                },
             )
-            recognizer = await executor.run(partial(SherpaRecognizer, settings.model_dir))
+            recognizer = await executor.run(
+                partial(SherpaRecognizer, settings.model_dir, settings.model_profile)
+            )
             logger.info(
                 "Sherpa model loaded; creating gRPC worker",
                 extra={**context, "event": "model_loaded"},
