@@ -24,18 +24,18 @@ from uuid import uuid4
 
 import grpc
 import httpx
+from asr_contracts.v1 import recognition_pb2 as pb
+from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
+from asr_worker.config import WorkerSettings
+from asr_worker.model_profiles import DEFAULT_WORKER_MODEL_PROFILE, MODEL_PROFILES, NUM_THREADS
+from asr_worker.model_profiles import model_files as profile_model_files
+from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 from run_sherpa_baseline import reference_for, word_error_rate
 from windows_process_stats import (
     WindowsProcess,
     installed_memory_bytes,
     system_visible_memory_bytes,
 )
-
-from asr_contracts.v1 import recognition_pb2 as pb
-from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
-from asr_worker.config import WorkerSettings
-from asr_worker.scheduling.batch_policy import FifoBatchPolicy
-from asr_worker.sherpa import MODEL_FILES
 
 _ROOT = Path(__file__).resolve().parents[1]
 _RATE = 16_000
@@ -92,12 +92,16 @@ async def stream(channel: grpc.aio.Channel, clip: Clip, start: asyncio.Barrier) 
     syncing = True
     try:
         sent_at = loop.time()
-        await rpc.write(pb.RecognizeRequest(allocate=pb.AllocateUtterance(
-            utterance_id=uid,
-            audio_format=pb.AudioFormat(
-                sample_rate_hz=_RATE, channels=1, encoding=pb.AUDIO_ENCODING_PCM_S16LE
-            ),
-        )))
+        await rpc.write(
+            pb.RecognizeRequest(
+                allocate=pb.AllocateUtterance(
+                    utterance_id=uid,
+                    audio_format=pb.AudioFormat(
+                        sample_rate_hz=_RATE, channels=1, encoding=pb.AUDIO_ENCODING_PCM_S16LE
+                    ),
+                )
+            )
+        )
         accepted = await rpc.read()
         if (
             accepted is grpc.aio.EOF
@@ -125,9 +129,11 @@ async def stream(channel: grpc.aio.Channel, clip: Clip, start: asyncio.Barrier) 
                     pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
                 )
             finish_at = loop.time()
-            await rpc.write(pb.RecognizeRequest(
-                finish=pb.FinishUtterance(expected_chunk_count=len(clip.chunks))
-            ))
+            await rpc.write(
+                pb.RecognizeRequest(
+                    finish=pb.FinishUtterance(expected_chunk_count=len(clip.chunks))
+                )
+            )
             await rpc.done_writing()
 
         async def receive() -> None:
@@ -193,8 +199,11 @@ async def scrape(client: httpx.AsyncClient, port: int) -> dict[str, float]:
     response.raise_for_status()
     return {
         key.removeprefix("asr_worker_"): float(value)
-        for key, value in (line.rsplit(" ", 1) for line in response.text.splitlines()
-                           if line.startswith("asr_worker_"))
+        for key, value in (
+            line.rsplit(" ", 1)
+            for line in response.text.splitlines()
+            if line.startswith("asr_worker_")
+        )
     }
 
 
@@ -226,18 +235,42 @@ def metrics_summary(delta: dict[str, float]) -> dict:
 
 
 async def benchmark(
-    model: Path, clips: list[Clip], scenario: tuple[int, int, int], repeats: int
+    model: Path,
+    clips: list[Clip],
+    scenario: tuple[int, int, int],
+    repeats: int,
+    model_profile: str = DEFAULT_WORKER_MODEL_PROFILE,
 ) -> dict:
     capacity, maximum, wait = scenario
     port, metrics_port = free_ports()
     settings = WorkerSettings(
-        model, port=port, metrics_port=metrics_port, capacity=capacity,
+        model,
+        port=port,
+        metrics_port=metrics_port,
+        capacity=capacity,
         batch_policy=FifoBatchPolicy(max_batch_size=maximum, batch_wait_ms=wait),
+        model_profile=model_profile,
     )
     command = [
-        sys.executable, "-c", _WORKER_ENTRY, "--model-dir", str(model),
-        "--port", str(port), "--metrics-port", str(metrics_port), "--capacity", str(capacity),
-        "--max-batch-size", str(maximum), "--batch-wait-ms", str(wait), "--log-level", "INFO",
+        sys.executable,
+        "-c",
+        _WORKER_ENTRY,
+        "--model-dir",
+        str(model),
+        "--model-profile",
+        model_profile,
+        "--port",
+        str(port),
+        "--metrics-port",
+        str(metrics_port),
+        "--capacity",
+        str(capacity),
+        "--max-batch-size",
+        str(maximum),
+        "--batch-wait-ms",
+        str(wait),
+        "--log-level",
+        "INFO",
     ]
     child = await asyncio.create_subprocess_exec(
         *command,
@@ -322,6 +355,17 @@ async def benchmark(
                 peaks = [max(peaks[0], end_worker_rss), max(peaks[1], end_driver_rss)]
                 if end_worker_cpu <= worker_cpu:
                     raise RuntimeError("worker process recorded no CPU time during recognition")
+            # A successful response stream must finish with all physical worker ownership idle.
+            idle = await worker_status_rpc(channel)(pb.GetStatusRequest(), timeout=2)
+            if any(
+                (
+                    idle.occupied_slots,
+                    idle.pending_audio_bytes,
+                    idle.ready_queue_depth,
+                    idle.active_batch_size,
+                )
+            ):
+                raise RuntimeError("worker retained inference ownership after completed wave")
             after = await scrape(client, metrics_port)
     except Exception:
         print("\n".join(logs), file=sys.stderr)
@@ -368,7 +412,8 @@ async def benchmark(
         "client_sampled_peak_rss_bytes": peaks[1],
         "wer": (
             sum(row["wer"] * word_counts[row["clip"]] for row in references) / words
-            if words else None
+            if words
+            else None
         ),
         "wer_reference_words": words,
         "latency_and_rtf": {
@@ -376,6 +421,15 @@ async def benchmark(
             for key in ("first_partial_seconds", "finish_to_final_seconds", "paced_rtf")
         },
         "metrics": metrics_summary(delta),
+        "cleanup": {
+            "occupied_slots": idle.occupied_slots,
+            "pending_audio_bytes": idle.pending_audio_bytes,
+            "ready_queue_depth": idle.ready_queue_depth,
+            "active_batch_size": idle.active_batch_size,
+            "shutdown": (
+                "terminate owned idle worker, join process/log reader; not graceful-drain evidence"
+            ),
+        },
         "measurements": rows,
     }
 
@@ -387,7 +441,10 @@ def digest(path: Path) -> str:
 
 async def run(args: argparse.Namespace) -> int:
     model = args.model_dir.resolve()
-    clips = [load_clip(model / "test_wavs" / name) for name in ("0.wav", "1.wav")]
+    wav_paths = args.wav or [model / "test_wavs" / name for name in ("0.wav", "1.wav")]
+    clips = [load_clip(path) for path in wav_paths]
+    if len({clip.name for clip in clips}) != len(clips):
+        raise ValueError("benchmark WAV filenames must be distinct for reference accounting")
     with winreg.OpenKey(
         winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
     ) as cpu_key:
@@ -406,37 +463,62 @@ async def run(args: argparse.Namespace) -> int:
                 for name in ("sherpa-onnx", "numpy", "grpcio", "protobuf", "httpx", "aiohttp")
             },
         },
-        "model": {"directory": model.name, "provider": "cpu", "native_threads": 1,
-                  "sha256": {name: digest(model / name) for name in MODEL_FILES}},
+        "model": {
+            "directory": model.name,
+            "profile": args.model_profile,
+            "provider": "cpu",
+            "native_threads": NUM_THREADS,
+            "sha256": {
+                name: digest(model / name)
+                for name in profile_model_files("int8-encoder", args.model_profile).values()
+            },
+        },
         "workload": {
             "chunk_ms": 20,
             "repeats_per_wav": args.repeats,
             "rss_sample_period_s": _SAMPLE_PERIOD,
+            "registry": "none; standalone worker over loopback gRPC",
+            "pacing": "20 ms real-time-paced, normal runtime settings, no debugger",
+            "leading_silence_ms": 0,
             "clips": [
                 {
                     "name": clip.name,
                     "seconds": clip.duration,
-                    "sha256": digest(model / "test_wavs" / clip.name),
+                    "path": str(path.resolve()),
+                    "sha256": digest(path),
                     "reference": clip.reference,
                 }
-                for clip in clips
+                for clip, path in zip(clips, wav_paths, strict=True)
             ],
         },
         "scenarios": [],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    for scenario in _SCENARIOS:
-        result = await benchmark(model, clips, scenario, args.repeats)
+    scenarios = ((1, 4, 0),) if args.solo else _SCENARIOS
+    for scenario in scenarios:
+        result = await benchmark(model, clips, scenario, args.repeats, args.model_profile)
         report["scenarios"].append(result)
         args.output.write_text(json.dumps(report, default=str, indent=2) + "\n", encoding="utf-8")
-        print(f"{scenario}: {result['successes']} OK, {result['failures']} failures, "
-              f"mean batch {result['metrics']['effective_batch_size']}", flush=True)
+        print(
+            f"{scenario}: {result['successes']} OK, {result['failures']} failures, "
+            f"mean batch {result['metrics']['effective_batch_size']}",
+            flush=True,
+        )
     return int(any(result["failures"] for result in report["scenarios"]))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument(
+        "--model-profile", choices=tuple(MODEL_PROFILES), default=DEFAULT_WORKER_MODEL_PROFILE
+    )
+    parser.add_argument(
+        "--wav", type=Path, nargs="+", help="explicit shared mono 16kHz evaluation WAVs"
+    )
+    parser.add_argument(
+        "--solo", action="store_true", help="only capacity 1, batch cap 4, zero wait"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=1)
     arguments = parser.parse_args()

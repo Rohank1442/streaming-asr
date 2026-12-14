@@ -23,6 +23,7 @@ from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
 from asr_gateway.infrastructure.worker.etcd_discovery import EtcdDiscovery
 from asr_worker.config import WorkerSettings
+from asr_worker.model_profiles import DEFAULT_WORKER_MODEL_PROFILE, MODEL_PROFILES
 from gateway_live_etcd import local_etcd
 from gateway_network_fixture import RegistryPeer
 
@@ -187,6 +188,7 @@ async def run(args: argparse.Namespace) -> bool:
                 port, metrics_port = free_port(), free_port()
                 settings = WorkerSettings(
                     args.model_dir,
+                    model_profile=args.model_profile,
                     port=port,
                     metrics_port=metrics_port,
                     etcd_endpoint=live_url,
@@ -196,6 +198,8 @@ async def run(args: argparse.Namespace) -> bool:
                     "asr_worker.main",
                     "--model-dir",
                     str(args.model_dir),
+                    "--model-profile",
+                    settings.model_profile,
                     "--port",
                     str(port),
                     "--metrics-port",
@@ -374,6 +378,9 @@ async def run(args: argparse.Namespace) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", required=True, type=Path)
+    parser.add_argument(
+        "--model-profile", choices=tuple(MODEL_PROFILES), default=DEFAULT_WORKER_MODEL_PROFILE
+    )
     parser.add_argument("--vad-model", required=True, type=Path)
     parser.add_argument("--output-directory", required=True, type=Path)
     parser.add_argument(
