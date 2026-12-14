@@ -31,7 +31,7 @@ flowchart TB
 
 The event loop owns capacity counters, utterance state, buffers, and the ready queue. It coordinates many asynchronous RPCs. The executor owns model loading, stream creation, audio feeding, readiness checks, decoding, result retrieval, and stream closure. Every native operation passes through the same executor slot.
 
-With `--max-batch-size 4`, one native decode call can advance four ready streams together. The worker has one application inference thread. Sherpa is configured with one native compute thread in `sherpa.py`. The ready queue contains stream handles with model work available, and each utterance has its own separate FIFO of incoming PCM chunks.
+With `--max-batch-size 4`, one native decode call can advance four ready streams together. The worker has one application inference thread. Sherpa is currently configured with two native compute threads via `model_profiles.py`. The June English checkpoint is the serving default; historical measurements retain their recorded settings. The ready queue contains stream handles with model work available, and each utterance has its own separate FIFO of incoming PCM chunks.
 
 ## Read these files in flow order
 
@@ -87,14 +87,14 @@ INFO shows startup, admission, the first partial, finish, cleanup, RPC outcome, 
 With dependencies installed as in the [README](../README.md), open two PowerShell terminals at the repository root. Start the worker in the first terminal and wait for `worker_ready`.
 
 ```powershell
-$model = 'models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17'
+$model = 'models/sherpa-onnx-streaming-zipformer-en-2023-06-26'
 uv run --package asr-worker asr-worker --model-dir $model --metrics-port 9108 --log-level DEBUG
 ```
 
 In the second terminal, stream the existing local fixture.
 
 ```powershell
-$model = 'models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17'
+$model = 'models/sherpa-onnx-streaming-zipformer-en-2023-06-26'
 uv run --package asr-worker asr-smoke "$model/test_wavs/0.wav" --expect-contains 'yellow lamps'
 ```
 
@@ -109,7 +109,7 @@ $env:PYTHONPATH = ((Join-Path $PWD.Path 'services/worker/src'), (Join-Path $PWD.
 
 ```powershell
 # First terminal
-& .\.venv\Scripts\python.exe -m asr_worker.main --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --metrics-port 9108 --log-level DEBUG
+& .\.venv\Scripts\python.exe -m asr_worker.main --model-profile zipformer-en-2023-06-26 --metrics-port 9108 --log-level DEBUG
 ```
 
 ```powershell

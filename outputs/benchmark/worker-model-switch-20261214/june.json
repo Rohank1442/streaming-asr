@@ -1,0 +1,274 @@
+{
+  "started_at_utc": "2026-12-14T14:24:43.955422+00:00",
+  "environment": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "logical_cpus": 12,
+    "installed_ram_bytes": null,
+    "system_visible_ram_bytes": 7887228928,
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.9",
+    "packages": {
+      "sherpa-onnx": "1.12.29",
+      "numpy": "1.26.1",
+      "grpcio": "1.71.0",
+      "protobuf": "5.29.6",
+      "httpx": "0.28.1",
+      "aiohttp": "3.14.1"
+    }
+  },
+  "model": {
+    "directory": "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+    "profile": "zipformer-en-2023-06-26",
+    "provider": "cpu",
+    "native_threads": 2,
+    "sha256": {
+      "tokens.txt": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+      "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+      "decoder-epoch-99-avg-1-chunk-16-left-128.onnx": "7bf787f90b194b307e5a4ad6a34fadb4e748304c35f78a8d66358a05b13ee6ef",
+      "joiner-epoch-99-avg-1-chunk-16-left-128.onnx": "210591f72b3c56b8364f85f345dca240bc2b4c00632848f4aa923630d5639d3b"
+    }
+  },
+  "workload": {
+    "chunk_ms": 20,
+    "repeats_per_wav": 3,
+    "rss_sample_period_s": 0.2,
+    "registry": "none; standalone worker over loopback gRPC",
+    "pacing": "20 ms real-time-paced, normal runtime settings, no debugger",
+    "leading_silence_ms": 0,
+    "clips": [
+      {
+        "name": "0.wav",
+        "seconds": 6.625,
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\0.wav",
+        "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"
+      },
+      {
+        "name": "1.wav",
+        "seconds": 16.715,
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\1.wav",
+        "sha256": "5143a6ba93c4b274e2c4ac22deb75c2c48936c853f0519add1de828b6c79cc5a",
+        "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN"
+      },
+      {
+        "name": "8k.wav",
+        "seconds": 4.825,
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\zipformer-model-comparison-20261214\\input-16khz\\8k.wav",
+        "sha256": "25a4c98684e2ad1a14a3a346f1c8f7250dd2e537f16e660b1f611539f77ce1ad",
+        "reference": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "capacity": 1,
+      "max_batch_size": 4,
+      "batch_wait_ms": 0,
+      "worker_settings": {
+        "model_dir": "models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "port": 61030,
+        "capacity": 1,
+        "max_audio_seconds": 60,
+        "inactivity_seconds": 5.0,
+        "finalization_seconds": 2.0,
+        "shutdown_grace_seconds": 30.0,
+        "max_pending_audio_ms": 1000,
+        "batch_policy": {
+          "max_batch_size": 4,
+          "batch_wait_ms": 0
+        },
+        "bind_host": "127.0.0.1",
+        "advertise_address": null,
+        "etcd_endpoint": null,
+        "etcd_lease_ttl_seconds": 5,
+        "etcd_renew_interval_seconds": 1.0,
+        "etcd_request_timeout_seconds": 1.0,
+        "watchdog_interval_seconds": 0.25,
+        "inference_stall_seconds": 2.0,
+        "metrics_port": 61031,
+        "model_profile": "zipformer-en-2023-06-26"
+      },
+      "worker_command": [
+        "python",
+        "-c",
+        "import json, os, runpy; print(json.dumps({\"benchmark_worker_pid\": os.getpid()}), flush=True); runpy.run_module(\"asr_worker.main\", run_name=\"__main__\")",
+        "--model-dir",
+        "models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "--model-profile",
+        "zipformer-en-2023-06-26",
+        "--port",
+        "61030",
+        "--metrics-port",
+        "61031",
+        "--capacity",
+        "1",
+        "--max-batch-size",
+        "4",
+        "--batch-wait-ms",
+        "0",
+        "--log-level",
+        "INFO"
+      ],
+      "warmup_audio_seconds_per_stream": 2.0,
+      "elapsed_seconds": 84.92636730000049,
+      "successes": 9,
+      "failures": 0,
+      "successful_utterances_per_second": 0.10597415486061827,
+      "successful_audio_seconds_per_wall_second": 0.9949206905497713,
+      "worker_cpu_percent_of_one_core": 38.25004652000441,
+      "client_cpu_percent_of_one_core": 2.7045487438386955,
+      "worker_sampled_peak_rss_bytes": 212586496,
+      "client_sampled_peak_rss_bytes": 65863680,
+      "wer": 0.012987012987012988,
+      "wer_reference_words": 231,
+      "latency_and_rtf": {
+        "first_partial_seconds": {
+          "p50": 1.110000000000582,
+          "p95": 1.1340000000007422,
+          "p99": 1.138800000001138
+        },
+        "finish_to_final_seconds": {
+          "p50": 0.046000000000276486,
+          "p95": 0.04700000000048021,
+          "p99": 0.04700000000048021
+        },
+        "paced_rtf": {
+          "p50": 1.0011965300628527,
+          "p95": 1.0057202072539957,
+          "p99": 1.0067813471503437
+        }
+      },
+      "metrics": {
+        "effective_batch_size": 1.0,
+        "batch_size_counts": {
+          "1": 273,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        },
+        "decode_batches": 273,
+        "queue_wait_mean_seconds": 5.8608058613335673e-05,
+        "queue_wait_p95_bucket_upper_seconds": 0.001,
+        "batch_execution_seconds": 5.626000000018394,
+        "native_stalls": 0
+      },
+      "cleanup": {
+        "occupied_slots": 0,
+        "pending_audio_bytes": 0,
+        "ready_queue_depth": 0,
+        "active_batch_size": 0,
+        "shutdown": "terminate owned idle worker, join process/log reader; not graceful-drain evidence"
+      },
+      "measurements": [
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.125,
+          "finish_to_final_seconds": 0.031000000000858563,
+          "paced_rtf": 1.00241509433984,
+          "max_pacing_lag_seconds": 0.024000000001251465,
+          "wer": 0.0
+        },
+        {
+          "clip": "1.wav",
+          "audio_seconds": 16.715,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+          "first_partial_seconds": 1.0930000000007567,
+          "finish_to_final_seconds": 0.046000000000276486,
+          "paced_rtf": 1.000179479509468,
+          "max_pacing_lag_seconds": 0.026999999998224666,
+          "wer": 0.020833333333333332
+        },
+        {
+          "clip": "8k.wav",
+          "audio_seconds": 4.825,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+          "first_partial_seconds": 1.140000000001237,
+          "finish_to_final_seconds": 0.04700000000048021,
+          "paced_rtf": 1.0070466321244307,
+          "max_pacing_lag_seconds": 0.02299999999922875,
+          "wer": 0.0
+        },
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.125,
+          "finish_to_final_seconds": 0.04700000000048021,
+          "paced_rtf": 1.0024150943395655,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        },
+        {
+          "clip": "1.wav",
+          "audio_seconds": 16.715,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+          "first_partial_seconds": 1.110000000000582,
+          "finish_to_final_seconds": 0.04700000000048021,
+          "paced_rtf": 1.0011965300628527,
+          "max_pacing_lag_seconds": 0.030999999999039574,
+          "wer": 0.020833333333333332
+        },
+        {
+          "clip": "8k.wav",
+          "audio_seconds": 4.825,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+          "first_partial_seconds": 1.1089999999985594,
+          "finish_to_final_seconds": 0.031000000000858563,
+          "paced_rtf": 1.0006217616579316,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        },
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.01599999999962165,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.125,
+          "finish_to_final_seconds": 0.031000000000858563,
+          "paced_rtf": 1.0,
+          "max_pacing_lag_seconds": 0.028000000000247383,
+          "wer": 0.0
+        },
+        {
+          "clip": "1.wav",
+          "audio_seconds": 16.715,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+          "first_partial_seconds": 1.0930000000007567,
+          "finish_to_final_seconds": 0.046000000000276486,
+          "paced_rtf": 1.000179479509468,
+          "max_pacing_lag_seconds": 0.030999999999039574,
+          "wer": 0.020833333333333332
+        },
+        {
+          "clip": "8k.wav",
+          "audio_seconds": 4.825,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+          "first_partial_seconds": 1.1090000000003783,
+          "finish_to_final_seconds": 0.046000000000276486,
+          "paced_rtf": 1.0037305699483434,
+          "max_pacing_lag_seconds": 0.024999999999636202,
+          "wer": 0.0
+        }
+      ]
+    }
+  ]
+}

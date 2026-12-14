@@ -29,22 +29,24 @@ py -3.11 -m venv .venv
 
 ## Get the model files
 
-Use the pinned [Sherpa-ONNX Zipformer model revision](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/commit/d42f2d9f7ca24806fb667456a18a9f1b60f70d16). The worker's current configuration uses the INT8 encoder and FP32 decoder and joiner. Keep the files together in:
+The worker now defaults to [English Zipformer 2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26), using its INT8 encoder and FP32 decoder and joiner. The download below resolves a commit once and uses that revision for every file. Local model hashes are retained in benchmark evidence. Keep the files together in:
 
 ```text
-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/
+models/sherpa-onnx-streaming-zipformer-en-2023-06-26/
 ```
 
 Download the model and the two test clips from that revision:
 
 ```powershell
-$source = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16'
-$model = 'models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17'
+$modelId = 'csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26'
+$revision = (Invoke-RestMethod "https://huggingface.co/api/models/$modelId" -ErrorAction Stop).sha
+$source = "https://huggingface.co/$modelId/resolve/$revision"
+$model = 'models/sherpa-onnx-streaming-zipformer-en-2023-06-26'
 $files = @(
   'tokens.txt',
-  'encoder-epoch-99-avg-1.int8.onnx',
-  'decoder-epoch-99-avg-1.onnx',
-  'joiner-epoch-99-avg-1.onnx',
+  'encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx',
+  'decoder-epoch-99-avg-1-chunk-16-left-128.onnx',
+  'joiner-epoch-99-avg-1-chunk-16-left-128.onnx',
   'test_wavs/0.wav',
   'test_wavs/1.wav',
   'test_wavs/trans.txt'
@@ -54,6 +56,7 @@ foreach ($file in $files) {
   New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
   Invoke-WebRequest "$source/$file" -OutFile $destination -ErrorAction Stop
 }
+$revision | Set-Content (Join-Path $model 'download-revision.txt')
 ```
 
 Model assets are local runtime files; the setup script does not add them to Git.
@@ -72,8 +75,8 @@ Before starting services, run the WAV directly through Sherpa:
 
 ```powershell
 & .\.venv\Scripts\python.exe tools/run_sherpa_baseline.py `
-  --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 `
-  --wav models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav `
+  --model-profile zipformer-en-2023-06-26 `
+  --wav models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/0.wav `
   --chunk-ms 20 --paced
 ```
 
@@ -96,7 +99,7 @@ Start the worker in a second terminal:
 
 ```powershell
 & .\.venv\Scripts\python.exe -m asr_worker.main `
-  --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 `
+  --model-profile zipformer-en-2023-06-26 `
   --etcd-endpoint http://127.0.0.1:2379 `
   --metrics-port 9108 --log-level INFO
 ```
@@ -113,7 +116,7 @@ In a fourth terminal, check readiness and send a WAV:
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health/ready
 & .\.venv\Scripts\python.exe -m asr_gateway.smoke `
-  models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav `
+  models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/0.wav `
   --expect-contains 'yellow lamps'
 Invoke-RestMethod http://127.0.0.1:8000/metrics
 Invoke-RestMethod http://127.0.0.1:9108/metrics
@@ -123,11 +126,16 @@ The smoke client should receive partial and final transcript events followed by 
 
 ```powershell
 & .\.venv\Scripts\python.exe -m asr_worker.smoke `
-  models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/test_wavs/0.wav `
+  models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/0.wav `
   --expect-contains 'yellow lamps'
 ```
 
 ## Run tests and benchmarks
+
+To reproduce an older 20M serving run, supply both
+`--model-profile zipformer-en-20m` and its matching `--model-dir`.
+The baseline keeps its historical 20M default, so select the June profile explicitly
+for direct-model comparisons. See [worker model comparison](WORKER_MODEL_COMPARISON.md).
 
 ```powershell
 & .\.venv\Scripts\python.exe -m pytest -q

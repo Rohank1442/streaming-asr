@@ -1,0 +1,200 @@
+{
+  "started_at_utc": "2026-12-14T14:26:37.278489+00:00",
+  "environment": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "logical_cpus": 12,
+    "installed_ram_bytes": null,
+    "system_visible_ram_bytes": 7887228928,
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.9",
+    "packages": {
+      "sherpa-onnx": "1.12.29",
+      "numpy": "1.26.1",
+      "grpcio": "1.71.0",
+      "protobuf": "5.29.6",
+      "httpx": "0.28.1",
+      "aiohttp": "3.14.1"
+    }
+  },
+  "model": {
+    "directory": "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+    "profile": "zipformer-en-2023-06-26",
+    "provider": "cpu",
+    "native_threads": 2,
+    "sha256": {
+      "tokens.txt": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+      "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+      "decoder-epoch-99-avg-1-chunk-16-left-128.onnx": "7bf787f90b194b307e5a4ad6a34fadb4e748304c35f78a8d66358a05b13ee6ef",
+      "joiner-epoch-99-avg-1-chunk-16-left-128.onnx": "210591f72b3c56b8364f85f345dca240bc2b4c00632848f4aa923630d5639d3b"
+    }
+  },
+  "workload": {
+    "chunk_ms": 20,
+    "repeats_per_wav": 1,
+    "rss_sample_period_s": 0.2,
+    "registry": "none; standalone worker over loopback gRPC",
+    "pacing": "20 ms real-time-paced, normal runtime settings, no debugger",
+    "leading_silence_ms": 0,
+    "clips": [
+      {
+        "name": "0.wav",
+        "seconds": 6.625,
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17\\test_wavs\\0.wav",
+        "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "capacity": 4,
+      "max_batch_size": 4,
+      "batch_wait_ms": 0,
+      "worker_settings": {
+        "model_dir": "models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "port": 58996,
+        "capacity": 4,
+        "max_audio_seconds": 60,
+        "inactivity_seconds": 5.0,
+        "finalization_seconds": 2.0,
+        "shutdown_grace_seconds": 30.0,
+        "max_pending_audio_ms": 1000,
+        "batch_policy": {
+          "max_batch_size": 4,
+          "batch_wait_ms": 0
+        },
+        "bind_host": "127.0.0.1",
+        "advertise_address": null,
+        "etcd_endpoint": null,
+        "etcd_lease_ttl_seconds": 5,
+        "etcd_renew_interval_seconds": 1.0,
+        "etcd_request_timeout_seconds": 1.0,
+        "watchdog_interval_seconds": 0.25,
+        "inference_stall_seconds": 2.0,
+        "metrics_port": 58997,
+        "model_profile": "zipformer-en-2023-06-26"
+      },
+      "worker_command": [
+        "python",
+        "-c",
+        "import json, os, runpy; print(json.dumps({\"benchmark_worker_pid\": os.getpid()}), flush=True); runpy.run_module(\"asr_worker.main\", run_name=\"__main__\")",
+        "--model-dir",
+        "models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "--model-profile",
+        "zipformer-en-2023-06-26",
+        "--port",
+        "58996",
+        "--metrics-port",
+        "58997",
+        "--capacity",
+        "4",
+        "--max-batch-size",
+        "4",
+        "--batch-wait-ms",
+        "0",
+        "--log-level",
+        "INFO"
+      ],
+      "warmup_audio_seconds_per_stream": 2.0,
+      "elapsed_seconds": 6.749837299999854,
+      "successes": 4,
+      "failures": 0,
+      "successful_utterances_per_second": 0.5926068766131721,
+      "successful_audio_seconds_per_wall_second": 3.926020557562265,
+      "worker_cpu_percent_of_one_core": 90.974415042569,
+      "client_cpu_percent_of_one_core": 6.018663590602529,
+      "worker_sampled_peak_rss_bytes": 237395968,
+      "client_sampled_peak_rss_bytes": 63897600,
+      "wer": 0.0,
+      "wer_reference_words": 72,
+      "latency_and_rtf": {
+        "first_partial_seconds": {
+          "p50": 1.1329999999998108,
+          "p95": 1.153749999999127,
+          "p99": 1.155549999999057
+        },
+        "finish_to_final_seconds": {
+          "p50": 0.0930000000007567,
+          "p95": 0.12020000000011351,
+          "p99": 0.12404000000002272
+        },
+        "paced_rtf": {
+          "p50": 1.0093584905660224,
+          "p95": 1.0134641509432838,
+          "p99": 1.0140437735847794
+        }
+      },
+      "metrics": {
+        "effective_batch_size": 1.872340425531915,
+        "batch_size_counts": {
+          "1": 25,
+          "2": 4,
+          "3": 17,
+          "4": 1
+        },
+        "decode_batches": 47,
+        "queue_wait_mean_seconds": 0.010625000000056223,
+        "queue_wait_p95_bucket_upper_seconds": 0.05,
+        "batch_execution_seconds": 1.3449999999993452,
+        "native_stalls": 0
+      },
+      "cleanup": {
+        "occupied_slots": 0,
+        "pending_audio_bytes": 0,
+        "ready_queue_depth": 0,
+        "active_batch_size": 0,
+        "shutdown": "terminate owned idle worker, join process/log reader; not graceful-drain evidence"
+      },
+      "measurements": [
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.1409999999996217,
+          "finish_to_final_seconds": 0.0930000000007567,
+          "paced_rtf": 1.0093584905660224,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        },
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.125,
+          "finish_to_final_seconds": 0.0930000000007567,
+          "paced_rtf": 1.0093584905660224,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        },
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.125,
+          "finish_to_final_seconds": 0.125,
+          "paced_rtf": 1.0141886792451533,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        },
+        {
+          "clip": "0.wav",
+          "audio_seconds": 6.625,
+          "allocation_seconds": 0.0,
+          "code": "ok",
+          "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+          "first_partial_seconds": 1.1559999999990396,
+          "finish_to_final_seconds": 0.0930000000007567,
+          "paced_rtf": 1.0093584905660224,
+          "max_pacing_lag_seconds": 0.027000000000043656,
+          "wer": 0.0
+        }
+      ]
+    }
+  ]
+}

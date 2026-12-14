@@ -85,13 +85,13 @@ This command starts a private etcd, two native workers, the production gateway, 
 ```powershell
 $etcdExe = 'C:\workspace\asr-etcd-3.5.21\etcd.exe'
 & $etcdExe --version
-& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/manual-e2e --profiles default --workers 2 --transport gateway --concurrency 1 --scenarios burst --warmup 0
+& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-profile zipformer-en-20m --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/manual-e2e --profiles default --workers 2 --transport gateway --concurrency 1 --scenarios burst --warmup 0
 ```
 
 Reproduce the recorded comparison with independent boundaries supplied explicitly.
 
 ```powershell
-& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/recheck-live --profiles default --workers 2 --concurrency 1,2 --scenarios burst,stagger,churn,soak --soak-seconds 32 --speech-start 0.38 --speech-end 6.15 --warmup 1
+& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-profile zipformer-en-20m --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/recheck-live --profiles default --workers 2 --concurrency 1,2 --scenarios burst,stagger,churn,soak --soak-seconds 32 --speech-start 0.38 --speech-end 6.15 --warmup 1
 ```
 
 For regression tests, start a dedicated etcd in one terminal with the command below, then run the second block in another terminal. The unique data directory isolates this test server. Stop it with Ctrl+C when finished.
@@ -105,7 +105,7 @@ $etcdData = Join-Path $env:TEMP ('asr-review-' + [guid]::NewGuid().ToString('N')
 ```powershell
 $env:ASR_TEST_ETCD_ENDPOINT = 'http://127.0.0.1:2379'
 $env:ASR_TEST_SILERO_MODEL = 'models/silero-vad-v5.1.2/silero_vad.onnx'
-$env:ASR_TEST_WORKER_MODEL = 'models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17'
+$env:ASR_TEST_WORKER_MODEL = 'models/sherpa-onnx-streaming-zipformer-en-2023-06-26'
 & .\.venv\Scripts\python.exe -m pytest -q tests/test_gateway_etcd_discovery.py tests/test_etcd_registrar.py tests/test_gateway_worker_monitor.py tests/test_gateway_scheduler_integration.py
 ```
 
@@ -119,7 +119,7 @@ For the next step use one worker with capacity two and two simultaneous clients.
 
 ```powershell
 $etcdExe = 'C:\workspace\asr-etcd-3.5.21\etcd.exe'
-& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/baseline-2clients-1worker --profiles default --workers 1 --worker-capacity 2 --transport compare --concurrency 2 --scenarios burst --speech-start 0.38 --speech-end 6.15 --warmup 1
+& .\.venv\Scripts\python.exe tests/run_gateway_benchmark_diagnostic.py --etcd-bin $etcdExe --model-profile zipformer-en-20m --model-dir models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 --vad-model models/silero-vad-v5.1.2/silero_vad.onnx --output-directory outputs/gateway/baseline-2clients-1worker --profiles default --workers 1 --worker-capacity 2 --transport compare --concurrency 2 --scenarios burst --speech-start 0.38 --speech-end 6.15 --warmup 1
 $LASTEXITCODE
 ```
 

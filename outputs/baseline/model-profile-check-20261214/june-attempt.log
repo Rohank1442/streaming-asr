@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "C:\Users\rohan\OneDrive\Desktop\streaming-asr\tools\run_sherpa_baseline.py", line 353, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "C:\Users\rohan\OneDrive\Desktop\streaming-asr\tools\run_sherpa_baseline.py", line 337, in main
+    report = run(
+             ^^^^
+  File "C:\Users\rohan\OneDrive\Desktop\streaming-asr\tools\run_sherpa_baseline.py", line 137, in run
+    recognizer = load_recognizer(model_dir, precision, model_profile)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\rohan\OneDrive\Desktop\streaming-asr\tools\run_sherpa_baseline.py", line 78, in load_recognizer
+    raise FileNotFoundError(f"Missing model file: {path}")
+FileNotFoundError: Missing model file: C:\Users\rohan\OneDrive\Desktop\streaming-asr\models\sherpa-onnx-streaming-zipformer-en-2023-06-26\tokens.txt

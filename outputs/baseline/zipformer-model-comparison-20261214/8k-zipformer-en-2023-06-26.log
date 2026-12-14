@@ -1,0 +1,120 @@
+[  1.291s] PARTIAL: YET
+[  1.627s] PARTIAL: YET THESE THOUGHT
+[  1.945s] PARTIAL: YET THESE THOUGHTS
+[  2.253s] PARTIAL: YET THESE THOUGHTS AFFECTED
+[  2.570s] PARTIAL: YET THESE THOUGHTS AFFECTED HES
+[  2.901s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRY
+[  3.243s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE
+[  3.607s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS
+[  3.916s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HO
+[  4.184s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE
+[  4.532s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN
+[  4.823s] PARTIAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPRE
+FINAL: YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION
+BASELINE: {
+  "model": "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "model_profile": "zipformer-en-2023-06-26",
+  "provider": "cpu",
+  "num_threads": 2,
+  "precision": "int8-encoder",
+  "model_dir": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "model_files": {
+    "tokens": "tokens.txt",
+    "encoder": "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+    "decoder": "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+    "joiner": "joiner-epoch-99-avg-1-chunk-16-left-128.onnx"
+  },
+  "wav": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\zipformer-model-comparison-20261214\\input-16khz\\8k.wav",
+  "chunk_ms": 20,
+  "paced": true,
+  "audio_duration_seconds": 4.825,
+  "model_load_seconds": 28.9228,
+  "first_partial_seconds": 1.2911,
+  "partial_event_count": 12,
+  "finalization_seconds": 0.2125,
+  "total_seconds": 5.2732,
+  "real_time_factor": 1.0929,
+  "native_timing": {
+    "first_ready": {
+      "source_audio_fed_ms": 480.0,
+      "wall_elapsed_ms": 462.053,
+      "check_elapsed_ms": 0.038,
+      "ready": true
+    },
+    "first_decode": {
+      "decode_index": 0,
+      "source_audio_fed_ms": 480.0,
+      "wall_elapsed_ms": 676.728,
+      "decode_elapsed_ms": 214.142,
+      "result_read_elapsed_ms": 0.543,
+      "text": "",
+      "text_length": 0
+    },
+    "first_nonempty_decode_result": {
+      "decode_index": 2,
+      "source_audio_fed_ms": 1120.0,
+      "wall_elapsed_ms": 1290.916,
+      "decode_elapsed_ms": 188.776,
+      "result_read_elapsed_ms": 0.32,
+      "text": "YET",
+      "text_length": 3
+    },
+    "audio_samples_fed_before_finalization": 77200,
+    "audio_fed_seconds_before_finalization": 4.825,
+    "decode_count_before_finalization": 14,
+    "empty_decode_count_before_finalization": 2
+  },
+  "partials": [
+    {
+      "time_seconds": 1.2911,
+      "text": "YET"
+    },
+    {
+      "time_seconds": 1.6271,
+      "text": "YET THESE THOUGHT"
+    },
+    {
+      "time_seconds": 1.9449,
+      "text": "YET THESE THOUGHTS"
+    },
+    {
+      "time_seconds": 2.2528,
+      "text": "YET THESE THOUGHTS AFFECTED"
+    },
+    {
+      "time_seconds": 2.5704,
+      "text": "YET THESE THOUGHTS AFFECTED HES"
+    },
+    {
+      "time_seconds": 2.9008,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRY"
+    },
+    {
+      "time_seconds": 3.2427,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE"
+    },
+    {
+      "time_seconds": 3.607,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS"
+    },
+    {
+      "time_seconds": 3.9163,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HO"
+    },
+    {
+      "time_seconds": 4.1835,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE"
+    },
+    {
+      "time_seconds": 4.5318,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN"
+    },
+    {
+      "time_seconds": 4.8227,
+      "text": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPRE"
+    }
+  ],
+  "final_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+  "reference_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+  "word_error_rate": 0.0
+}

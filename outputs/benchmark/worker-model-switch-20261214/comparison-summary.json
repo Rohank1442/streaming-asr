@@ -1,0 +1,154 @@
+{
+  "20m": {
+    "successes": 9,
+    "failures": 0,
+    "wer": 0.15584415584415584,
+    "latency_and_rtf": {
+      "first_partial_seconds": {
+        "p50": 2.32799999999952,
+        "p95": 2.9690000000009604,
+        "p99": 2.9690000000009604
+      },
+      "finish_to_final_seconds": {
+        "p50": 0.031000000000858563,
+        "p95": 0.031000000000858563,
+        "p99": 0.031000000000858563
+      },
+      "paced_rtf": {
+        "p50": 1.0,
+        "p95": 1.0004687794000335,
+        "p99": 1.0005911652066537
+      }
+    },
+    "worker_cpu_percent_of_one_core": 32.20560204294614,
+    "worker_sampled_peak_rss_bytes": 152174592,
+    "cleanup": {
+      "occupied_slots": 0,
+      "pending_audio_bytes": 0,
+      "ready_queue_depth": 0,
+      "active_batch_size": 0,
+      "shutdown": "terminate owned idle worker, join process/log reader; not graceful-drain evidence"
+    },
+    "decode_batch_rtf": 0.0367477365524105,
+    "clips": {
+      "0.wav": {
+        "wer": 0.2222222222222222,
+        "first_partial_seconds": [
+          2.32799999999952,
+          2.311999999999898,
+          2.32799999999952
+        ],
+        "paced_rtf": [
+          1.0,
+          1.0,
+          0.9975849056604345
+        ],
+        "transcript": "THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRAFFLELS"
+      },
+      "1.wav": {
+        "wer": 0.041666666666666664,
+        "first_partial_seconds": [
+          1.375,
+          1.375,
+          1.3589999999985594
+        ],
+        "paced_rtf": [
+          1.0002393060126211,
+          1.0002393060126211,
+          0.998324857912049
+        ],
+        "transcript": "AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN"
+      },
+      "8k.wav": {
+        "wer": 0.5454545454545454,
+        "first_partial_seconds": [
+          2.9690000000009604,
+          2.9690000000009604,
+          2.9530000000013388
+        ],
+        "paced_rtf": [
+          0.9975129533678967,
+          1.0006217616583086,
+          0.9975129533678967
+        ],
+        "transcript": "N LESS WITH HOPE THAN APPREHENSION"
+      }
+    }
+  },
+  "june": {
+    "successes": 9,
+    "failures": 0,
+    "wer": 0.012987012987012988,
+    "latency_and_rtf": {
+      "first_partial_seconds": {
+        "p50": 1.110000000000582,
+        "p95": 1.1340000000007422,
+        "p99": 1.138800000001138
+      },
+      "finish_to_final_seconds": {
+        "p50": 0.046000000000276486,
+        "p95": 0.04700000000048021,
+        "p99": 0.04700000000048021
+      },
+      "paced_rtf": {
+        "p50": 1.0011965300628527,
+        "p95": 1.0057202072539957,
+        "p99": 1.0067813471503437
+      }
+    },
+    "worker_cpu_percent_of_one_core": 38.25004652000441,
+    "worker_sampled_peak_rss_bytes": 212586496,
+    "cleanup": {
+      "occupied_slots": 0,
+      "pending_audio_bytes": 0,
+      "ready_queue_depth": 0,
+      "active_batch_size": 0,
+      "shutdown": "terminate owned idle worker, join process/log reader; not graceful-drain evidence"
+    },
+    "decode_batch_rtf": 0.06658382152811874,
+    "clips": {
+      "0.wav": {
+        "wer": 0.0,
+        "first_partial_seconds": [
+          1.125,
+          1.125,
+          1.125
+        ],
+        "paced_rtf": [
+          1.00241509433984,
+          1.0024150943395655,
+          1.0
+        ],
+        "transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"
+      },
+      "1.wav": {
+        "wer": 0.020833333333333332,
+        "first_partial_seconds": [
+          1.0930000000007567,
+          1.110000000000582,
+          1.0930000000007567
+        ],
+        "paced_rtf": [
+          1.000179479509468,
+          1.0011965300628527,
+          1.000179479509468
+        ],
+        "transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN"
+      },
+      "8k.wav": {
+        "wer": 0.0,
+        "first_partial_seconds": [
+          1.140000000001237,
+          1.1089999999985594,
+          1.1090000000003783
+        ],
+        "paced_rtf": [
+          1.0070466321244307,
+          1.0006217616579316,
+          1.0037305699483434
+        ],
+        "transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION"
+      }
+    }
+  }
+}

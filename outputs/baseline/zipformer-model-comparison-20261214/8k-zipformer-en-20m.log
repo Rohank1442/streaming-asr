@@ -1,0 +1,90 @@
+[  3.066s] PARTIAL: N
+[  3.373s] PARTIAL: N LESS
+[  3.679s] PARTIAL: N LESS WITH HO
+[  4.010s] PARTIAL: N LESS WITH HOPE
+[  4.317s] PARTIAL: N LESS WITH HOPE THAN
+[  4.648s] PARTIAL: N LESS WITH HOPE THAN APPREHE
+FINAL: N LESS WITH HOPE THAN APPREHENSION
+BASELINE: {
+  "model": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+  "model_profile": "zipformer-en-20m",
+  "provider": "cpu",
+  "num_threads": 2,
+  "precision": "int8-encoder",
+  "model_dir": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+  "model_files": {
+    "tokens": "tokens.txt",
+    "encoder": "encoder-epoch-99-avg-1.int8.onnx",
+    "decoder": "decoder-epoch-99-avg-1.onnx",
+    "joiner": "joiner-epoch-99-avg-1.onnx"
+  },
+  "wav": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\zipformer-model-comparison-20261214\\input-16khz\\8k.wav",
+  "chunk_ms": 20,
+  "paced": true,
+  "audio_duration_seconds": 4.825,
+  "model_load_seconds": 9.3935,
+  "first_partial_seconds": 3.0662,
+  "partial_event_count": 6,
+  "finalization_seconds": 0.0843,
+  "total_seconds": 5.0045,
+  "real_time_factor": 1.0372,
+  "native_timing": {
+    "first_ready": {
+      "source_audio_fed_ms": 420.0,
+      "wall_elapsed_ms": 402.411,
+      "check_elapsed_ms": 0.36,
+      "ready": true
+    },
+    "first_decode": {
+      "decode_index": 0,
+      "source_audio_fed_ms": 420.0,
+      "wall_elapsed_ms": 554.629,
+      "decode_elapsed_ms": 151.987,
+      "result_read_elapsed_ms": 0.223,
+      "text": "",
+      "text_length": 0
+    },
+    "first_nonempty_decode_result": {
+      "decode_index": 8,
+      "source_audio_fed_ms": 2980.0,
+      "wall_elapsed_ms": 3065.986,
+      "decode_elapsed_ms": 103.88,
+      "result_read_elapsed_ms": 0.315,
+      "text": "N",
+      "text_length": 1
+    },
+    "audio_samples_fed_before_finalization": 77200,
+    "audio_fed_seconds_before_finalization": 4.825,
+    "decode_count_before_finalization": 14,
+    "empty_decode_count_before_finalization": 8
+  },
+  "partials": [
+    {
+      "time_seconds": 3.0662,
+      "text": "N"
+    },
+    {
+      "time_seconds": 3.3735,
+      "text": "N LESS"
+    },
+    {
+      "time_seconds": 3.6793,
+      "text": "N LESS WITH HO"
+    },
+    {
+      "time_seconds": 4.0099,
+      "text": "N LESS WITH HOPE"
+    },
+    {
+      "time_seconds": 4.3173,
+      "text": "N LESS WITH HOPE THAN"
+    },
+    {
+      "time_seconds": 4.6481,
+      "text": "N LESS WITH HOPE THAN APPREHE"
+    }
+  ],
+  "final_transcript": "N LESS WITH HOPE THAN APPREHENSION",
+  "reference_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+  "word_error_rate": 0.5455
+}

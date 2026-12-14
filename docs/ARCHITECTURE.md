@@ -6,6 +6,13 @@ This document records decisions visible in the referenced design conversation. *
 
 The standalone worker has implementation and recorded benchmark evidence in [WORKER_BENCHMARK.md](WORKER_BENCHMARK.md). Verification evidence belongs to the worker report and gateway milestone notes; this architecture document makes no production-capacity claim.
 
+The current worker checkpoint is English streaming Zipformer 2023-06-26 (INT8
+encoder, FP32 decoder/joiner, two native compute threads). Both this checkpoint
+and the earlier 20M model have explicit profiles; the June profile is the worker
+default. Shared checkpoint metadata, gRPC measurements and migration commands are
+recorded in [the worker model comparison](WORKER_MODEL_COMPARISON.md). Model
+selection does not change scheduling ownership or the wire contract.
+
 The gateway has G1-G8 implementation: session/audio/VAD/utterance ownership, real worker RPC adapters, discovery/status/embedded scheduling, production composition, server drain and bounded observability. See [G8 checks](GATEWAY_G8.md) and [G9 benchmark tooling/diagnostic evidence](GATEWAY_BENCHMARK.md). The CLI composes native Silero and real worker gRPC; readiness requires usable VAD, synchronized discovery and a fresh eligible worker. The [live local review](GATEWAY_E2E.md) records real etcd, native two-worker integration, independent speech boundaries and reproducible outcomes. Larger workloads and deployment capacity remain measurement work. The project owner adopted [Gateway Implementation Specification](GATEWAY_IMPLEMENTATION_SPEC.md), superseding older gateway defaults/messages. Use [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md) and the [G0-G9 plan](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence). Worker schema remains authoritative. See ADRs [0001](adr/0001-adopt-gateway-spec.md) and [0002](adr/0002-gateway-etcd-json-discovery.md).
 
 G6 owns one bounded channel pool per composition, keyed by worker instance/address. Independent utterance RPCs and unary status polls reuse channels; one request lock and one response iterator own each recognition call. RPC completion callbacks release channel references. Membership retirement rejects new calls while healthy existing calls finish; retired/closing channels count toward the limit until physical close. Process shutdown explicitly closes channels and cancels remaining calls. Discovery must prevent reacquiring obsolete endpoints after retirement finishes. Channels do not own remote inference capacity.
@@ -173,7 +180,7 @@ Gateway defaults below follow the newly adopted spec, replacing older handoff va
 | VAD pre-roll / endpoint silence | 200 / 500 ms | Endpoint rounded to VAD frame boundary, normally 512 ms |
 | Worker inference batch policy | FIFO, max batch 4, zero intentional wait | Provisional HLD starting point; benchmark and tune |
 | Worker executor threads | 1 application thread | Exclusive owner of native recognizer state |
-| Native model compute threads | 1 in current Sherpa adapter | Previous HLD proposed 2; tune only from measurements |
+| Native model compute threads | 2 in current Sherpa adapter | Separate from the single application executor; recorded with measurements |
 | Worker pending audio | 1,000 ms per utterance | Provisional HLD bound; overflow fails explicitly |
 | Worker capacity headroom | 20% | Provisional HLD policy; capacity is benchmark-determined |
 | etcd worker lease TTL | 5 s | Provisional HLD value; renew every 1 s |

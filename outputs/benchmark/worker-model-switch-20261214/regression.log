@@ -1,0 +1,22 @@
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 83%]
+.......................................................                  [100%]
+============================== warnings summary ===============================
+tests/test_gateway_benchmark.py::BenchmarkFlowTests::test_profiles_compare_and_cleanup
+  C:\Users\rohan\OneDrive\Desktop\streaming-asr\.venv\Lib\site-packages\websockets\legacy\__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+tests/test_gateway_benchmark.py::BenchmarkFlowTests::test_profiles_compare_and_cleanup
+  C:\Users\rohan\OneDrive\Desktop\streaming-asr\.venv\Lib\site-packages\uvicorn\protocols\websockets\websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+    warnings.warn(
+
+tests/test_gateway_benchmark.py: 15 warnings
+tests/test_gateway_network.py: 3 warnings
+  C:\Users\rohan\OneDrive\Desktop\streaming-asr\.venv\Lib\site-packages\websockets\legacy\server.py:1178: DeprecationWarning: remove second argument of ws_handler
+    warnings.warn("remove second argument of ws_handler", DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: C:\Users\rohan\OneDrive\Desktop\streaming-asr\outputs\benchmark\worker-model-switch-20261214\regression.xml -
+343 passed, 20 warnings in 143.51s (0:02:23)

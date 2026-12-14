@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "etcd_versions": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  },
+  "registry": "real etcd; private loopback",
+  "worker_model": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "vad_model": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\silero-vad-v5.1.2\\silero_vad.onnx",
+  "command": [
+    "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Scripts\\python.exe",
+    "-m",
+    "pytest",
+    "-p",
+    "pytest_asyncio.plugin",
+    "-q",
+    "--junitxml=C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\benchmark\\worker-model-switch-20261214\\regression.xml"
+  ]
+}

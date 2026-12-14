@@ -1,0 +1,42 @@
+[
+  {
+    "clip": "1.wav",
+    "profile": "zipformer-en-20m",
+    "final_transcript": "AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+    "reference_transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+    "word_error_rate": 0.0417,
+    "first_partial_seconds": 1.3716,
+    "native_decode_seconds": 1.171848,
+    "empty_decode_count": 3
+  },
+  {
+    "clip": "1.wav",
+    "profile": "zipformer-en-2023-06-26",
+    "final_transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONORED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+    "reference_transcript": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+    "word_error_rate": 0.0208,
+    "first_partial_seconds": 1.3585,
+    "native_decode_seconds": 14.727963,
+    "empty_decode_count": 2
+  },
+  {
+    "clip": "8k.wav",
+    "profile": "zipformer-en-20m",
+    "final_transcript": "N LESS WITH HOPE THAN APPREHENSION",
+    "reference_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+    "word_error_rate": 0.5455,
+    "first_partial_seconds": 3.0662,
+    "native_decode_seconds": 1.492739,
+    "empty_decode_count": 8
+  },
+  {
+    "clip": "8k.wav",
+    "profile": "zipformer-en-2023-06-26",
+    "final_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+    "reference_transcript": "YET THESE THOUGHTS AFFECTED HESTER PRYNNE LESS WITH HOPE THAN APPREHENSION",
+    "word_error_rate": 0.0,
+    "first_partial_seconds": 1.2911,
+    "native_decode_seconds": 3.382063,
+    "empty_decode_count": 2
+  }
+]
