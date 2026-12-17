@@ -48,6 +48,13 @@ class ObservedPipeline:
 
     # Count outcomes only after the event is accepted by the bounded output writer.
     def emit(self, event: Event) -> None:
+        self.runtime.profiler.entry(
+            "ObservedPipeline",
+            "emit",
+            session_id=self.session.session_id,
+            utterance_id=str(event.get("utterance_id", "")),
+            event_kind=str(event.get("type", "")),
+        )
         self.sink(event)
         now, metrics = monotonic(), self.runtime.metrics
         identity, kind = str(event.get("utterance_id", "")), event.get("type")

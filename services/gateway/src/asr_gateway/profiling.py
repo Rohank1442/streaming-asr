@@ -35,6 +35,19 @@ class LatencyProfiler:
         self.clock_domain = f"gateway-{os.getpid()}-{uuid4().hex}"
         self.emitted = self.dropped = 0
 
+    # Walkthrough entry events share the bounded trace and do no work in off/summary mode.
+    def entry(
+        self,
+        component: str,
+        operation: str,
+        **fields: str | int | float | bool | None,
+    ) -> None:
+        """Trace a component handoff using the same process-wide event ceiling."""
+        if self.mode == "trace":
+            self.record(
+                "component_entered", component=component, operation=operation, context=fields
+            )
+
     # Return no timestamp in off mode, avoiding new clock work on the normal path.
     def now(self) -> int:
         return self._clock() if self.enabled else 0

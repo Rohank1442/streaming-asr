@@ -72,6 +72,12 @@ class AudioPipeline:
 
     # Reserve storage before changing input offsets; rejection never accepts a partial chunk.
     def push(self, pcm: bytes) -> None:
+        self.profiler.entry(
+            "AudioPipeline",
+            "push",
+            session_id=self.account.session_id,
+            sample_start=self.next_sample,
+        )
         self._require_open()
         if self._finished:
             raise RuntimeError("audio input is already finished")

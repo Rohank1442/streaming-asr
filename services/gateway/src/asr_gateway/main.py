@@ -68,6 +68,8 @@ class JsonFormatter(logging.Formatter):
             "max_vad_jobs",
             "speech_probability",
             "thread_name",
+            "component",
+            "operation",
             "attempt_id",
             "worker_instance_id",
             "finish_pending",

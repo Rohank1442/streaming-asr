@@ -46,6 +46,9 @@ class SpeechPipeline:
 
     # Keep socket input responsive while VAD/allocation/finalization await elsewhere.
     async def receive_audio(self, pcm: bytes) -> None:
+        self.audio.profiler.entry(
+            "SpeechPipeline", "receive_audio", session_id=self.audio.account.session_id
+        )
         if self._ending or self._closing:
             raise SessionError("FAILED_PRECONDITION", "session input is closed")
         if self._failure.done():

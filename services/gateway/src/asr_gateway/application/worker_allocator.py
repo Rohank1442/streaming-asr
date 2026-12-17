@@ -83,6 +83,7 @@ class WorkerAllocator:
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
         started = monotonic()
+        self.profiler.entry("WorkerAllocator", "allocate", utterance_id=utterance_id)
         observed_start = perf_counter()
         try:
             return await self._allocate(

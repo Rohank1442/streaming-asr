@@ -111,6 +111,7 @@ class VadCoordinator:
 
     # Atomically reserve a bounded unique session before any await or native stream creation.
     async def open_session(self, session_id: str) -> "CoordinatedVadSession":
+        self.profiler.entry("VadCoordinator", "open_session", session_id=session_id)
         if self._closing or self._model is None:
             raise GatewayUnavailable("VAD coordinator is not available")
         if not session_id or session_id in self._sessions:
@@ -147,6 +148,7 @@ class VadCoordinator:
         self._jobs += 1
         timing = [monotonic(), 0.0, 0.0]
         native_ns = [self.profiler.now(), 0, 0]
+        native_thread = [""]
         context: dict[str, str | int] = {}
         if self.profiler.enabled and frame is not None:
             position = frame.raw.sample_range
@@ -160,6 +162,8 @@ class VadCoordinator:
 
         # Native code writes only this job-local timing handoff; loop completion owns aggregation.
         def timed_operation() -> T:
+            if self.profiler.mode == "trace":
+                native_thread[0] = current_thread().name
             timing[1] = monotonic()
             native_ns[1] = self.profiler.now()
             try:
@@ -186,6 +190,9 @@ class VadCoordinator:
                     stage="vad_queue",
                     started_ns=native_ns[0],
                     context=context,
+                    component="VadExecutor",
+                    operation="infer",
+                    thread_name=native_thread[0],
                 )
                 self.profiler.record(
                     "vad_execution_completed",
@@ -298,6 +305,13 @@ class CoordinatedVadSession:
 
     # Accept one contiguous real frame and hold a private raw fork through native completion.
     async def probability(self, frame: VadFrame) -> float:
+        self.owner.profiler.entry(
+            "CoordinatedVadSession",
+            "probability",
+            session_id=self.session_id,
+            sample_start=frame.raw.sample_range.start,
+            sample_end=frame.raw.sample_range.end,
+        )
         if self._closing or self.owner._closing or self._stream is None:
             raise GatewayUnavailable("VAD session is closed")
         if self._requesting or self._busy is not None:

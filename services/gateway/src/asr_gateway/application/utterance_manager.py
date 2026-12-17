@@ -73,6 +73,14 @@ class UtteranceManager:
 
     # Process one ordered result before another frame advances the pre-roll window.
     def process(self, frame: VadFrame, probability: float) -> None:
+        self.audio.profiler.entry(
+            "UtteranceManager",
+            "process",
+            session_id=self.session_id,
+            sample_start=frame.raw.sample_range.start,
+            sample_end=frame.raw.sample_range.end,
+            speech_probability=probability,
+        )
         if self._closing:
             return
         position = frame.raw.sample_range

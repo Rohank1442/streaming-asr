@@ -117,6 +117,7 @@ class SessionManager:
 
     # Only valid initialization may create a session and its isolated application resources.
     async def start(self, identity: str, audio: AudioFormat, emit: EventSink) -> ManagedSession:
+        self.profiler.entry("SessionManager", "start", session_id=identity)
         if identity not in self._connections or identity in self._sessions:
             raise SessionError("FAILED_PRECONDITION", "connection cannot initialize again")
         try:
@@ -139,6 +140,7 @@ class SessionManager:
 
     # Finish/disconnect/timeout converge here, preserving reservations until cleanup completes.
     async def release(self, identity: str) -> None:
+        self.profiler.entry("SessionManager", "release", session_id=identity)
         if identity not in self._connections:
             return
         task = self._releases.get(identity)
