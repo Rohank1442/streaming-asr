@@ -185,7 +185,7 @@ class VadCoordinator:
         self._timings[future] = timing
 
         # Native completion, not cancellation of an awaiting caller, ends frame/permit ownership.
-        def completed(done: asyncio.Future[T]) -> None:
+        def finish_job(done: asyncio.Future[T]) -> None:
             if context:
                 outcome = "error" if done.cancelled() or done.exception() else "ok"
                 self.profiler.record(
@@ -221,6 +221,10 @@ class VadCoordinator:
             if not done.cancelled():
                 done.exception()
             self.log("vad_job_completed", frame.raw.account.session_id if frame else None)
+
+        def completed(done: asyncio.Future[T]) -> None:
+            with self.profiler.loop_diagnostics.measure("VadCoordinator.completed"):
+                finish_job(done)
 
         future.add_done_callback(completed)
         self.log("vad_job_submitted", frame.raw.account.session_id if frame else None)
@@ -309,26 +313,28 @@ class CoordinatedVadSession:
 
     # Accept one contiguous real frame and hold a private raw fork through native completion.
     async def probability(self, frame: VadFrame) -> float:
-        self.owner.profiler.entry(
-            "CoordinatedVadSession",
-            "probability",
-            session_id=self.session_id,
-            sample_start=frame.raw.sample_range.start,
-            sample_end=frame.raw.sample_range.end,
-        )
-        if self._closing or self.owner._closing or self._stream is None:
-            raise GatewayUnavailable("VAD session is closed")
-        if self._requesting or self._busy is not None:
-            raise InvalidTransition("only one VAD operation per session is permitted")
-        if (
-            frame.analysis_samples != 512
-            or frame.raw.sample_range.start != self.next_sample
-            or frame.raw.account.session_id != self.session_id
-            or not 1 <= frame.raw.sample_range.samples <= 512
-        ):
-            raise InvalidTransition("VAD frames must follow this session's real sample order")
-        held = VadFrame(frame.raw.fork(), frame.analysis_samples)
-        stream = self._stream
+        diagnostics = self.owner.profiler.loop_diagnostics
+        with diagnostics.measure("CoordinatedVadSession.prepare"):
+            self.owner.profiler.entry(
+                "CoordinatedVadSession",
+                "probability",
+                session_id=self.session_id,
+                sample_start=frame.raw.sample_range.start,
+                sample_end=frame.raw.sample_range.end,
+            )
+            if self._closing or self.owner._closing or self._stream is None:
+                raise GatewayUnavailable("VAD session is closed")
+            if self._requesting or self._busy is not None:
+                raise InvalidTransition("only one VAD operation per session is permitted")
+            if (
+                frame.analysis_samples != 512
+                or frame.raw.sample_range.start != self.next_sample
+                or frame.raw.account.session_id != self.session_id
+                or not 1 <= frame.raw.sample_range.samples <= 512
+            ):
+                raise InvalidTransition("VAD frames must follow this session's real sample order")
+            held = VadFrame(frame.raw.fork(), frame.analysis_samples)
+            stream = self._stream
 
         # Normalize only after a job permit was reserved; no native operation mutates loop state.
         def infer() -> float:
@@ -350,7 +356,8 @@ class CoordinatedVadSession:
             return probability
 
         try:
-            self._busy = self.owner._submit(infer, held)
+            with diagnostics.measure("VadCoordinator.submit"):
+                self._busy = self.owner._submit(infer, held)
         except BaseException:
             held.close()
             raise
@@ -358,11 +365,12 @@ class CoordinatedVadSession:
         try:
             timing = self.owner._timings.get(self._busy)
             result = await asyncio.shield(self._busy)
-            if timing is not None and self.owner.profiler.vad_diagnostics.enabled:
-                self.owner.profiler.vad_diagnostics.observe(timing, monotonic())
-            if self._closing:
-                raise GatewayUnavailable("VAD session closed during native execution")
-            self.next_sample = frame.raw.sample_range.end
+            with diagnostics.measure("CoordinatedVadSession.resume"):
+                if timing is not None and self.owner.profiler.vad_diagnostics.enabled:
+                    self.owner.profiler.vad_diagnostics.observe(timing, monotonic())
+                if self._closing:
+                    raise GatewayUnavailable("VAD session closed during native execution")
+                self.next_sample = frame.raw.sample_range.end
             return result
         except BaseException:
             self._begin_close()

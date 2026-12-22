@@ -153,6 +153,26 @@ Get-Content outputs/gateway/trace-64clients-1worker/diagnostic-summary.json
 
 ## Review and debugger checkpoints
 
+### Event-loop hotspot diagnostics
+
+For a repeat of the 32-client gateway benchmark, add `--loop-diagnostics` alongside
+`--vad-diagnostics`. The former is off by default and does not change serving limits.
+The `gateway_resources_started` event includes `event_loop_thread_id` (Windows native
+thread ID, not Python's internal identifier). Match it with the process ID for WPA.
+
+`gateway_loop_diagnostics` reports approximately one-second windows of synchronous
+operation call counts/rates, high-resolution elapsed wall time, thread CPU time, and
+the total event-loop thread CPU time. Nested measured regions are included only in
+the outer region. The counters include failed calls and empty frame/packet pops.
+Uninstrumented work (including asyncio internals, transport execution, logging and
+diagnostic overhead) remains in `unattributed_cpu_ms`. No span crosses an await.
+Windows thread CPU accounting can be coarse even with nanosecond APIs; use the
+wall-time aggregates and window-level CPU measurements together rather than treating
+an individual CPU sample as precise or interpreting wall minus CPU as GIL wait.
+Correlate these windows with `gateway_vad_diagnostics` and the first audio-capacity
+failure in the same run. A hotspot is a candidate, not causal proof; compare the
+reproduced failure against the uninstrumented workload before optimizing anything.
+
 Follow `_verified_views()` at the range comparison. Matching membership should retain `WorkerDirectory` samples and generations. Inspect `pending`, `current.revision`, the range revision and the proof deadline. At DEBUG level, `etcd_membership_verified` marks successful verification. `etcd_reconciling` and `discovery_uncertain` identify loss of authority.
 
 For an admission rejection, correlate `worker_allocation_attempt`, `worker_allocation_accepted` and `worker_allocation_failed` by utterance and worker. Check which worker statuses were eligible at selection time. Worker occupancy remains authoritative. Use `test_stalled_verification_expires_and_closes_watch` to step through a registry stall without pausing a live benchmark.
