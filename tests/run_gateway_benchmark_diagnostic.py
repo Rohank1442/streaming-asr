@@ -237,11 +237,16 @@ async def run(args: argparse.Namespace) -> bool:
                 "etcd_endpoint": registry_url,
                 "vad_model_path": str(args.vad_model),
                 "log_level": "INFO",
+                "vad_diagnostics": args.vad_diagnostics,
             }
+            # Opt-in walkthrough tracing reuses bounded instrumentation without changing deadlines.
+            if args.trace_flow:
+                config["profiling_mode"] = "trace"
             # Explicit experiment overrides are recorded in YAML and startup configuration.
             for field, value in (
                 ("max_sessions", args.gateway_max_sessions),
                 ("max_vad_jobs", args.gateway_max_vad_jobs),
+                ("vad_threads", args.gateway_vad_threads),
             ):
                 if value is not None:
                     config[field] = value
@@ -413,12 +418,26 @@ def main() -> None:
         help="override gateway queued-plus-running VAD job capacity for this experiment",
     )
     parser.add_argument("--scenarios", default="burst,stagger,churn,soak")
+    parser.add_argument(
+        "--gateway-vad-threads",
+        type=int,
+        help="override gateway VAD executor threads; native intra/inter-op settings stay fixed",
+    )
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)
+    parser.add_argument(
+        "--vad-diagnostics", action="store_true",
+        help="log one-second VAD timing windows and per-session processing backlog",
+    )
+    parser.add_argument(
+        "--trace-flow",
+        action="store_true",
+        help="enable bounded gateway event tracing for walkthroughs; not baseline timing",
+    )
     args = parser.parse_args()
     if args.worker_capacity < 1:
         parser.error("worker-capacity must be a positive integer")
-    for name in ("gateway_max_sessions", "gateway_max_vad_jobs"):
+    for name in ("gateway_max_sessions", "gateway_max_vad_jobs", "gateway_vad_threads"):
         value = getattr(args, name)
         if value is not None and value < 1:
             parser.error(f"{name.replace('_', '-')} must be a positive integer")

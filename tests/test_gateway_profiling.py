@@ -32,6 +32,34 @@ def observations(metrics, stage):
     return sum(histogram.counts), histogram.total
 
 
+@pytest.mark.parametrize("mode", ["off", "summary"])
+def test_entry_events_do_not_read_clock_outside_trace(mode, caplog):
+    """Walkthrough entries must leave ordinary serving and summary timing untouched."""
+
+    def forbidden():
+        raise AssertionError("entry tracing read the clock")
+
+    profile = LatencyProfiler(mode, clock=forbidden)
+    with caplog.at_level(logging.INFO):
+        profile.entry("SessionManager", "start", session_id="session-1")
+    assert not caplog.records
+
+
+def test_entry_events_preserve_context_and_share_trace_cap(caplog):
+    """Entry events retain component identity and obey the existing global ceiling."""
+    profile = LatencyProfiler("trace", max_events=1, clock=lambda: 900)
+    with caplog.at_level(logging.INFO):
+        profile.entry("SessionManager", "start", session_id="session-1")
+        profile.entry("AudioPipeline", "push", session_id="session-1")
+    event = json.loads(JsonFormatter().format(caplog.records[0]))
+    assert event["component"] == "SessionManager"
+    assert event["operation"] == "start"
+    assert event["session_id"] == "session-1"
+    assert event["profile_event"] == "component_entered"
+    assert (profile.emitted, profile.dropped) == (1, 1)
+    assert caplog.records[-1].event == "profiling_trace_truncated"
+
+
 def test_off_mode_does_not_read_clock_or_emit(caplog):
     """Disabled profiling does not timestamp or publish observations."""
 

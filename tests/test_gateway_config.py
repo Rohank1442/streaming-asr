@@ -38,6 +38,22 @@ class GatewayConfigTests(unittest.TestCase):
         self.assertEqual(settings.vad_threads, 3)
         self.assertEqual(settings.max_vad_jobs, 32)
 
+    def test_vad_diagnostics_accepts_boolean_without_weakening_numeric_validation(self) -> None:
+        self.assertFalse(GatewaySettings().vad_diagnostics)
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                self.assertEqual(GatewaySettings(vad_diagnostics=enabled).vad_diagnostics, enabled)
+                with TemporaryDirectory() as directory:
+                    path = Path(directory) / "gateway.yaml"
+                    path.write_text(
+                        f"vad_diagnostics: {str(enabled).lower()}\n", encoding="utf-8"
+                    )
+                    self.assertEqual(load_settings(path).vad_diagnostics, enabled)
+        with patch.dict(os.environ, {"ASR_GATEWAY_VAD_DIAGNOSTICS": "true"}):
+            self.assertTrue(GatewaySettings().vad_diagnostics)
+        with self.assertRaises(ValidationError):
+            GatewaySettings(vad_diagnostics=True, vad_threads=True)
+
     def test_invalid_limits_addresses_and_deadlines(self) -> None:
         cases = [
             {"port": 0},

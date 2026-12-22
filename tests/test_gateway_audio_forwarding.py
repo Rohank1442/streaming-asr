@@ -11,6 +11,53 @@ from asr_gateway.domain.errors import GatewayOverloaded
 
 
 class GatewayAudioForwardingTests(unittest.TestCase):
+    def test_long_active_turn_reclaims_audio_before_finalization(self) -> None:
+        """Sixty seconds of input must not accumulate until utterance/session cleanup."""
+        budget = AudioBudget(32000, 32000)
+        account = budget.open_session("s")
+        audio = AudioPipeline(account)
+        turn = None
+        held_packet = None
+        forwarded_samples = 0
+        peak = 0
+        try:
+            for _ in range(3000):  # 3000 x 20 ms = 60 seconds, with no artificial stalls.
+                audio.push(b"ab" * 320)
+                while (frame := audio.pop_frame()) is not None:
+                    if turn is None:
+                        initial = audio.capture_pre_roll()
+                        turn = WorkerAudioBuffer(account, initial.sample_range.start)
+                        turn.append(initial)
+                        initial.close()
+                    else:
+                        turn.append(frame.raw)
+                    frame.close()
+                    while (packet := turn.pop_packet()) is not None:
+                        forwarded_samples += packet.raw.sample_range.samples
+                        if held_packet is None:
+                            held_packet = packet  # Simulate one write retaining its copied payload.
+                        else:
+                            packet.close()
+                peak = max(peak, account.used_bytes)
+                # Bound pre-roll backing blocks, incomplete input and one in-flight copy.
+                self.assertLessEqual(account.used_bytes, 6400 + 1280 + 1024)
+            self.assertEqual(forwarded_samples, 60 * 16000)
+            self.assertGreater(peak, 6400)
+            self.assertIsNotNone(held_packet)
+            before = account.used_bytes
+            held_bytes = len(held_packet.pcm)
+            held_packet.close()
+            self.assertEqual(account.used_bytes, before - held_bytes)
+            # The turn and session are still open: release must not depend on finalization.
+            self.assertGreater(account.used_bytes, 0)
+        finally:
+            if held_packet is not None:
+                held_packet.close()
+            if turn is not None:
+                turn.close()
+            audio.close()
+        self.assertEqual((budget.used_bytes, budget.account_count), (0, 0))
+
     def test_onset_pre_roll_and_new_frames_forward_once_through_real_tail(self) -> None:
         budget = AudioBudget(32000, 32000)
         account = budget.open_session("s")
