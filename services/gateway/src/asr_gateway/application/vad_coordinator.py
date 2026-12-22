@@ -12,7 +12,7 @@ import math
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import current_thread
-from time import monotonic
+from time import monotonic, thread_time
 from typing import TypeVar
 
 from asr_gateway.application.audio_pipeline import VadFrame
@@ -146,7 +146,7 @@ class VadCoordinator:
             )
             raise GatewayOverloaded("VAD queued/running job capacity exceeded")
         self._jobs += 1
-        timing = [monotonic(), 0.0, 0.0]
+        timing = [monotonic(), 0.0, 0.0, 0.0, 0.0]
         native_ns = [self.profiler.now(), 0, 0]
         native_thread = [""]
         context: dict[str, str | int] = {}
@@ -166,11 +166,15 @@ class VadCoordinator:
                 native_thread[0] = current_thread().name
             timing[1] = monotonic()
             native_ns[1] = self.profiler.now()
+            if self.profiler.vad_diagnostics.enabled and frame is not None:
+                timing[3] = thread_time()
             try:
                 return operation()
             finally:
                 timing[2] = monotonic()
                 native_ns[2] = self.profiler.now()
+                if self.profiler.vad_diagnostics.enabled and frame is not None:
+                    timing[4] = thread_time()
 
         try:
             future = asyncio.get_running_loop().run_in_executor(self._executor, timed_operation)
@@ -352,7 +356,10 @@ class CoordinatedVadSession:
             raise
         self._requesting = True
         try:
+            timing = self.owner._timings.get(self._busy)
             result = await asyncio.shield(self._busy)
+            if timing is not None and self.owner.profiler.vad_diagnostics.enabled:
+                self.owner.profiler.vad_diagnostics.observe(timing, monotonic())
             if self._closing:
                 raise GatewayUnavailable("VAD session closed during native execution")
             self.next_sample = frame.raw.sample_range.end

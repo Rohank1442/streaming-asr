@@ -36,6 +36,7 @@ class SpeechPipeline:
         clock: Callable[[], float] = monotonic,
     ) -> None:
         self.audio, self.vad = audio, vad
+        self.vad_completed_samples = 0
         self._failure: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._failure.add_done_callback(self._observe_failure)
         self.manager = UtteranceManager(audio, settings, allocator, emit, self._fatal, clock=clock)
@@ -57,6 +58,8 @@ class SpeechPipeline:
         try:
             self.audio.push(pcm)
         except GatewayOverloaded:
+            # Snapshot before overflow handling cancels turns and changes their ownership.
+            self._log_audio_pressure(len(pcm))
             self.manager.audio_overflow()
             try:
                 self.audio.push(pcm)
@@ -66,6 +69,26 @@ class SpeechPipeline:
                     "RESOURCE_EXHAUSTED", "session PCM cannot progress safely"
                 ) from exc
         self._wake.set()
+
+    # Failure-only diagnostics preserve normal timings and never dump PCM or transcript content.
+    def _log_audio_pressure(self, requested_bytes: int) -> None:
+        logger.warning(
+            "gateway audio ownership at incoming reservation failure",
+            extra={
+                "event": "gateway_audio_pressure",
+                "session_id": self.audio.account.session_id,
+                "retained_audio_bytes": self.audio.account.used_bytes,
+                "requested_audio_bytes": requested_bytes,
+                "audio_pressure": {
+                    "received_samples": self.audio.next_sample,
+                    "assembled_samples": self.audio.analyzed_sample,
+                    "awaiting_vad_assembly_samples": self.audio.pending_samples,
+                    "pre_roll_start_sample": self.audio.pre_roll_range.start,
+                    "pre_roll_end_sample": self.audio.pre_roll_range.end,
+                    "utterances": self.manager.forwarding_snapshot(),
+                },
+            },
+        )
 
     # One consumer preserves context/result order and pre-roll ownership, never one task per frame.
     async def _consume(self) -> None:
@@ -85,6 +108,7 @@ class SpeechPipeline:
                                 sample_end=frame.raw.sample_range.end,
                             )
                         probability = await self.vad.probability(frame)
+                        self.vad_completed_samples = frame.raw.sample_range.end
                         if self.audio.profiler.enabled:
                             self.audio.profiler.record(
                                 "vad_frame_completed",

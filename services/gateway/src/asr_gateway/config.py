@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 PositiveInt = Annotated[int, Field(gt=0)]
@@ -30,6 +30,8 @@ class GatewaySettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     profiling_mode: Literal["off", "summary", "trace"] = "off"
     profiling_max_events: PositiveInt = 10000
+    vad_diagnostics: bool = False
+    loop_diagnostics: bool = False
     sample_rate_hz: Literal[16000] = 16000
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
@@ -95,8 +97,8 @@ class GatewaySettings(BaseSettings):
     # Reject YAML booleans masquerading as integer/float configuration values.
     @field_validator("*", mode="before")
     @classmethod
-    def reject_booleans(cls, value: object) -> object:
-        if isinstance(value, bool):
+    def reject_booleans(cls, value: object, info: ValidationInfo) -> object:
+        if isinstance(value, bool) and info.field_name not in ("vad_diagnostics", "loop_diagnostics"):
             raise ValueError("boolean values are not valid gateway settings")
         return value
 

@@ -228,6 +228,20 @@ class UtteranceManager:
         }
 
     # Unknown IDs are reported by transport; a repeated cancellation of a known terminal is a no-op.
+    def forwarding_snapshot(self) -> list[dict[str, str | int]]:
+        """Capture bounded turn cursors without changing buffers or counting shared bytes twice."""
+        return [
+            {
+                "utterance_id": flow.model.utterance_id,
+                "state": flow.model.state.value,
+                "buffered_end_sample": flow.buffer.buffered_end,
+                "next_packet_sample": flow.buffer.next_unsent_sample,
+                "completed_writes": flow.written,
+            }
+            for flow in self._flows.values()
+        ]
+
+    # Unknown IDs are reported by transport; a repeated cancellation of a known terminal is a no-op.
     def cancel_utterance(self, identity: str) -> bool:
         flow = self._flows.get(identity)
         if flow is not None:

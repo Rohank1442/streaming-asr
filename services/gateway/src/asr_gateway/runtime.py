@@ -10,6 +10,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
+from threading import get_native_id
 from time import monotonic, process_time
 
 import httpx
@@ -217,6 +218,7 @@ class GatewayRuntime:
             extra={
                 "event": "gateway_resources_started",
                 "gateway_instance_id": self.lifecycle.instance_id,
+                "event_loop_thread_id": get_native_id(),
             },
         )
 
@@ -272,11 +274,20 @@ class GatewayRuntime:
     async def _sample(self) -> None:
         interval = self.settings.observability_interval_seconds
         previous_at, previous_cpu = monotonic(), process_time()
+        diagnostics = self.profiler.vad_diagnostics
+        diagnostics.enabled = self.settings.vad_diagnostics
+        loop_diagnostics = self.profiler.loop_diagnostics
+        if self.settings.loop_diagnostics:
+            loop_diagnostics.start()
+        last_diagnostic = previous_at
+        lag_max = 0.0
         previous_status = None
         while True:
             expected = monotonic() + interval
             await asyncio.sleep(interval)
-            self.metrics.observe("event_loop_lag_seconds", max(0, monotonic() - expected))
+            lag = max(0, monotonic() - expected)
+            self.metrics.observe("event_loop_lag_seconds", lag)
+            lag_max = max(lag_max, lag)
             status = self.lifecycle.status()
             if (status.ready, status.reasons) != previous_status:
                 logger.info(
@@ -299,6 +310,47 @@ class GatewayRuntime:
             if rss is not None:
                 self._process["process_rss_bytes"] = rss
             previous_at, previous_cpu = now, cpu
+            if loop_diagnostics.enabled and now - last_diagnostic >= 1:
+                logger.info(
+                    "gateway event-loop diagnostic window",
+                    extra={
+                        "event": "gateway_loop_diagnostics",
+                        "loop_diagnostic": loop_diagnostics.take(),
+                    },
+                )
+            if diagnostics.enabled and now - last_diagnostic >= 1:
+                window = diagnostics.take()
+                seconds = now - last_diagnostic
+                sessions = []
+                for observed in self.pipelines.values():
+                    pipeline = observed.pipeline
+                    if pipeline is None:
+                        continue
+                    audio = pipeline.audio
+                    sessions.append({
+                        "session_id": audio.account.session_id,
+                        "received_samples": audio.next_sample,
+                        "vad_completed_samples": pipeline.vad_completed_samples,
+                        "vad_backlog_ms": (
+                            audio.next_sample - pipeline.vad_completed_samples
+                        ) / 16,
+                        "retained_audio_bytes": audio.account.used_bytes,
+                    })
+                logger.info(
+                    "VAD processing diagnostic window",
+                    extra={
+                        "event": "gateway_vad_diagnostics",
+                        "vad_diagnostic": {
+                            **window,
+                            "window_seconds": seconds,
+                            "completed_frames_per_second": window["completed_frames"] / seconds,
+                            "event_loop_lag_max_ms": lag_max * 1000,
+                            "sessions": sessions,
+                        },
+                    },
+                )
+            if now - last_diagnostic >= 1:
+                last_diagnostic, lag_max = now, 0.0
 
     # Join physical cleanup after the caller has drained or cancelled session owners.
     async def aclose(self) -> None:

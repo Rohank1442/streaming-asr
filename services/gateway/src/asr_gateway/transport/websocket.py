@@ -132,6 +132,7 @@ class WebSocketSession:
 
     # Initialization owns its deadline and is cancellable before a shutdown can admit a late client.
     async def initialize(self) -> None:
+        self.manager.profiler.entry("WebSocketSession", "initialize", session_id=self.identity)
         try:
             async with asyncio.timeout(self.settings.initialization_seconds):
                 message = await self.next_message()
@@ -140,6 +141,12 @@ class WebSocketSession:
                         "FAILED_PRECONDITION", "start_session is required before audio"
                     )
                 control = parse_control(message.get("text", ""), self.settings.max_control_bytes)
+                self.manager.profiler.entry(
+                    "WebSocketSession",
+                    "control_validated",
+                    session_id=self.identity,
+                    event_kind=control.kind,
+                )
                 if control.kind != "start_session" or control.audio is None:
                     raise SessionError("FAILED_PRECONDITION", "start_session must be first")
                 assert self.identity is not None
@@ -213,6 +220,12 @@ class WebSocketSession:
                         )
                     pcm = message["bytes"]
                     validate_pcm(pcm)
+                    self.manager.profiler.entry(
+                        "WebSocketSession",
+                        "receive_audio",
+                        session_id=self.identity,
+                        sample_end=self._received_samples,
+                    )
                     self.manager.touch(self.managed, audio=True)
                     self.manager.log(
                         "session_audio_received",
@@ -305,6 +318,7 @@ def websocket_router(manager: SessionManager) -> APIRouter:
     # Keep application construction and socket lifetime visible at the public route boundary.
     @router.websocket("/v1/asr/stream")
     async def recognize(socket: WebSocket) -> None:
+        manager.profiler.entry("WebSocketRoute", "recognize")
         await WebSocketSession(socket, manager).run()
 
     return router

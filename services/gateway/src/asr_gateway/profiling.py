@@ -12,7 +12,9 @@ from time import perf_counter_ns
 from typing import Literal
 from uuid import uuid4
 
+from asr_gateway.loop_diagnostics import LoopDiagnostics
 from asr_gateway.metrics import PROFILE_STAGES, GatewayMetrics
+from asr_gateway.vad_diagnostics import VadDiagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,8 @@ class LatencyProfiler:
         self._clock = clock
         self.clock_domain = f"gateway-{os.getpid()}-{uuid4().hex}"
         self.emitted = self.dropped = 0
+        self.vad_diagnostics = VadDiagnostics()
+        self.loop_diagnostics = LoopDiagnostics()
 
     # Walkthrough entry events share the bounded trace and do no work in off/summary mode.
     def entry(
