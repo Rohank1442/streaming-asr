@@ -54,15 +54,19 @@ class SpeechPipeline:
             raise SessionError("FAILED_PRECONDITION", "session input is closed")
         if self._failure.done():
             await self._failure
-        self.manager.note_audio()
+        diagnostics = self.audio.profiler.loop_diagnostics
+        with diagnostics.measure("UtteranceManager.note_audio"):
+            self.manager.note_audio()
         try:
-            self.audio.push(pcm)
+            with diagnostics.measure("AudioPipeline.push"):
+                self.audio.push(pcm)
         except GatewayOverloaded:
             # Snapshot before overflow handling cancels turns and changes their ownership.
             self._log_audio_pressure(len(pcm))
             self.manager.audio_overflow()
             try:
-                self.audio.push(pcm)
+                with diagnostics.measure("AudioPipeline.push"):
+                    self.audio.push(pcm)
             except GatewayOverloaded as exc:
                 self._fatal(exc)
                 raise SessionError(
@@ -92,9 +96,14 @@ class SpeechPipeline:
 
     # One consumer preserves context/result order and pre-roll ownership, never one task per frame.
     async def _consume(self) -> None:
+        diagnostics = self.audio.profiler.loop_diagnostics
         try:
             while True:
-                while (frame := self.audio.pop_frame()) is not None:
+                while True:
+                    with diagnostics.measure("AudioPipeline.pop_frame"):
+                        frame = self.audio.pop_frame()
+                    if frame is None:
+                        break
                     try:
                         submitted_ns = self.audio.profiler.now()
                         if self.audio.profiler.enabled:
@@ -120,9 +129,11 @@ class SpeechPipeline:
                                 sample_start=frame.raw.sample_range.start,
                                 sample_end=frame.raw.sample_range.end,
                             )
-                        self.manager.process(frame, probability)
+                        with diagnostics.measure("UtteranceManager.process"):
+                            self.manager.process(frame, probability)
                     finally:
-                        frame.close()
+                        with diagnostics.measure("VadFrame.close"):
+                            frame.close()
                 if self._ending:
                     await self.manager.finish()
                     return

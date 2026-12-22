@@ -247,9 +247,11 @@ class UtteranceFlow:
     async def _write(self) -> None:
         assert self.assignment is not None
         while not self.model.state.is_terminal:
-            while (
-                packet := self.buffer.pop_packet(self.settings.client_chunk_samples)
-            ) is not None:
+            while True:
+                with self.profiler.loop_diagnostics.measure("WorkerAudioBuffer.pop_packet"):
+                    packet = self.buffer.pop_packet(self.settings.client_chunk_samples)
+                if packet is None:
+                    break
                 try:
                     send_ns = self.profiler.now()
                     position = packet.raw.sample_range
@@ -315,7 +317,8 @@ class UtteranceFlow:
                     )
                     self.written += 1
                 finally:
-                    packet.close()
+                    with self.profiler.loop_diagnostics.measure("WorkerPacket.close"):
+                        packet.close()
             if self.sealed_at is not None:
                 self._finish_started = True
                 async with asyncio.timeout(self.settings.worker_write_seconds):

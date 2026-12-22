@@ -141,9 +141,9 @@ class GrpcUtteranceCall:
             started = monotonic()
             try:
                 async with rpc_errors(self._call):
-                    await self._call.write(
-                        pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
-                    )
+                    with self.profiler.loop_diagnostics.measure("GrpcUtteranceCall.audio_request"):
+                        request = pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
+                    await self._call.write(request)
             finally:
                 if self.metrics is not None:
                     self.metrics.observe("worker_write_seconds", monotonic() - started)
