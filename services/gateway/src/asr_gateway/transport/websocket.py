@@ -183,13 +183,15 @@ class WebSocketSession:
     # Own at most one outstanding receive plus one end_session task, never a task per audio frame.
     async def receive_initialized(self, stopping: asyncio.Task[None]) -> None:
         assert self.managed is not None
+        diagnostics = self.manager.profiler.loop_diagnostics
         ending: asyncio.Task[None] | None = None
         incoming: asyncio.Task[Message] | None = None
         server_draining = False
         try:
             while True:
                 if incoming is None:
-                    incoming = asyncio.create_task(self.next_message())
+                    with diagnostics.measure("WebSocketSession.schedule_receive"):
+                        incoming = asyncio.create_task(self.next_message())
                 done, _ = await asyncio.wait(
                     (incoming, ending if ending is not None else stopping),
                     return_when=asyncio.FIRST_COMPLETED,
@@ -218,21 +220,22 @@ class WebSocketSession:
                         raise SessionError(
                             "FAILED_PRECONDITION", "audio is forbidden after end_session"
                         )
-                    pcm = message["bytes"]
-                    validate_pcm(pcm)
-                    self.manager.profiler.entry(
-                        "WebSocketSession",
-                        "receive_audio",
-                        session_id=self.identity,
-                        sample_end=self._received_samples,
-                    )
-                    self.manager.touch(self.managed, audio=True)
-                    self.manager.log(
-                        "session_audio_received",
-                        self.identity,
-                        level=logging.DEBUG,
-                        audio_bytes=len(pcm),
-                    )
+                    with diagnostics.measure("WebSocketSession.audio_prepare"):
+                        pcm = message["bytes"]
+                        validate_pcm(pcm)
+                        self.manager.profiler.entry(
+                            "WebSocketSession",
+                            "receive_audio",
+                            session_id=self.identity,
+                            sample_end=self._received_samples,
+                        )
+                        self.manager.touch(self.managed, audio=True)
+                        self.manager.log(
+                            "session_audio_received",
+                            self.identity,
+                            level=logging.DEBUG,
+                            audio_bytes=len(pcm),
+                        )
                     await self.managed.pipeline.receive_audio(pcm)
                 else:
                     control = parse_control(

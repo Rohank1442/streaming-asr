@@ -1,6 +1,7 @@
 """Compose G2-G5 over actual ASGI transport with explicit fake VAD/worker ports."""
 
 import asyncio
+import json
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from asr_gateway.bootstrap import create_app
 from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.protocol import SessionError
 from asr_gateway.domain.session import Session
+from asr_gateway.main import JsonFormatter
 from gateway_utterance_fakes import FakeAllocator, ScriptedVadProvider, eventually
 from test_gateway_websocket import START, SocketHarness
 
@@ -44,6 +46,22 @@ class GatewaySpeechPipelineTests(unittest.IsolatedAsyncioTestCase):
         for pipeline in self.pipelines:
             await pipeline.aclose()
         self.assertEqual((self.budget.used_bytes, self.budget.account_count), (0, 0))
+
+    async def test_overflow_snapshot_preserves_backlog_before_recovery(self) -> None:
+        pipeline = await self.open()
+        # Do not yield to the consumer: build a deterministic input-side backlog.
+        for _ in range(50):
+            await pipeline.receive_audio(b"ab" * 320)
+        with self.assertLogs("asr_gateway.application.speech_pipeline", level="WARNING") as logs:
+            with self.assertRaises(SessionError):
+                await pipeline.receive_audio(b"ab" * 320)
+        record = next(r for r in logs.records if r.event == "gateway_audio_pressure")
+        event = json.loads(JsonFormatter().format(record))
+        self.assertEqual(event["retained_audio_bytes"], 32000)
+        self.assertEqual(event["requested_audio_bytes"], 640)
+        self.assertEqual(event["audio_pressure"]["awaiting_vad_assembly_samples"], 16000)
+        self.assertEqual(event["audio_pressure"]["assembled_samples"], 0)
+        self.assertEqual(event["audio_pressure"]["utterances"], [])
 
     async def test_input_and_vad_continue_while_allocation_is_pending(self) -> None:
         pipeline = await self.open()

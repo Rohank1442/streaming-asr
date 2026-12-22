@@ -54,6 +54,16 @@ class GatewayConfigTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             GatewaySettings(vad_diagnostics=True, vad_threads=True)
 
+    def test_loop_diagnostics_is_opt_in_and_accepts_yaml_booleans(self) -> None:
+        self.assertFalse(GatewaySettings().loop_diagnostics)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            for enabled in (False, True):
+                path.write_text(f"loop_diagnostics: {str(enabled).lower()}\n", encoding="utf-8")
+                self.assertEqual(load_settings(path).loop_diagnostics, enabled)
+        with self.assertRaises(ValidationError):
+            GatewaySettings(loop_diagnostics=True, vad_threads=True)
+
     def test_invalid_limits_addresses_and_deadlines(self) -> None:
         cases = [
             {"port": 0},

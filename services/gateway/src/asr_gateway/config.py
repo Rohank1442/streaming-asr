@@ -98,7 +98,9 @@ class GatewaySettings(BaseSettings):
     @field_validator("*", mode="before")
     @classmethod
     def reject_booleans(cls, value: object, info: ValidationInfo) -> object:
-        if isinstance(value, bool) and info.field_name not in ("vad_diagnostics", "loop_diagnostics"):
+        if isinstance(value, bool) and info.field_name not in (
+            "vad_diagnostics", "loop_diagnostics"
+        ):
             raise ValueError("boolean values are not valid gateway settings")
         return value
 

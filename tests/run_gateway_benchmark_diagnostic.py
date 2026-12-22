@@ -238,6 +238,7 @@ async def run(args: argparse.Namespace) -> bool:
                 "vad_model_path": str(args.vad_model),
                 "log_level": "INFO",
                 "vad_diagnostics": args.vad_diagnostics,
+                "loop_diagnostics": args.loop_diagnostics,
             }
             # Opt-in walkthrough tracing reuses bounded instrumentation without changing deadlines.
             if args.trace_flow:
@@ -428,6 +429,10 @@ def main() -> None:
     parser.add_argument(
         "--vad-diagnostics", action="store_true",
         help="log one-second VAD timing windows and per-session processing backlog",
+    )
+    parser.add_argument(
+        "--loop-diagnostics", action="store_true",
+        help="log synchronous event-loop operation wall/CPU timings and native thread ID",
     )
     parser.add_argument(
         "--trace-flow",
