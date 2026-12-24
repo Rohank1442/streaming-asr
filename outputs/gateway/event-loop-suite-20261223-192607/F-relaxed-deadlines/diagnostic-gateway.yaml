@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 57349,
+  "etcd_endpoint": "http://127.0.0.1:57319",
+  "vad_model_path": "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+  "log_level": "INFO",
+  "vad_diagnostics": true,
+  "loop_diagnostics": true,
+  "vad_threads": 2,
+  "acceptance_timeout_ms": 1000,
+  "allocation_timeout_ms": 2000
+}

@@ -1,0 +1,54 @@
+{
+  "evidence_kind": "live_etcd",
+  "reports": [
+    {
+      "profile": "diagnostic",
+      "exit_code": 1,
+      "report": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic.json"
+    }
+  ],
+  "limitations": [
+    "idle child termination is not graceful drain evidence"
+  ],
+  "etcd_version": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  },
+  "empty_registry_after_shutdown": [
+    "diagnostic"
+  ],
+  "logs": {
+    "diagnostic": {
+      "worker-0": {
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic-logs\\worker-0.log",
+        "bytes_written": 133684,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "worker-1": {
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic-logs\\worker-1.log",
+        "bytes_written": 132281,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "gateway": {
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic-logs\\gateway.log",
+        "bytes_written": 1042184,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "smoke": {
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic-logs\\smoke.log",
+        "bytes_written": 4740,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "benchmark": {
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\gateway\\event-loop-suite-20261223-192607\\F-relaxed-deadlines\\diagnostic-logs\\benchmark.log",
+        "bytes_written": 16500,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      }
+    }
+  }
+}
