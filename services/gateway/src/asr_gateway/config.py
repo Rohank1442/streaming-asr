@@ -36,6 +36,8 @@ class GatewaySettings(BaseSettings):
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
     client_chunk_samples: Literal[320] = 320
+    # Bound outgoing worker PCM independently of the nominal client chunk (2..3200 bytes).
+    worker_packet_max_samples: Annotated[int, Field(ge=1, le=1600)] = 320
     vad_frame_samples: Literal[512] = 512
     vad_threads: PositiveInt = 2
     vad_intra_op_threads: PositiveInt = 1
@@ -99,7 +101,8 @@ class GatewaySettings(BaseSettings):
     @classmethod
     def reject_booleans(cls, value: object, info: ValidationInfo) -> object:
         if isinstance(value, bool) and info.field_name not in (
-            "vad_diagnostics", "loop_diagnostics"
+            "vad_diagnostics",
+            "loop_diagnostics",
         ):
             raise ValueError("boolean values are not valid gateway settings")
         return value

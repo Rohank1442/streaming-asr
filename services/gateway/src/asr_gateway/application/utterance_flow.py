@@ -243,13 +243,14 @@ class UtteranceFlow:
             await asyncio.gather(*children, return_exceptions=True)
             self._retire()
 
+    # Packetize already available PCM up to the worker cap, independently of client framing.
     # Charge each packet through the complete write; Finish uses the actual successful write count.
     async def _write(self) -> None:
         assert self.assignment is not None
         while not self.model.state.is_terminal:
             while True:
                 with self.profiler.loop_diagnostics.measure("WorkerAudioBuffer.pop_packet"):
-                    packet = self.buffer.pop_packet(self.settings.client_chunk_samples)
+                    packet = self.buffer.pop_packet(self.settings.worker_packet_max_samples)
                 if packet is None:
                     break
                 try:

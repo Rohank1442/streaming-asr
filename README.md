@@ -51,7 +51,7 @@ Zipformer is the model architecture; the dated checkpoint supplies its trained w
 - [Current worker model comparison](docs/WORKER_MODEL_COMPARISON.md) | [Configurable direct-model baseline](docs/MODEL_COMPARISON.md)
 - [Gateway implementation walkthrough](docs/GATEWAY_G8.md) | [live end-to-end results](docs/GATEWAY_E2E.md)
 - [Concurrency measurements](docs/GATEWAY_CONCURRENCY_BASELINE.md) | [model optimization analysis](docs/MODEL_OPTIMIZATION_ANALYSIS.md)
-- [Scaling optimization plan and December 23 bottleneck evidence](docs/SCALING_OPTIMIZATION_PLAN.md) — proposed next phases; no serving optimizations implemented yet.
+- [Scaling optimization plan and December 23 bottleneck evidence](docs/SCALING_OPTIMIZATION_PLAN.md) — Phase 1A configurable worker packet cap implemented; packet count reduction measured; sustained-load acceptance pending.
 - [Architecture](docs/ARCHITECTURE.md) | [client/worker streaming contract](docs/STREAMING_CONTRACT.md)
 
 Benchmarks use local CPU hardware and LibriSpeech reference audio. Decode-batch RTF and paced end-to-end RTF are reported separately.

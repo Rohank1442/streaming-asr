@@ -1,7 +1,7 @@
 # ADR 0003: Measurement-led scaling optimization
 
 - Date: 2026-12-24
-- Status: agreed direction; implementation pending separate approval per phase
+- Status: agreed direction; Phase 1A implemented; packet count reduction measured, sustained-load acceptance pending; further slices require separate approval
 - Scope: gateway and worker optimization, distributed serving and operations
 
 ## Context

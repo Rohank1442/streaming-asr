@@ -80,6 +80,24 @@ class GatewaySpeechPipelineTests(unittest.IsolatedAsyncioTestCase):
             [e["type"] for e in self.events], ["speech_started", "speech_ended", "final"]
         )
 
+    async def test_worker_packet_cap_preserves_20ms_ingress_and_real_tail(self) -> None:
+        pipeline = await self.open(settings=GatewaySettings(worker_packet_max_samples=512))
+        first, second = b"ab" * 320, b"cd" * 320
+        await pipeline.receive_audio(first)
+        await pipeline.receive_audio(second)
+        await eventually(lambda: len(self.allocator.calls) == 1)
+        call = next(iter(self.allocator.calls.values()))
+        # A complete 32 ms VAD frame is written without waiting for another client message.
+        await eventually(lambda: len(call.writes) >= 1)
+        pcm = first + second
+        self.assertEqual(call.writes, [(0, pcm[:1024])])
+        await pipeline.finish()
+        self.assertEqual(call.writes, [(0, pcm[:1024]), (1, pcm[1024:])])
+        self.assertEqual(call.finish_count, 2)
+        self.assertEqual(
+            [e["type"] for e in self.events], ["speech_started", "speech_ended", "final"]
+        )
+
     async def test_websocket_real_tail_and_terminal_events_precede_session_ended(self) -> None:
         app = create_app(self.settings, pipeline_factory=self.factory())
         async with app.router.lifespan_context(app), SocketHarness(app) as socket:

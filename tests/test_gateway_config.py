@@ -17,6 +17,9 @@ class GatewayConfigTests(unittest.TestCase):
     def test_adopted_defaults_and_immutability(self) -> None:
         settings = GatewaySettings()
         self.assertEqual((settings.vad_threads, settings.vad_frame_samples), (2, 512))
+        self.assertEqual(
+            (settings.client_chunk_samples, settings.worker_packet_max_samples), (320, 320)
+        )
         self.assertEqual(settings.max_outstanding_utterances_per_session, 2)
         self.assertEqual(settings.max_session_audio_bytes, 32000)
         self.assertEqual(settings.max_pending_audio_bytes, 1024000)
@@ -45,9 +48,7 @@ class GatewayConfigTests(unittest.TestCase):
                 self.assertEqual(GatewaySettings(vad_diagnostics=enabled).vad_diagnostics, enabled)
                 with TemporaryDirectory() as directory:
                     path = Path(directory) / "gateway.yaml"
-                    path.write_text(
-                        f"vad_diagnostics: {str(enabled).lower()}\n", encoding="utf-8"
-                    )
+                    path.write_text(f"vad_diagnostics: {str(enabled).lower()}\n", encoding="utf-8")
                     self.assertEqual(load_settings(path).vad_diagnostics, enabled)
         with patch.dict(os.environ, {"ASR_GATEWAY_VAD_DIAGNOSTICS": "true"}):
             self.assertTrue(GatewaySettings().vad_diagnostics)
@@ -63,6 +64,27 @@ class GatewayConfigTests(unittest.TestCase):
                 self.assertEqual(load_settings(path).loop_diagnostics, enabled)
         with self.assertRaises(ValidationError):
             GatewaySettings(loop_diagnostics=True, vad_threads=True)
+
+    # The packet cap is independent of both ingress and VAD framing, including YAML/env overrides.
+    def test_worker_packet_cap_can_be_overridden_independently(self) -> None:
+        for cap in (1, 320, 512, 1536, 1600):
+            with self.subTest(cap=cap):
+                settings = GatewaySettings(worker_packet_max_samples=cap)
+                self.assertEqual(settings.worker_packet_max_samples, cap)
+                self.assertEqual(
+                    (settings.client_chunk_samples, settings.vad_frame_samples), (320, 512)
+                )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            path.write_text("worker_packet_max_samples: 512\n", encoding="utf-8")
+            self.assertEqual(load_settings(path).worker_packet_max_samples, 512)
+            os.environ["ASR_GATEWAY_WORKER_PACKET_MAX_SAMPLES"] = "1600"
+            self.assertEqual(load_settings(path).worker_packet_max_samples, 1600)
+
+    def test_invalid_worker_packet_caps_are_rejected(self) -> None:
+        for cap in (0, -1, 1601, True, 512.5, "invalid"):
+            with self.subTest(cap=cap), self.assertRaises(ValidationError):
+                GatewaySettings(worker_packet_max_samples=cap)
 
     def test_invalid_limits_addresses_and_deadlines(self) -> None:
         cases = [

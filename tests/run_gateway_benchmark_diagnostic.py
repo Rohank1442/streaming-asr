@@ -248,6 +248,7 @@ async def run(args: argparse.Namespace) -> bool:
                 ("max_sessions", args.gateway_max_sessions),
                 ("max_vad_jobs", args.gateway_max_vad_jobs),
                 ("vad_threads", args.gateway_vad_threads),
+                ("worker_packet_max_samples", args.gateway_worker_packet_max_samples),
             ):
                 if value is not None:
                     config[field] = value
@@ -424,14 +425,21 @@ def main() -> None:
         type=int,
         help="override gateway VAD executor threads; native intra/inter-op settings stay fixed",
     )
+    parser.add_argument(
+        "--gateway-worker-packet-max-samples",
+        type=int,
+        help="override worker-bound PCM packet cap (1..1600 samples); ingress stays 20 ms",
+    )
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument(
-        "--vad-diagnostics", action="store_true",
+        "--vad-diagnostics",
+        action="store_true",
         help="log one-second VAD timing windows and per-session processing backlog",
     )
     parser.add_argument(
-        "--loop-diagnostics", action="store_true",
+        "--loop-diagnostics",
+        action="store_true",
         help="log synchronous event-loop operation wall/CPU timings and native thread ID",
     )
     parser.add_argument(
@@ -446,6 +454,9 @@ def main() -> None:
         value = getattr(args, name)
         if value is not None and value < 1:
             parser.error(f"{name.replace('_', '-')} must be a positive integer")
+    cap = args.gateway_worker_packet_max_samples
+    if cap is not None and not 1 <= cap <= 1600:
+        parser.error("gateway-worker-packet-max-samples must be between 1 and 1600")
     if (args.speech_start is None) != (args.speech_end is None):
         parser.error("supply both WAV-relative speech boundaries")
     if any(profile not in ("default", "diagnostic") for profile in args.profiles.split(",")):

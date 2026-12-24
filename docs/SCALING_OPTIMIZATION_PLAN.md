@@ -1,6 +1,6 @@
 # Streaming ASR — scaling optimization plan
 
-**Status:** agreed direction, implementation pending. Recorded 2026-12-24 after review of the December 23 native benchmark suite. Each code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
+**Status:** agreed direction; Phase 1A implemented with unchanged defaults; matched diagnostic load comparison completed, sustained-load acceptance not met. Recorded 2026-12-24 after review of the December 23 native benchmark suite. Each subsequent code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
 
 ## 1. Objective and scope
 
@@ -48,9 +48,9 @@ The current `UtteranceFlow._write` uses `client_chunk_samples` as its outgoing p
 - **Latency:** the [December 18 successful 16-client soak](../outputs/gateway/repro-16-20261218-005427/default.json) recorded approximately 873 ms annotated-onset first-partial P95 and 486 ms gateway-endpoint-to-final P95. These are different timing definitions. The candidate 300 ms objective remains unmet.
 - **Recovery:** the watchdog in `runtime.py` watches outstanding native submission age; idle or overloaded workers are not automatically stalled. Cooperative drain can wait indefinitely for stuck native ownership. External process supervision needs its own fault tests; this suite does not establish a native deadlock.
 
-## 3. Current versus target architecture
+## 3. Diagnosed baseline versus target architecture
 
-| Component | Current baseline | Proposed direction (not implemented) |
+| Component | December 23 baseline | Proposed direction |
 |---|---|---|
 | Client audio chunks | 20 ms / 320 samples | Test 32 ms / 512 samples independently |
 | Silero frame | 32 ms / 512 samples | Unchanged |
@@ -98,6 +98,26 @@ At 10,000 continuously sending mono PCM16/16 kHz clients, raw input is 320 MB/s 
 
 ### Phase 1 — Audio forwarding optimization (P0)
 
+**Phase 1A implementation (2026-12-24):** `GatewaySettings.worker_packet_max_samples` defaults to 320, accepts 1–1,600 samples and overrides only the outgoing packet cap. `UtteranceFlow._write` passes this setting to the existing `WorkerAudioBuffer.pop_packet`, which already coalesces contiguous available PCM up to its cap without waiting for more. Client ingress remains 320 samples and VAD remains 512. Use `--gateway-worker-packet-max-samples 512` in the diagnostic harness to test 32 ms egress. The generated YAML, gateway startup configuration and deployment report record the selected cap. No packet copies, memory ceilings, protocol, worker or ordering semantics are changed. The focused suite passed (75 tests), as did the local-only native gateway/worker and real-etcd integration suite (30 tests, no skips). Ruff and targeted mypy checks passed; gateway-wide mypy still reports a pre-existing error in `loop_diagnostics.py`. The initial full regression suite and standalone benchmark smoke report were not verified. The subsequent matched diagnostic benchmark completed and both deployment smoke checks returned the reference transcript (see evidence below). Phase 1B (client chunk configuration) and Phase 1C (larger caps under load) have not been implemented or approved.
+
+**Phase 1A diagnostic comparison (2026-12-25):** raw evidence: `outputs/gateway/phase1a-packet-cap-20261225-000417/egress-{320,512}/` (`default.json`, `default-logs`, `diagnostic-summary.json`). Windows Ryzen 5 5600H, 12 logical CPUs, 8 GiB installed RAM, Python 3.11.9, real etcd 3.5.21; same audio SHA-256, 20 ms ingress, 32 ms VAD frames, four VAD threads, two 16-slot workers, 32 clients, both diagnostics enabled. No captured log bytes dropped. Both smoke checks completed; both cohorts returned to idle and registry keys were removed at deployment shutdown (not graceful-drain proof).
+
+| Measurement | 20 ms egress | 32 ms egress |
+| --- | ---: | ---: |
+| Burst fully successful sessions | 19/32 | 19/32 |
+| Burst worker Finish chunk counts, summed across 19 final utterances | 6,600 | 3,838 |
+| Burst packet mean per final utterance | 347.4 | 202.0 |
+| Burst gateway process CPU seconds | 9.53 | 10.50 |
+| Burst annotated-onset-to-partial P95, successful sessions only | 1.269 s | 1.359 s |
+| Burst endpoint-to-final P95, successful sessions only | 0.365 s | 0.468 s |
+| Soak completed final utterances (not successful sessions) | 32 | 130 |
+| Soak observed workload wall duration | 11.95 s | 66.68 s |
+| Soak fully successful sessions | 0/32 | 0/32 |
+| Soak session-level RESOURCE_EXHAUSTED failures | 32 | 18 |
+| Soak pre-VAD unassembled backlog at memory failure, median | 785 ms | 781 ms |
+
+Packet counts are worker `finish_received.expected_chunk_count` joined to gateway `final` events by utterance ID; burst has identical final counts and input samples. 32 ms reduced burst packets by 41.8%, but did not demonstrate CPU or latency improvement. The unequal soak durations and surviving client counts prevent causal throughput or CPU comparison. For both burst cohorts all 13 client utterance failures were DEADLINE_EXCEEDED before audio handoff; soak 20 ms produced 32 UNAVAILABLE utterance errors (no eligible worker despite synchronized discovery), and 32 ms produced 32 DEADLINE_EXCEEDED utterance errors. Session outcome categories are distinct from utterance errors. Every reservation-failure snapshot (32 and 18 respectively) had no active utterance, 32,000 retained bytes and approximately 0.78 s unassembled PCM, identifying pre-VAD pressure at those failures rather than worker-write retention. No native stalls were counted; no evidence supports restarting workers solely for these failures. Keep 20 ms default; retain 32 ms as a candidate. The packet-frequency hypothesis passed, sustained stability and performance acceptance did not. Recommend Phase 1B as the next separately approved slice (32 ms ingress candidate with 32 ms egress held constant), then revisit adaptive packetization and grouped VAD scheduling. Allocation/eligibility failures remain independent P0 issues; do not infer their exact root cause from deadline status alone.
+
 **Problem:** too many small worker packets and awaited writes on the same loop as VAD and WebSocket processing.
 
 **Design:** decouple source/client nominal chunk size from outgoing worker packet cap in validated settings. Keep client at 20 ms for the first comparison; test 32 ms egress (512 samples), then 32 ms ingress separately. The existing worker packet contract permits 2–3,200 bytes (up to 100 ms). Coalesce only contiguous eligible PCM already available, with a provisional bounded maximum of 96–100 ms; flush available data promptly and preserve short tails. Do not hold a frame to fill a packet, change VAD frame size, forward before acceptance, include synthetic analysis padding, or add parallel writes for one RPC. Keep sequence and sample offsets, pre-roll, endpoint clipping, in-flight leases, finish count, cancellation and memory accounting intact. Files likely involved: gateway `config.py`, `application/audio_forwarding.py`, `application/utterance_flow.py`, benchmark/config plumbing and tests; audit exact callers before editing.
@@ -129,4 +149,4 @@ At 10,000 continuously sending mono PCM16/16 kHz clients, raw input is 320 MB/s 
 - Immediate milestone: stable repeatable 32-client burst and sustained workloads, valid audio, no unexpected session/utterance failures, no growing stage backlog, all resource ownership returned to baseline. Silence-only and direct-path comparisons distinguish stages; use varied/staggered workloads and valid utterance durations.
 - Measure throughput/streams per CPU core, audio seconds per wall second, P50/P95/P99 client-observed latency, WER and transcript correctness, stage queue age, CPU/RSS, effective batch sizes, failure/outcome counts and recovery. Keep workload, model/version/hash, hardware, process placement, pacing, diagnostics, registry type, config and cleanup with each result. Measure cost per audio hour if deployment cost data exists.
 - Run unit, async cancellation/ownership, native integration and real-etcd regression checks with the prescribed model paths and endpoint. Profile only where useful; do not treat sampling or diagnostic wall times as exact CPU attribution.
-- Benchmark in focused comparison suites, preserve raw evidence and report failures. Record each approved design change and result before next phase. Phase 1 is next for owner review; all implementation and thresholds remain pending. Do not automatically commit or modify serving code based on documentation alone.
+- Benchmark in focused comparison suites, preserve raw evidence and report failures. Record each approved design change and result before next phase. Phase 1A diagnostic comparison is recorded; the sustained-load acceptance gate remains unmet; subsequent code slices and thresholds remain pending owner review. Do not automatically commit or modify serving code based on documentation alone.
