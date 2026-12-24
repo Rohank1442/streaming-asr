@@ -30,7 +30,7 @@ Build a streaming ASR serving system that accepts client audio, detects speech s
 ## 2. High-level flow
 
 1. Client opens a WebSocket session with `start_session` and waits for `session_started`.
-2. Gateway validates mono 16 kHz PCM16, receives 20 ms chunks, assembles 512-sample VAD frames and retains bounded pre-roll/audio. Silero probabilities drive onset/endpoint decisions on the event loop.
+2. Gateway validates mono 16 kHz PCM16, receives nominal 20 ms chunks (32 ms experimental), assembles 512-sample VAD frames and retains bounded pre-roll/audio. Silero probabilities drive onset/endpoint decisions on the event loop.
 3. Gateway selects an eligible worker from its local discovery snapshot and requests utterance allocation.
 4. Worker atomically reserves capacity and responds `UtteranceAccepted` or rejects the request. Gateway buffers during allocation and forwards no audio until acceptance.
 5. Gateway forwards sequenced audio over a bidirectional gRPC stream. Worker queues ready streams and batches inference work.
