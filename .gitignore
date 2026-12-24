@@ -6,3 +6,11 @@ __pycache__/
 *.egg-info/
 /models/
 /packages/asr_contracts/src/asr_contracts/v1/*_pb2*
+
+# Generated profiling artifacts
+/outputs/**/*.etl
+/outputs/**/*.etl.NGENPDB/
+
+# Local development artifacts
+/.vscode/launch.json
+/outputs/gateway/asr-architecture-before-after.html
