@@ -1,0 +1,11 @@
+{
+  "samples": 106000,
+  "chunk_samples": 512,
+  "chunks": 208,
+  "partials": 18,
+  "finals": [
+    "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"
+  ],
+  "session_id": "af9de8c8e74d4e4588978bd7555e4a8c",
+  "session_ended": true
+}

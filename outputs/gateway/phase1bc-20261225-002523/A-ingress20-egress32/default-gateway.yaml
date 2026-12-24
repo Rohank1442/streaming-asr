@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 64894,
+  "etcd_endpoint": "http://127.0.0.1:64862",
+  "vad_model_path": "models\\silero-vad-v5.1.2\\silero_vad.onnx",
+  "log_level": "INFO",
+  "vad_diagnostics": true,
+  "loop_diagnostics": true,
+  "vad_threads": 4,
+  "client_chunk_samples": 320,
+  "worker_packet_max_samples": 512
+}
