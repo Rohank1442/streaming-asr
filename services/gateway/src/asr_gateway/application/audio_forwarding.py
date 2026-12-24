@@ -62,7 +62,8 @@ class WorkerAudioBuffer:
             raise ValueError("worker endpoint must equal the buffered real audio end")
         self._sealed = True
 
-    # Copy at most 20 ms by default, preserving arbitrary onset/tail boundaries.
+    # Adapt to the available contiguous PCM, up to the configured cap; never wait to fill it.
+    # A 96 ms cap can combine three ready VAD frames, but a lone frame sends immediately.
     # Reserve the copy before moving the queue/cursor; failed copies leave all pending audio intact.
     def pop_packet(self, max_samples: int = 320) -> WorkerPacket | None:
         self._require_open()

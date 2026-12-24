@@ -23,7 +23,8 @@ allocation_timeout_ms: 200
 max_allocation_retries: 2
 max_allocation_jobs: 64
 vad_threads: 2
-worker_packet_max_samples: 320  # 20 ms default; independent of client chunks; 1..1600 samples
+client_chunk_samples: 320  # nominal client pacing: 320 (20 ms) or 512 (32 ms)
+worker_packet_max_samples: 320  # adaptive available PCM cap; 1536 (96 ms) candidate
 vad_intra_op_threads: 1
 vad_inter_op_threads: 1
 max_vad_jobs: 32

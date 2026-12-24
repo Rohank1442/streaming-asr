@@ -30,7 +30,14 @@ from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import worker_status_rpc
 from gateway_benchmark.clients import direct_session, gateway_session
 from gateway_benchmark.observations import ObservationWindow
-from gateway_benchmark.workload import Program, load_clip, percentiles, positive, word_errors
+from gateway_benchmark.workload import (
+    Program,
+    load_clip,
+    percentiles,
+    positive,
+    validate_chunk_samples,
+    word_errors,
+)
 
 logger = logging.getLogger("gateway_benchmark")
 
@@ -73,6 +80,15 @@ class Settings:
     speech_start: float | None = None
     speech_end: float | None = None
 
+    # Read the actual deployment's nominal client size. Older/direct-only manifests use 20 ms.
+    @property
+    def chunk_samples(self) -> int:
+        return validate_chunk_samples(
+            (self.deployment.get("gateway", {}).get("settings") or {}).get(
+                "client_chunk_samples", 320
+            )
+        )
+
     # Reject unbounded work, invalid addresses and mixed evidence labels before connecting.
     def __post_init__(self) -> None:
         if self.transport not in ("gateway", "direct", "compare"):
@@ -108,6 +124,7 @@ class Settings:
             "deterministic_adapters",
         ):
             raise ValueError("manifest must explicitly identify evidence_kind")
+        validate_chunk_samples(self.chunk_samples)
         workers = self.deployment.get("workers", [])
         if not 1 <= len(workers) <= 64:
             raise ValueError("manifest must identify 1..64 actual workers")
@@ -309,7 +326,7 @@ async def cohort(
     summary = summarize(rows, seconds)
     warnings = []
     if summary["late_chunks_over_20ms"]:
-        warnings.append("generator pacing exceeded one chunk period; offered load was distorted")
+        warnings.append("generator pacing exceeded the 20 ms threshold; offered load was distorted")
     if observed["errors"] or any(m["invalid_counters"] for m in observed["metrics"].values()):
         warnings.append("incomplete/reset telemetry; affected server measurements are not valid")
     if len(set(pids.values())) != len(pids):
@@ -379,7 +396,13 @@ def save(path: Path, report: dict[str, Any]) -> None:
 # Preserve provenance and warm-up separately; the benchmark never changes serving configuration.
 async def run(settings: Settings) -> dict[str, Any]:
     clip = load_clip(settings.wav, settings.speech_start, settings.speech_end)
-    Program(clip, settings.cycles, settings.leading_seconds, settings.silence_seconds)
+    Program(
+        clip,
+        settings.cycles,
+        settings.leading_seconds,
+        settings.silence_seconds,
+        settings.chunk_samples,
+    )
     report: dict[str, Any] = {
         "schema_version": 2,
         "started_utc": datetime.now(UTC).isoformat(),
@@ -416,7 +439,7 @@ async def run(settings: Settings) -> dict[str, Any]:
             "annotated_speech_end": clip.speech_end,
             "leading_seconds": settings.leading_seconds,
             "silence_seconds": settings.silence_seconds,
-            "chunk_samples": 320,
+            "chunk_samples": settings.chunk_samples,
             "levels": settings.levels,
             "scenarios": settings.scenarios,
             "waves": settings.waves,
@@ -456,7 +479,13 @@ async def run(settings: Settings) -> dict[str, Any]:
         for transport in transports:
             for _ in range(settings.warmup):
                 address = settings.deployment["workers"][0]["address"]
-                warm_program = Program(clip, 1, settings.leading_seconds, settings.silence_seconds)
+                warm_program = Program(
+                    clip,
+                    1,
+                    settings.leading_seconds,
+                    settings.silence_seconds,
+                    settings.chunk_samples,
+                )
                 row = (
                     await gateway_session(
                         settings.deployment["gateway"]["url"],
@@ -482,7 +511,11 @@ async def run(settings: Settings) -> dict[str, Any]:
                     )
                 )
                 scenario_program = Program(
-                    clip, cycles, settings.leading_seconds, settings.silence_seconds
+                    clip,
+                    cycles,
+                    settings.leading_seconds,
+                    settings.silence_seconds,
+                    settings.chunk_samples,
                 )
                 for level in settings.levels:
                     for wave in range(settings.waves if scenario == "churn" else 1):

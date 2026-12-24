@@ -59,6 +59,24 @@ class BenchmarkMathTests(unittest.TestCase):
             self.assertEqual(offset, sum(len(p) // 2 for _, p in chunks[:index]))
             self.assertLessEqual(len(pcm), 640)
 
+    def test_32ms_program_preserves_pcm_and_reduces_message_count(self) -> None:
+        clip = Clip(Path("wav"), b"ab" * 1717, "hash", None)
+        baseline = Program(clip, cycles=2, leading_seconds=0.025, silence_seconds=0.03)
+        candidate = replace(baseline, chunk_samples=512)
+        old, new = list(baseline.chunks()), list(candidate.chunks())
+        self.assertEqual(b"".join(p for _, p in old), b"".join(p for _, p in new))
+        self.assertEqual(baseline.seconds, candidate.seconds)
+        self.assertLess(len(new), len(old))
+        cursor = 0
+        for offset, pcm in new:
+            self.assertEqual(offset, cursor)
+            self.assertLessEqual(len(pcm), 1024)
+            cursor += len(pcm) // 2
+        self.assertEqual(cursor, candidate.samples)
+        for bad in (0, 640, True, 512.0):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                replace(candidate, chunk_samples=bad)
+
     # Ground truth must be explicit and internally valid, including NaN rejection.
     def test_wav_reference_and_annotation_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -133,6 +151,19 @@ class BenchmarkMathTests(unittest.TestCase):
             "workers": [{"address": "127.0.0.1:50051"}],
         }
         settings = Settings(Path("wav"), Path("output"), deployment, transport="direct")
+        self.assertEqual(settings.chunk_samples, 320)
+        self.assertEqual(
+            replace(
+                settings,
+                deployment={**deployment, "gateway": {"settings": {"client_chunk_samples": 512}}},
+            ).chunk_samples,
+            512,
+        )
+        with self.assertRaises(ValueError):
+            replace(
+                settings,
+                deployment={**deployment, "gateway": {"settings": {"client_chunk_samples": 640}}},
+            )
         # Count actual attempts, including warm-up, rather than always assuming comparison mode.
         self.assertEqual(
             replace(settings, levels=(10000,), scenarios=("burst",), warmup=0, waves=1).levels,
@@ -261,6 +292,7 @@ class BenchmarkFlowTests(unittest.IsolatedAsyncioTestCase):
                         "url": gateway.url,
                         "metrics_url": f"http://127.0.0.1:{gateway.port}/metrics",
                         "pid": os.getpid(),
+                        "settings": {"client_chunk_samples": 512},
                     },
                     "workers": [{"address": gateway.worker.endpoint.address}],
                 }
@@ -281,6 +313,22 @@ class BenchmarkFlowTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(report["status"], "completed", report.get("error"))
                 self.assertEqual(len(report["cohorts"]), 20)
+                self.assertEqual(report["workload"]["chunk_samples"], 512)
+                # A successful 717-sample burst sends 512 + 205, not three 20 ms chunks.
+                successful_burst = [
+                    row
+                    for c in report["cohorts"]
+                    if c["scenario"] == "burst"
+                    for row in c["sessions"]
+                    if row["code"] == "ok"
+                ]
+                self.assertTrue(successful_burst)
+                self.assertTrue(
+                    all(
+                        row["chunks_sent"] == 2 and row["samples_sent"] == 717
+                        for row in successful_burst
+                    )
+                )
                 self.assertTrue(all(c["cleanup"]["idle"] for c in report["cohorts"]))
                 failed = [
                     (c["transport"], c["scenario"], row["code"], row.get("error"))

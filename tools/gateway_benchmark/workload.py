@@ -17,6 +17,13 @@ RATE = 16000
 CHUNK = 320
 
 
+# Both supported client pacing experiments preserve the same PCM and duration.
+def validate_chunk_samples(value: int) -> int:
+    if type(value) is not int or value not in (320, 512):
+        raise ValueError("chunk_samples must be 320 or 512")
+    return value
+
+
 # Validate finite durations before using them for scheduling, allocations or deadlines.
 def positive(value: float, *, zero: bool = False) -> float:
     if not math.isfinite(value) or value < 0 or (not zero and value == 0):
@@ -78,11 +85,13 @@ class Program:
     cycles: int = 1
     leading_seconds: float = 0.25
     silence_seconds: float = 0.75
+    chunk_samples: int = CHUNK
 
     # Bound retained plan metadata; PCM is shared across cycles and connections.
     def __post_init__(self) -> None:
         if type(self.cycles) is not int or not 1 <= self.cycles <= 128:
             raise ValueError("cycles must be in 1..128")
+        validate_chunk_samples(self.chunk_samples)
         positive(self.leading_seconds, zero=True)
         positive(self.silence_seconds, zero=True)
         if self.samples > RATE * 3600:
@@ -100,7 +109,7 @@ class Program:
     def seconds(self) -> float:
         return self.samples / RATE
 
-    # Yield absolute sample offsets and at most 20 ms PCM, including short boundaries.
+    # Yield the selected PCM size with absolute sample offsets and exact short boundaries.
     def chunks(self) -> Iterator[tuple[int, bytes]]:
         offset = 0
         pieces: list[bytes | int] = [round(self.leading_seconds * RATE)]
@@ -108,8 +117,8 @@ class Program:
             pieces.extend((self.clip.pcm, round(self.silence_seconds * RATE)))
         for piece in pieces:
             size = piece if isinstance(piece, int) else len(piece) // 2
-            for begin in range(0, size, CHUNK):
-                count = min(CHUNK, size - begin)
+            for begin in range(0, size, self.chunk_samples):
+                count = min(self.chunk_samples, size - begin)
                 pcm = (
                     bytes(count * 2)
                     if isinstance(piece, int)

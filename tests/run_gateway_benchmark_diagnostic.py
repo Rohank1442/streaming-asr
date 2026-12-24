@@ -248,6 +248,7 @@ async def run(args: argparse.Namespace) -> bool:
                 ("max_sessions", args.gateway_max_sessions),
                 ("max_vad_jobs", args.gateway_max_vad_jobs),
                 ("vad_threads", args.gateway_vad_threads),
+                ("client_chunk_samples", args.gateway_client_chunk_samples),
                 ("worker_packet_max_samples", args.gateway_worker_packet_max_samples),
             ):
                 if value is not None:
@@ -261,6 +262,8 @@ async def run(args: argparse.Namespace) -> bool:
             )
             children.append(gateway)
             await wait_http(gateway, f"http://127.0.0.1:{port}/health/ready", ready=True)
+            # Readiness includes the startup configuration log; use actual settings for smoke/load.
+            assert gateway.configuration is not None
             deployment = {
                 "evidence_kind": kind,
                 "profile": profile,
@@ -289,6 +292,8 @@ async def run(args: argparse.Namespace) -> bool:
                         str(args.model_dir / "test_wavs" / "0.wav"),
                         "--url",
                         deployment["gateway"]["url"],
+                        "--chunk-samples",
+                        str(gateway.configuration["client_chunk_samples"]),
                         "--expect-contains",
                         "yellow lamps",
                         "--json-out",
@@ -426,9 +431,15 @@ def main() -> None:
         help="override gateway VAD executor threads; native intra/inter-op settings stay fixed",
     )
     parser.add_argument(
+        "--gateway-client-chunk-samples",
+        type=int,
+        choices=(320, 512),
+        help="client PCM chunks (320=20 ms, 512=32 ms); used by smoke and load",
+    )
+    parser.add_argument(
         "--gateway-worker-packet-max-samples",
         type=int,
-        help="override worker-bound PCM packet cap (1..1600 samples); ingress stays 20 ms",
+        help="override adaptive worker PCM packet cap (1..1600 samples; 1536=96 ms)",
     )
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)

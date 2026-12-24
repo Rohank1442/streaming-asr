@@ -35,7 +35,8 @@ class GatewaySettings(BaseSettings):
     sample_rate_hz: Literal[16000] = 16000
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
-    client_chunk_samples: Literal[320] = 320
+    # Nominal client pacing; protocol still accepts any aligned message up to 100 ms.
+    client_chunk_samples: Literal[320, 512] = 320
     # Bound outgoing worker PCM independently of the nominal client chunk (2..3200 bytes).
     worker_packet_max_samples: Annotated[int, Field(ge=1, le=1600)] = 320
     vad_frame_samples: Literal[512] = 512

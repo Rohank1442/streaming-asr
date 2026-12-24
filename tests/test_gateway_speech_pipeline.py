@@ -98,6 +98,55 @@ class GatewaySpeechPipelineTests(unittest.IsolatedAsyncioTestCase):
             [e["type"] for e in self.events], ["speech_started", "speech_ended", "final"]
         )
 
+    async def test_adaptive_cap_coalesces_backlog_and_sends_short_ready_frames(self) -> None:
+        pipeline = await self.open(
+            settings=GatewaySettings(
+                client_chunk_samples=512,
+                worker_packet_max_samples=1536,
+            )
+        )
+        self.allocator.gate.clear()
+        chunks = [bytes([n, n]) * 512 for n in range(1, 5)]
+        for pcm in chunks:
+            await pipeline.receive_audio(pcm)
+        await eventually(lambda: self.vad.sessions["s"].frames == 4)
+        call = next(iter(self.allocator.calls.values()))
+        self.assertEqual(call.writes, [])
+        self.allocator.gate.set()
+        await eventually(lambda: len(call.writes) == 2)
+        # Three queued VAD frames coalesce. The remaining single frame sends without waiting.
+        self.assertEqual(call.writes, [(0, b"".join(chunks[:3])), (1, chunks[3])])
+        tail = b"xy" * 127
+        await pipeline.receive_audio(tail)
+        await pipeline.finish()
+        self.assertEqual(call.writes[-1], (2, tail))
+        self.assertEqual(call.finish_count, 3)
+        self.assertEqual(b"".join(p for _, p in call.writes), b"".join(chunks) + tail)
+        self.assertEqual(
+            [e["type"] for e in self.events], ["speech_started", "speech_ended", "final"]
+        )
+
+    async def test_adaptive_cap_cancellation_releases_queued_and_inflight_pcm(self) -> None:
+        pipeline = await self.open(
+            settings=GatewaySettings(
+                client_chunk_samples=512,
+                worker_packet_max_samples=1536,
+            )
+        )
+        self.allocator.gate.clear()
+        self.allocator.configure = lambda call: call.write_gate.clear()
+        for _ in range(4):
+            await pipeline.receive_audio(b"ab" * 512)
+        await eventually(lambda: self.vad.sessions["s"].frames == 4)
+        call = next(iter(self.allocator.calls.values()))
+        self.allocator.gate.set()
+        await asyncio.wait_for(call.write_entered.wait(), 2)
+        self.assertEqual(call.writes, [])
+        await pipeline.aclose()
+        self.assertEqual(call.cancel_count, 1)
+        self.assertEqual((self.budget.used_bytes, self.budget.account_count), (0, 0))
+        self.assertIsNone(call.finish_count)
+
     async def test_websocket_real_tail_and_terminal_events_precede_session_ended(self) -> None:
         app = create_app(self.settings, pipeline_factory=self.factory())
         async with app.router.lifespan_context(app), SocketHarness(app) as socket:

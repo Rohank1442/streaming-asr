@@ -34,7 +34,7 @@ def check_audio(path: Path, settings: GatewaySettings) -> dict[str, str | int]:
     # Release each popped packet after its simulated write and retain no unbounded raw transcript.
     def drain_packets() -> None:
         nonlocal packets, cursor, peak
-        while (packet := turn.pop_packet(settings.client_chunk_samples)) is not None:
+        while (packet := turn.pop_packet(settings.worker_packet_max_samples)) is not None:
             try:
                 peak = max(peak, budget.used_bytes)
                 if packet.sequence != packets or packet.raw.sample_range.start != cursor:

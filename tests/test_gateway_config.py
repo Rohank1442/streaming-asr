@@ -81,6 +81,27 @@ class GatewayConfigTests(unittest.TestCase):
             os.environ["ASR_GATEWAY_WORKER_PACKET_MAX_SAMPLES"] = "1600"
             self.assertEqual(load_settings(path).worker_packet_max_samples, 1600)
 
+    def test_client_chunk_override_keeps_worker_and_vad_settings_independent(self) -> None:
+        settings = GatewaySettings(client_chunk_samples=512, worker_packet_max_samples=1536)
+        self.assertEqual(
+            (
+                settings.client_chunk_samples,
+                settings.worker_packet_max_samples,
+                settings.vad_frame_samples,
+            ),
+            (512, 1536, 512),
+        )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            path.write_text("client_chunk_samples: 512\n", encoding="utf-8")
+            self.assertEqual(load_settings(path).client_chunk_samples, 512)
+            os.environ["ASR_GATEWAY_CLIENT_CHUNK_SAMPLES"] = "320"
+            self.assertEqual(load_settings(path).client_chunk_samples, 320)
+        os.environ.pop("ASR_GATEWAY_CLIENT_CHUNK_SAMPLES")
+        for value in (0, -1, 640, 1600, True, 512.5, "invalid"):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                GatewaySettings(client_chunk_samples=value)
+
     def test_invalid_worker_packet_caps_are_rejected(self) -> None:
         for cap in (0, -1, 1601, True, 512.5, "invalid"):
             with self.subTest(cap=cap), self.assertRaises(ValidationError):
