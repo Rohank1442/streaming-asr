@@ -4,6 +4,8 @@
 
 The standalone gRPC worker and WebSocket gateway run with native Silero, Sherpa and real etcd. See `docs/GATEWAY_E2E.md` for the live local test, measurement scope and reproduction commands. Keep fakes in tests. Production readiness requires usable VAD, synchronized discovery and fresh worker capacity. The worker proto is authoritative. Read `docs/ARCHITECTURE.md`, `docs/STAGES.md`, `docs/IMPLEMENTATION_PLAN.md` and `docs/GATEWAY_IMPLEMENTATION_SPEC.md` before changing the design. See ADRs 0001/0002. Optimization needs reviewed evidence and approval.
 
+The next work follows `docs/SCALING_OPTIMIZATION_PLAN.md` and ADR 0003: start with Phase 1 audio forwarding after owner approval. Preserve historical benchmark evidence and distinguish proposed settings from measured defaults. The immediate gate is sustained 32-client stability; 10k connections remain unvalidated.
+
 ## Engineering principles
 
 Run regression checks with both native model paths and ASR_TEST_ETCD_ENDPOINT set to include the live integration tests. Use normal runtime settings for timed loads. Record the registry type, pacing and cleanup alongside latency results.

@@ -269,6 +269,8 @@ Follow [GATEWAY_IMPLEMENTATION_SPEC.md](GATEWAY_IMPLEMENTATION_SPEC.md), [wire c
 
 ## Development and commit rhythm
 
+**Next implementation sequence (2026-12-24):** use [SCALING_OPTIMIZATION_PLAN.md](SCALING_OPTIMIZATION_PLAN.md) after the completed baseline work. Phase 1 (audio forwarding/packetization) is next for review; VAD dispatch, worker capacity, admission/backpressure, distributed serving and hardening follow in order. Each new slice requires separate approval, tests and benchmark evidence; this does not change the historical W/G milestones.
+
 Final G9 verification: 309 passed/two live-etcd skips in 117.71 seconds, including native model integration and 13 new benchmark tests. G9 Ruff/format, mypy (79 serving/benchmark modules), and CLI help pass. Test-fixture timing margins and normal runtime loop settings are explicit; production settings and the recorded native failure outcomes remain unchanged. See GATEWAY_BENCHMARK.md for five exact commit groups.
 
 - Implement one approved W- or G-step at a time, keeping each code change focused and reviewable.

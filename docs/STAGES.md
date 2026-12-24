@@ -84,6 +84,10 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 **Exit:** document corpus/model/config, concurrency, throughput, p50/p95/p99, first-partial latency, WER, failures, CPU, and memory. Treat the 300 ms first-partial goal as untested until measured.
 
+## Next performance cycle - Scaling optimization
+
+The next performance work follows the six-phase [scaling optimization plan](SCALING_OPTIMIZATION_PLAN.md), informed by the December 23 diagnostics. Treat its 32-client stability milestone as the immediate gate; distributed 10k capacity and recovery remain unvalidated. Historical stage descriptions remain unchanged.
+
 ## Future work - Advanced reliability
 
 **Problem:** a network/worker failure after audio begins loses in-progress recognition state.

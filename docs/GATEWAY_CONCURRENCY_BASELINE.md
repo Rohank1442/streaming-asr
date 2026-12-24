@@ -2,6 +2,8 @@
 
 Measurements recorded 2026-12-07 for the current native gateway and worker architecture. Retain these results as the comparison point for subsequent concurrency experiments and optimizations.
 
+For the later December 18/23 results and reviewed bottleneck findings, see the [scaling optimization plan](SCALING_OPTIMIZATION_PLAN.md). The original observations below are preserved as historical evidence.
+
 ## Configuration
 
 Each experiment uses one worker with capacity equal to the tested concurrency, respectively 1, 2 and 4. Direct gRPC and full gateway WebSocket paths run sequentially. Each path has one warm-up session followed by one measured burst. Real etcd, Silero and Sherpa run in separate owned service processes.

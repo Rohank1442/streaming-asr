@@ -1,5 +1,7 @@
 # Streaming ASR Gateway — Implementation Specification v1.0
 
+**Optimization follow-on (2026-12-24):** [Scaling optimization plan](SCALING_OPTIMIZATION_PLAN.md) records proposed packetization, VAD dispatch, worker capacity, backpressure and distributed-serving changes. This specification remains the implemented baseline; proposed sizes and policies do not change runtime defaults or wire contracts until approved and validated.
+
 **Repository baseline, adopted 2026-12-04.** The project owner selected this gateway specification. This document records the target design; implementation evidence is in [G8](GATEWAY_G8.md) and [G9 benchmark tooling/local diagnostics](GATEWAY_BENCHMARK.md). The [live local review](GATEWAY_E2E.md) records real-etcd validation, the discovery fix and the scope of the measured baseline. These gateway choices supersede older proposals. The existing worker's Protobuf schema and registration format remain the contract. See [STREAMING_CONTRACT.md](STREAMING_CONTRACT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [milestones](IMPLEMENTATION_PLAN.md#gateway-implementation-sequence), and [ADR 0001](adr/0001-adopt-gateway-spec.md).
 
 The repository adaptations in sections 5.6 and 7.2 replace the source handover's conceptual worker fields. They require no worker schema or behavior changes. Section 17 resolves baseline protocol and resource choices; pinned model/runtime compatibility evidence is in [G4](GATEWAY_G4.md), with production composition/native smoke in [G8](GATEWAY_G8.md).

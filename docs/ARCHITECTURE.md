@@ -6,6 +6,8 @@ This document records decisions visible in the referenced design conversation. *
 
 The standalone worker has implementation and recorded benchmark evidence in [WORKER_BENCHMARK.md](WORKER_BENCHMARK.md). Verification evidence belongs to the worker report and gateway milestone notes; this architecture document makes no production-capacity claim.
 
+**Next design direction (2026-12-24):** [Scaling optimization plan](SCALING_OPTIMIZATION_PLAN.md) and [ADR 0003](adr/0003-measurement-led-scaling-optimization.md) specify the before/after architecture, evidence and six proposed phases. The existing configuration and contracts below remain the baseline until individually approved changes are implemented and measured.
+
 The current worker checkpoint is English streaming Zipformer 2023-06-26 (INT8
 encoder, FP32 decoder/joiner, two native compute threads). Both this checkpoint
 and the earlier 20M model have explicit profiles; the June profile is the worker
