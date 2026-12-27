@@ -48,6 +48,7 @@ class JsonFormatter(logging.Formatter):
             "audio_pressure",
             "vad_diagnostic",
             "loop_diagnostic",
+            "allocation_diagnostic",
             "event_loop_thread_id",
             "sample_start",
             "profile_event",

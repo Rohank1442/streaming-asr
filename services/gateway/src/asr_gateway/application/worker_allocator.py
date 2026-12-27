@@ -14,6 +14,8 @@ from functools import partial
 from time import monotonic, perf_counter
 from uuid import uuid4
 
+from asr_contracts.allocation_diagnostics import AllocationTrace, current_allocation
+
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.config import GatewaySettings
 from asr_gateway.domain.errors import WorkerFailure
@@ -36,6 +38,7 @@ class _Attempt:
     task: asyncio.Task[AcceptedUtterance] | None = None
     abandoned: bool = False
     cancelled: bool = False
+    trace: AllocationTrace | None = None
 
     # Cancel the known RPC exactly once; a late-returned call is cancelled by its owner too.
     def cancel_call(self) -> None:
@@ -170,6 +173,17 @@ class WorkerAllocator:
                     "RESOURCE_EXHAUSTED", "worker allocation job limit reached", retryable=True
                 )
             attempt = _Attempt(endpoint, uuid4().hex)
+            trace = attempt.trace
+            if self.settings.allocation_diagnostics:
+                trace = attempt.trace = AllocationTrace(
+                    utterance_id, endpoint.instance_id, attempt.identity
+                )
+                trace.details.update(
+                    attempt_number=index + 1,
+                    allocation_remaining_ms=remaining * 1000,
+                    allocation_jobs=len(self._jobs),
+                )
+                trace.mark("task_scheduled")
             self._jobs.add(attempt)
             attempt.task = asyncio.create_task(
                 self._attempt(attempt, utterance_id, audio_format, rpc_timeout_seconds),
@@ -178,12 +192,23 @@ class WorkerAllocator:
             attempt.task.add_done_callback(partial(self._done, attempt))
             self._log("worker_allocation_attempt", attempt, utterance_id, index, remaining)
             handoff = False
+            outcome = "cancelled"
+            reason = ""
             try:
                 attempt_deadline = min(
                     deadline, self.directory.clock() + self.settings.acceptance_timeout_ms / 1000
                 )
                 allowance = max(0, attempt_deadline - self.directory.clock())
+                if trace is not None:
+                    trace.mark("wait_started")
+                    trace.details["wait_allowance_ms"] = allowance * 1000
                 done, _ = await asyncio.wait((attempt.task,), timeout=allowance)
+                if trace is not None:
+                    trace.mark("wait_resumed")
+                    trace.details["task_done_at_wait_resume"] = bool(done)
+                    trace.details["remaining_at_wait_resume_ms"] = (
+                        attempt_deadline - self.directory.clock()
+                    ) * 1000
                 if not done:
                     raise WorkerFailure(
                         "DEADLINE_EXCEEDED", "worker acceptance timed out", retryable=True
@@ -202,6 +227,9 @@ class WorkerAllocator:
                         "UNAVAILABLE", "worker membership changed during allocation", retryable=True
                     )
                 handoff = True
+                outcome = "accepted"
+                if trace is not None:
+                    trace.mark("decision")
                 self._log(
                     "worker_allocation_accepted",
                     attempt,
@@ -211,6 +239,9 @@ class WorkerAllocator:
                 )
                 return accepted
             except WorkerFailure as exc:
+                outcome, reason = exc.code, str(exc)
+                if trace is not None:
+                    trace.mark("decision")
                 last_error = exc
                 self._log(
                     "worker_allocation_failed",
@@ -224,9 +255,23 @@ class WorkerAllocator:
                 self.directory.invalidate(endpoint)
                 if not exc.retryable:
                     raise
+            except asyncio.CancelledError:
+                if trace is not None:
+                    trace.mark("decision")
+                raise
+            except BaseException as exc:
+                outcome, reason = type(exc).__name__, str(exc)
+                if trace is not None:
+                    trace.mark("decision")
+                raise
             finally:
                 if not handoff:
                     attempt.abandon()
+                if trace is not None:
+                    if "decision" not in trace.times:
+                        trace.mark("decision")
+                    trace.mark("handoff" if handoff else "abandon_returned")
+                    trace.emit(logger, "allocation_gateway_attempt", outcome=outcome, reason=reason)
         assert last_error is not None
         raise last_error
 
@@ -245,6 +290,10 @@ class WorkerAllocator:
         audio_format: AudioFormat,
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
+        trace = owner.trace
+        token = current_allocation.set(trace) if trace is not None else None
+        if trace is not None:
+            trace.mark("task_started")
         try:
             owner.call = await self.client.allocate(
                 owner.endpoint, utterance_id, audio_format, rpc_timeout_seconds
@@ -258,12 +307,19 @@ class WorkerAllocator:
                 raise WorkerFailure("INTERNAL", "worker ended before acceptance") from None
             if owner.abandoned or event.utterance_id != utterance_id or event.kind != "accepted":
                 raise WorkerFailure("INTERNAL", "worker returned invalid acceptance")
+            if trace is not None:
+                trace.mark("acceptance_validated")
             return AcceptedUtterance(
                 utterance_id, owner.identity, owner.endpoint, owner.call, events
             )
         except BaseException:
             owner.cancel_call()
             raise
+        finally:
+            if trace is not None:
+                trace.mark("task_exited")
+            if token is not None:
+                current_allocation.reset(token)
 
     # Reclaim a job only at real task exit and observe any abandoned coroutine's error.
     def _done(self, owner: _Attempt, task: asyncio.Task[AcceptedUtterance]) -> None:
@@ -272,6 +328,9 @@ class WorkerAllocator:
             task.exception()
         if owner.abandoned:
             owner.cancel_call()
+            if owner.trace is not None:
+                owner.trace.mark("retired")
+                owner.trace.emit(logger, "allocation_gateway_retired")
             if self.metrics is not None:
                 self.metrics.inc("allocation_attempts", "retired")
             logger.debug(

@@ -9,6 +9,8 @@ import asyncio
 import logging
 from collections.abc import Callable
 
+from asr_contracts.allocation_diagnostics import AllocationTrace
+
 from asr_gateway.application.audio_buffer import AudioSpan
 from asr_gateway.application.audio_forwarding import WorkerAudioBuffer
 from asr_gateway.config import GatewaySettings
@@ -52,6 +54,12 @@ class UtteranceFlow:
         self.buffer.append(initial)
         self.start_sample, self.end_sample = initial.sample_range.start, initial.sample_range.end
         self.started_at = self.last_audio_at = clock()
+        self._allocation_trace = (
+            AllocationTrace(model.utterance_id) if settings.allocation_diagnostics else None
+        )
+        if self._allocation_trace is not None:
+            self._allocation_trace.details["session_id"] = model.session_id
+            self._allocation_trace.mark("utterance_created")
         self.sealed_at: float | None = None
         self.assignment: AcceptedUtterance | None = None
         self.task: asyncio.Task[None] | None = None
@@ -84,6 +92,8 @@ class UtteranceFlow:
     # Set domain state before scheduling allocation; no audio is sent by this synchronous start.
     def start(self) -> None:
         self.model.start_allocating()
+        if self._allocation_trace is not None:
+            self._allocation_trace.mark("flow_scheduled")
         self.task = asyncio.create_task(self._run(), name="gateway-utterance-flow")
         self.task.add_done_callback(self._observe)
 
@@ -113,6 +123,7 @@ class UtteranceFlow:
     def fail(self, error: WorkerFailure) -> None:
         if self.model.state.is_terminal:
             return
+        self._end_allocation_trace(error.code, str(error))
         self._profile("utterance_failed", error_code=error.code)
         if error.code == "CANCELLED":
             self.model.cancel()
@@ -143,6 +154,8 @@ class UtteranceFlow:
     async def _run(self) -> None:
         children: list[asyncio.Task] = []
         try:
+            if self._allocation_trace is not None:
+                self._allocation_trace.mark("flow_started")
             allocation_ns = self.profiler.now()
             self._profile("allocation_started", at_ns=allocation_ns)
             deadline = self.started_at + self.settings.allocation_timeout_ms / 1000
@@ -159,6 +172,10 @@ class UtteranceFlow:
                     + self.settings.allocation_timeout_ms / 1000,
                 )
             self.assignment = assigned
+            if self._allocation_trace is not None:
+                self._allocation_trace.mark("allocator_returned")
+                self._allocation_trace.attempt_id = assigned.attempt_id
+                self._allocation_trace.worker_instance_id = assigned.endpoint.instance_id
             if self.model.state.is_terminal:
                 assigned.call.cancel()
                 return
@@ -167,6 +184,7 @@ class UtteranceFlow:
             if self.clock() >= deadline:
                 raise TimeoutError("allocation deadline exceeded")
             self.model.accept()
+            self._end_allocation_trace("accepted")
             self._accepted_ns = self.profiler.now()
             self._flush_end = self.end_sample
             self._profile(
@@ -242,6 +260,13 @@ class UtteranceFlow:
                 child.cancel()
             await asyncio.gather(*children, return_exceptions=True)
             self._retire()
+
+    # Record the entire budget, including turns that never selected an eligible worker.
+    def _end_allocation_trace(self, outcome: str, reason: str = "") -> None:
+        trace, self._allocation_trace = self._allocation_trace, None
+        if trace is not None:
+            trace.mark("flow_decision")
+            trace.emit(logger, "allocation_gateway_flow", outcome=outcome, reason=reason)
 
     # Packetize already available PCM up to the worker cap, independently of client framing.
     # Charge each packet through the complete write; Finish uses the actual successful write count.

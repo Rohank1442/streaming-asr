@@ -65,6 +65,17 @@ class GatewayConfigTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             GatewaySettings(loop_diagnostics=True, vad_threads=True)
 
+    def test_allocation_diagnostics_is_opt_in(self) -> None:
+        self.assertFalse(GatewaySettings().allocation_diagnostics)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            path.write_text("allocation_diagnostics: true\n", encoding="utf-8")
+            self.assertTrue(load_settings(path).allocation_diagnostics)
+        with patch.dict(os.environ, {"ASR_GATEWAY_ALLOCATION_DIAGNOSTICS": "true"}):
+            self.assertTrue(GatewaySettings().allocation_diagnostics)
+        with self.assertRaises(ValidationError):
+            GatewaySettings(allocation_diagnostics=True, vad_threads=True)
+
     # The packet cap is independent of both ingress and VAD framing, including YAML/env overrides.
     def test_worker_packet_cap_can_be_overridden_independently(self) -> None:
         for cap in (1, 320, 512, 1536, 1600):

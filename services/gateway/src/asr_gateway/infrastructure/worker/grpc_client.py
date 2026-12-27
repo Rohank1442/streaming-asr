@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from time import monotonic
 
 import grpc
+from asr_contracts.allocation_diagnostics import current_allocation
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
 
@@ -97,6 +98,7 @@ class GrpcUtteranceCall:
 
     # Send Allocate before returning the port; this does not claim worker acceptance.
     async def start(self, audio_format: AudioFormat) -> None:
+        trace = current_allocation.get()
         started_ns = self.profiler.now()
         if self.profiler.enabled:
             self.profiler.record(
@@ -106,18 +108,21 @@ class GrpcUtteranceCall:
                 worker_instance_id=self.endpoint.instance_id,
             )
         async with self._writes, rpc_errors(self._call):
-            await self._call.write(
-                pb.RecognizeRequest(
-                    allocate=pb.AllocateUtterance(
-                        utterance_id=self.utterance_id,
-                        audio_format=pb.AudioFormat(
-                            sample_rate_hz=audio_format.sample_rate_hz,
-                            channels=audio_format.channels,
-                            encoding=pb.AUDIO_ENCODING_PCM_S16LE,
-                        ),
-                    )
+            request = pb.RecognizeRequest(
+                allocate=pb.AllocateUtterance(
+                    utterance_id=self.utterance_id,
+                    audio_format=pb.AudioFormat(
+                        sample_rate_hz=audio_format.sample_rate_hz,
+                        channels=audio_format.channels,
+                        encoding=pb.AUDIO_ENCODING_PCM_S16LE,
+                    ),
                 )
             )
+            if trace is not None:
+                trace.mark("request_write_started")
+            await self._call.write(request)
+            if trace is not None:
+                trace.mark("request_write_returned")
         self._acceptance_ns = self.profiler.now()
         if self.profiler.enabled:
             self.profiler.record(
@@ -142,7 +147,9 @@ class GrpcUtteranceCall:
             try:
                 async with rpc_errors(self._call):
                     with self.profiler.loop_diagnostics.measure("GrpcUtteranceCall.audio_request"):
-                        request = pb.RecognizeRequest(audio=pb.AudioChunk(sequence=sequence, pcm=pcm))
+                        request = pb.RecognizeRequest(
+                            audio=pb.AudioChunk(sequence=sequence, pcm=pcm)
+                        )
                     await self._call.write(request)
             finally:
                 if self.metrics is not None:
@@ -191,7 +198,12 @@ class GrpcUtteranceCall:
             async with rpc_errors(self._call):
                 while True:
                     self._check_cancelled()
+                    trace = current_allocation.get() if not self._accepted else None
+                    if trace is not None:
+                        trace.mark("response_read_started")
                     event = await self._call.read()
+                    if trace is not None:
+                        trace.mark("response_read_returned")
                     self._check_cancelled()
                     if event is grpc.aio.EOF:
                         if not self._accepted or not final_seen:
@@ -206,6 +218,8 @@ class GrpcUtteranceCall:
                         self._log("worker_rpc_completed", grpc_status="OK")
                         return
                     kind = event.WhichOneof("payload")
+                    if trace is not None:
+                        trace.details["response_kind"] = kind
                     if event.utterance_id != self.utterance_id or final_seen:
                         raise WorkerFailure("INTERNAL", "worker returned invalid utterance output")
                     if kind == "accepted" and not self._accepted:
@@ -306,9 +320,14 @@ class GrpcWorkerClient:
         if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", utterance_id) is None:
             raise ValueError("utterance ID must contain 1..64 ASCII letters/digits/_/-")
         lease = self.channels.acquire(endpoint)
+        trace = current_allocation.get()
+        if trace is not None:
+            trace.mark("channel_acquired")
         try:
             call = recognition_rpc(lease.channel)(timeout=rpc_timeout_seconds)
             call.add_done_callback(lambda _: lease.release())
+            if trace is not None:
+                trace.mark("rpc_created")
         except BaseException:
             lease.release()
             raise

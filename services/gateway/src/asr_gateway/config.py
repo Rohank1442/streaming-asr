@@ -32,6 +32,7 @@ class GatewaySettings(BaseSettings):
     profiling_max_events: PositiveInt = 10000
     vad_diagnostics: bool = False
     loop_diagnostics: bool = False
+    allocation_diagnostics: bool = False
     sample_rate_hz: Literal[16000] = 16000
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
@@ -104,6 +105,7 @@ class GatewaySettings(BaseSettings):
         if isinstance(value, bool) and info.field_name not in (
             "vad_diagnostics",
             "loop_diagnostics",
+            "allocation_diagnostics",
         ):
             raise ValueError("boolean values are not valid gateway settings")
         return value
