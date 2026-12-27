@@ -49,6 +49,7 @@ class JsonFormatter(logging.Formatter):
             "model_directory",
             "model_files",
             "event",
+            "allocation_diagnostic",
             "utterance_id",
             "utterance_ids",
             "chunk_sequence",
@@ -129,6 +130,7 @@ def main() -> int:
     parser.add_argument("--watchdog-interval-seconds", type=float, default=argparse.SUPPRESS)
     parser.add_argument("--inference-stall-seconds", type=float, default=argparse.SUPPRESS)
     parser.add_argument("--metrics-port", type=int, help="enable loopback HTTP /metrics")
+    parser.add_argument("--allocation-diagnostics", action="store_true")
     parser.add_argument(
         "--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="INFO"
     )

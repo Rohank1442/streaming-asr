@@ -38,6 +38,7 @@ class WorkerSettings:
     inference_stall_seconds: float = 2.0
     metrics_port: int | None = None
     model_profile: str = DEFAULT_WORKER_MODEL_PROFILE
+    allocation_diagnostics: bool = False
 
     # Validate settings as soon as the configuration is created so startup fails clearly for invalid
     # limits, timeout relationships, or addresses.

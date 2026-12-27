@@ -11,10 +11,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
+from asr_contracts.allocation_diagnostics import AllocationTrace
+
 from asr_worker.domain.errors import InferenceFailed
 from asr_worker.inference_executor import InferenceExecutor
 from asr_worker.metrics import WorkerMetrics
-from asr_worker.recognizer import BatchRecognizer, BatchRecognitionStream
+from asr_worker.recognizer import BatchRecognitionStream, BatchRecognizer
 from asr_worker.scheduling.batch_policy import FifoBatchPolicy
 from asr_worker.scheduling.ready_queue import ReadyQueue
 
@@ -31,13 +33,28 @@ class NativeUtterance:
         self._stream: BatchRecognitionStream | None = None
         self.finalizing = False
         self.cleanup_task: asyncio.Task[None] | None = None
+        self.allocation_trace: AllocationTrace | None = None
 
     # Create this utterance's native stream on the executor. Admission waits for this operation
     # before allowing acceptance.
     def open(self, recognizer: BatchRecognizer) -> None:
         if self._stream is not None:
             raise RuntimeError("native stream is already open")
-        self._stream = recognizer.open_stream()
+        trace = self.allocation_trace
+        if trace is not None:
+            trace.mark("native_open_started")
+        outcome = "ok"
+        try:
+            self._stream = recognizer.open_stream()
+        except BaseException as exc:
+            outcome = type(exc).__name__
+            raise
+        finally:
+            if trace is not None:
+                trace.mark("native_open_returned")
+                # The acceptance or cleanup owner emits this snapshot on the event loop.
+                # Avoid synchronous diagnostic logging on the native thread itself.
+                trace.details["native_outcome"] = outcome
         logger.debug(
             "native stream created for this utterance",
             extra={"event": "native_stream_opened", "utterance_id": self.utterance_id},
@@ -115,7 +132,11 @@ class InferenceCoordinator:
             "waiting for executor to create a native stream before acceptance",
             extra={"event": "native_stream_open_requested", "utterance_id": utterance.utterance_id},
         )
-        await self._executor.run(partial(utterance.open, self._recognizer))
+        await self._executor.run(
+            partial(utterance.open, self._recognizer), allocation_trace=utterance.allocation_trace
+        )
+        if utterance.allocation_trace is not None:
+            utterance.allocation_trace.mark("native_open_resumed")
 
     # Process one dequeued PCM chunk and wait until its ready decode work drains, returning the
     # snapshot used for partial emission.

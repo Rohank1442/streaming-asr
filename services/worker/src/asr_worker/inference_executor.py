@@ -11,8 +11,11 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
+from functools import partial
 from types import TracebackType
 from typing import Self, TypeVar
+
+from asr_contracts.allocation_diagnostics import AllocationTrace
 
 Result = TypeVar("Result")
 logger = logging.getLogger(__name__)
@@ -57,12 +60,19 @@ class InferenceExecutor:
 
     # Wait for the exclusive native slot, then submit a prepared operation such as stream opening,
     # audio feeding, or closure.
-    async def run(self, operation: Callable[[], Result]) -> Result:
+    async def run(
+        self, operation: Callable[[], Result], *, allocation_trace: AllocationTrace | None = None
+    ) -> Result:
         logger.debug(
             "requesting exclusive executor slot", extra={"event": "executor_slot_requested"}
         )
+        if allocation_trace is not None:
+            allocation_trace.mark("executor_slot_requested")
+            allocation_trace.details["executor_busy"] = self._slot.locked()
         await self._slot.acquire()
-        return await self._submit(operation)
+        if allocation_trace is not None:
+            allocation_trace.mark("executor_slot_acquired")
+        return await self._submit(operation, allocation_trace=allocation_trace)
 
     # Acquire the slot before selecting work on the event loop. The coordinator uses this to avoid
     # selecting a batch while another native call owns the executor.
@@ -87,10 +97,14 @@ class InferenceExecutor:
 
     # Submit native work with copied log context and shield it from caller cancellation. Its
     # completion callback retains the slot until native execution returns.
-    async def _submit(self, operation: Callable[[], Result]) -> Result:
+    async def _submit(
+        self, operation: Callable[[], Result], *, allocation_trace: AllocationTrace | None = None
+    ) -> Result:
         loop = asyncio.get_running_loop()
         try:
             # Preserve the worker instance context in logs emitted by the native thread.
+            if allocation_trace is not None:
+                allocation_trace.mark("executor_submitted")
             pending = loop.run_in_executor(
                 self._pool, copy_context().run, self._run_native, operation
             )
@@ -100,7 +114,12 @@ class InferenceExecutor:
         self._active_since = loop.time()
 
         # A canceled caller can exit while the native call still owns the slot.
-        pending.add_done_callback(self._release_slot)
+        if allocation_trace is None:
+            pending.add_done_callback(self._release_slot)
+        else:
+            pending.add_done_callback(
+                partial(self._release_slot, allocation_trace=allocation_trace)
+            )
         return await asyncio.shield(pending)
 
     # Execute the supplied callable on the native thread while logging its operation, duration, and
@@ -129,7 +148,11 @@ class InferenceExecutor:
 
     # Clear watchdog timing and release the submission lock only when the native future completes,
     # including after its caller has canceled.
-    def _release_slot(self, pending: asyncio.Future[Result]) -> None:
+    def _release_slot(
+        self, pending: asyncio.Future[Result], *, allocation_trace: AllocationTrace | None = None
+    ) -> None:
+        if allocation_trace is not None:
+            allocation_trace.mark("executor_future_observed")
         self._active_since = None
         self._slot.release()
         if not pending.cancelled():

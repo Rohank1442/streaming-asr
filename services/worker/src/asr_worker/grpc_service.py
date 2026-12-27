@@ -11,8 +11,9 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 
 import grpc
-
+from asr_contracts.allocation_diagnostics import current_allocation
 from asr_contracts.v1 import recognition_pb2 as pb
+
 from asr_worker.domain.errors import (
     AudioLimitExceeded,
     InferenceFailed,
@@ -102,7 +103,13 @@ class RecognitionService:
         async def emit(event: RecognitionEvent) -> None:
             nonlocal utterance_id
             utterance_id = event.utterance_id
-            await context.write(_map_event(event))
+            response = _map_event(event)
+            trace = current_allocation.get() if event.kind is EventKind.ACCEPTED else None
+            if trace is not None:
+                trace.mark("response_write_started")
+            await context.write(response)
+            if trace is not None:
+                trace.mark("response_write_returned")
 
         code = grpc.StatusCode.OK
         logger.debug("Recognize RPC opened", extra={"event": "rpc_started"})
@@ -139,7 +146,8 @@ class RecognitionService:
             await context.abort(code, "recognition failed")
         finally:
             logger.info(
-                "Recognize handler finished with %s", code.name,
+                "Recognize handler finished with %s",
+                code.name,
                 extra={
                     "event": "rpc_finished",
                     "utterance_id": utterance_id,

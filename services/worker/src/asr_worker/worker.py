@@ -9,6 +9,8 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
+from asr_contracts.allocation_diagnostics import current_allocation
+
 from asr_worker.domain.errors import StreamCreationFailed, WorkerFull, WorkerUnavailable
 from asr_worker.domain.lifecycle import WorkerLifecycle, WorkerState
 from asr_worker.inference_coordinator import InferenceCoordinator, NativeUtterance
@@ -59,6 +61,15 @@ class InferenceWorker:
     # ownership only when the application can send acceptance.
     async def allocate(self, utterance_id: str) -> NativeUtterance:
         """Reserve capacity and open native state before handing ownership to the caller."""
+        trace = current_allocation.get()
+        if trace is not None:
+            trace.mark("admission_started")
+            trace.details.update(
+                occupied_slots=self._active,
+                capacity=self._capacity,
+                ready_queue_depth=self._coordinator.ready_queue_depth,
+                active_batch_size=self._coordinator.active_batch_size,
+            )
         try:
             self._lifecycle.require_ready()
         except WorkerUnavailable:
@@ -87,6 +98,9 @@ class InferenceWorker:
             raise WorkerFull("worker has no available recognition slots")
         utterance = NativeUtterance(utterance_id)
         self._active += 1
+        if trace is not None:
+            trace.mark("capacity_reserved")
+            utterance.allocation_trace = trace
         logger.info(
             "worker capacity reserved",
             extra={
@@ -144,6 +158,9 @@ class InferenceWorker:
             )
         finally:
             self._active -= 1
+            if utterance.allocation_trace is not None:
+                utterance.allocation_trace.mark("capacity_released")
+                utterance.allocation_trace.emit(logger, "allocation_worker_released")
             logger.info(
                 "worker capacity released",
                 extra={

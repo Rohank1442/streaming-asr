@@ -12,6 +12,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from asr_contracts.allocation_diagnostics import AllocationTrace, current_allocation
+
 from asr_worker.config import WorkerSettings
 from asr_worker.domain.errors import (
     InferenceFailed,
@@ -112,19 +114,38 @@ class RecognitionApplication:
             if not _UTTERANCE_ID.fullmatch(first.utterance_id):
                 raise InvalidAudio("utterance_id must be 1-64 ASCII letters, digits, _ or -")
             utterance_id = first.utterance_id
-            logger.info(
-                "received AllocateUtterance",
-                extra={"utterance_id": utterance_id, "event": "allocation_received"},
-            )
-            self._validate_format(first)
-            reservation = await self._worker.allocate(utterance_id)
-            state.accept()
-            self._utterances[reservation] = state
-            logger.info(
-                "worker capacity reserved and native stream open; sending UtteranceAccepted",
-                extra={"utterance_id": utterance_id, "event": "utterance_accepted"},
-            )
-            await emit(RecognitionEvent(utterance_id, EventKind.ACCEPTED))
+            trace = AllocationTrace(utterance_id) if self._settings.allocation_diagnostics else None
+            token = current_allocation.set(trace) if trace is not None else None
+            outcome = "accepted"
+            if trace is not None:
+                trace.mark("request_received")
+            try:
+                logger.info(
+                    "received AllocateUtterance",
+                    extra={"utterance_id": utterance_id, "event": "allocation_received"},
+                )
+                self._validate_format(first)
+                reservation = await self._worker.allocate(utterance_id)
+                state.accept()
+                self._utterances[reservation] = state
+                logger.info(
+                    "worker capacity reserved and native stream open; sending UtteranceAccepted",
+                    extra={"utterance_id": utterance_id, "event": "utterance_accepted"},
+                )
+                if trace is not None:
+                    trace.mark("acceptance_emit_started")
+                await emit(RecognitionEvent(utterance_id, EventKind.ACCEPTED))
+                if trace is not None:
+                    trace.mark("acceptance_emit_returned")
+            except BaseException as exc:
+                outcome = type(exc).__name__
+                raise
+            finally:
+                if token is not None:
+                    current_allocation.reset(token)
+                if trace is not None:
+                    trace.mark("allocation_exited")
+                    trace.emit(logger, "allocation_worker", outcome=outcome)
             text = await self._recognize_audio(
                 requests, emit, utterance_id, reservation, state, timing
             )
@@ -319,9 +340,7 @@ class RecognitionApplication:
     # Record chunk sequence and pending bytes at buffer entry and removal so DEBUG logs show audio
     # moving between receiver and consumer.
     @staticmethod
-    def _log_buffer(
-        event: str, utterance_id: str, sequence: int | None, state: Utterance
-    ) -> None:
+    def _log_buffer(event: str, utterance_id: str, sequence: int | None, state: Utterance) -> None:
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "utterance audio buffer changed",
