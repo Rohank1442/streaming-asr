@@ -13,7 +13,6 @@ from threading import Event, get_ident
 
 import grpc
 import httpx
-
 from asr_contracts.v1 import recognition_pb2 as pb
 from asr_contracts.v1.rpc import recognition_rpc, worker_status_rpc
 from asr_worker.bootstrap import make_server
@@ -209,7 +208,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
                 self.application.status,
                 lambda: self.executor.active_since,
             ),
-            httpx.AsyncClient(base_url=f"http://127.0.0.1:{metrics_port}", timeout=1) as client,
+            httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{metrics_port}", timeout=1, trust_env=False
+            ) as client,
         ):
             self.fake.unblock.clear()
             call = await self.open_utterance()

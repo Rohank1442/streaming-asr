@@ -193,6 +193,7 @@ async def run(args: argparse.Namespace) -> bool:
                     metrics_port=metrics_port,
                     etcd_endpoint=live_url,
                     capacity=args.worker_capacity,
+                    allocation_diagnostics=args.allocation_diagnostics,
                 )
                 command = [
                     "asr_worker.main",
@@ -209,6 +210,8 @@ async def run(args: argparse.Namespace) -> bool:
                 ]
                 if live_url:
                     command.extend(["--etcd-endpoint", live_url])
+                if settings.allocation_diagnostics:
+                    command.append("--allocation-diagnostics")
                 child = await Child(f"worker-{index}", logs / f"worker-{index}.log").start(command)
                 children.append(child)
                 metrics = f"http://127.0.0.1:{metrics_port}/metrics"
@@ -239,6 +242,7 @@ async def run(args: argparse.Namespace) -> bool:
                 "log_level": "INFO",
                 "vad_diagnostics": args.vad_diagnostics,
                 "loop_diagnostics": args.loop_diagnostics,
+                "allocation_diagnostics": args.allocation_diagnostics,
             }
             # Opt-in walkthrough tracing reuses bounded instrumentation without changing deadlines.
             if args.trace_flow:
@@ -457,6 +461,11 @@ def main() -> None:
         "--trace-flow",
         action="store_true",
         help="enable bounded gateway event tracing for walkthroughs; not baseline timing",
+    )
+    parser.add_argument(
+        "--allocation-diagnostics",
+        action="store_true",
+        help="capture allocation boundary timestamps in gateway and worker logs",
     )
     args = parser.parse_args()
     if args.worker_capacity < 1:
