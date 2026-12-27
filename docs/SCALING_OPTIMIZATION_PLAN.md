@@ -153,7 +153,45 @@ Counts of worker packets join worker `finish_received.expected_chunk_count` to g
 
 **Comparison matrix:** (20 ingress / 20 egress), (20 / 32), (32 / 32), (32 / adaptive up to 96–100), all in ms. Hold model, worker counts/slots, VAD threads, input/pacing, memory bounds and deadlines constant within each pair. The four-VAD-thread configuration is useful to isolate observed post-VAD pressure; do not change production defaults solely to match the experiment. Test boundaries/odd lengths, pre-roll exactly once, sequence and Finish counts, cancellation/cleanup, partial/final behavior and unchanged audio/WER. Use diagnostic-off serving runs for the acceptance benchmark and short matched diagnostic-on runs for stage attribution. Record packet sizes/rates, audio seconds forwarded per wall second, backlog age/slope, VAD throughput, gRPC duration, worker pending audio, failures and client-visible latency. Advance based on measured improvement without masking backlog or correctness regressions.
 
-### Phase 2 — VAD scheduling optimization (P0)
+### Allocation diagnosis - approved P0 investigation (before further optimization)
+
+Use the diagnostic harness with `--allocation-diagnostics` to enable allocation-only
+records in both gateway and workers. The setting defaults to false; there are no new wire
+messages, changes to selection, admission, retries, deadlines, audio paths or capacity.
+The immediate scope is 32 concurrent clients, 32/32 ms experimental packetization, four
+VAD threads, two 16-slot workers, the same real etcd and source WAV, and 100/200 ms
+acceptance/overall deadlines. Run burst and 60-second soak. First compare all diagnostics
+off against allocation diagnostics alone; also run allocation plus VAD/loop diagnostics
+to compare with the previous instrumented Phase 1B workload. All three use the default
+deadline profile. Benchmark exit code 1 is expected for unsuccessful cohorts; retain logs.
+
+Each allocation-only JSON record has `allocation_diagnostic.times_ns` with timestamps
+captured at the execution boundaries (not at log formatting time):
+
+| Record | Evidence |
+| --- | --- |
+| `allocation_gateway_flow` | Creation, scheduling, coroutine start, decision/handoff, outcome and session ID; includes turns with no eligible worker. |
+| `allocation_gateway_attempt` | Attempt scheduling/start, channel acquisition/RPC creation, request write, response read, validation, task exit, wait resumption, effective allowance, remaining budget and allocation decision. |
+| `allocation_gateway_retired` | Abandoned task retirement and any later timestamps; missing milestones are not zero latency. |
+| `allocation_worker` | Request receipt after mapping, admission/reservation, executor slot request/acquisition/submission, native open start/return, executor future observation and coroutine resumption, acceptance write start/return and outcome. |
+| `allocation_worker_released` | Capacity release and final snapshot of any late native-open completion, including cancelled allocations. |
+
+Join gateway attempts to worker records by unique utterance ID and worker instance ID
+(current allocator never retries the same instance within an utterance); gateway attempt
+ID identifies the local attempt, and flow records join to measured cohort session IDs.
+Use `perf_counter_ns` differences across processes only on the same Windows/Python 3.11
+host. Compare stage P50/P95/P99 with sample counts separately for accepted/failed attempts;
+count missing stages, late acceptance, retries and no-eligible-worker outcomes. The native
+thread captures timestamps without emitting extra synchronous logs there; the worker
+acceptance/cleanup records contain the resulting snapshots. Existing logs and metrics
+remain available. An awaited gRPC write returning is not proof of peer receipt; worker
+write and gateway read may overlap. Request/response path intervals include transport
+and scheduling, not pure network latency. If they dominate, use narrower transport/loop
+investigation before choosing an optimization. Check log truncation and cleanup in
+`diagnostic-summary.json`. Real workload results are pending; no performance claim or
+deadline change follows from instrumentation alone.
+
+### Phase 2 - VAD scheduling optimization (P0)
 
 **Problem:** per-frame executor submission/completion and session resumption overhead. **Design:** gateway-local bounded ready queue, one ordered ready frame per session in a scheduling turn, fair selection, grouped executor jobs and grouped result completion. Dispatch whatever is ready without intentional batching wait initially; cap group size and queue age, keep independent recurrent/context state, one in-flight native operation/session, and retain PCM/permits until native completion. Grouping executor calls is not model-level ONNX batching. Investigate true batching only after correctness/state-isolation validation and evidence of remaining need. Compare with best Phase 1 packetization. Verify ordered results, fairness, cancellation, no use-after-close, native VAD equivalence, throughput near offered paced demand, stable queue age and cleanup.
 
