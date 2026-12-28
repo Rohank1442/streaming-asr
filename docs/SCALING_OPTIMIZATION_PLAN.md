@@ -1,6 +1,6 @@
 # Streaming ASR — scaling optimization plan
 
-**Status:** agreed direction; Phase 1A–1C implemented with unchanged defaults; Phase 1A matched diagnostic comparison completed, sustained-load acceptance not met; Phase 1B/1C matched diagnostic comparison completed; 32/32 ms selected as the next experimental baseline, sustained-load acceptance still unmet. Recorded 2026-12-24 after review of the December 23 native benchmark suite. Each subsequent code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
+**Status (2026-12-28):** Phase 1A-1C implemented with unchanged defaults; 32/32 ms selected as the experimental baseline. Allocation diagnostics implemented and December 27 comparison recorded. The next P0 slice is the two agreed allocation-deadline correctness fixes in [ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md), before grouped VAD dispatch or other optimizations. Sustained 32-client acceptance remains unmet. Each subsequent code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
 
 ## 1. Objective and scope
 
@@ -57,6 +57,7 @@ The current `UtteranceFlow._write` uses `client_chunk_samples` as its outgoing p
 | VAD dispatch | One executor submission per frame | Bounded shared ready queue and grouped executor dispatch |
 | Worker audio packets | Cap tied to client 20 ms chunk | Independent cap; immediate 32 ms candidate, then adaptive coalescing up to 96–100 ms |
 | Worker placement | Local round robin over eligible workers | Load-aware selection using fresh status and local outstanding attempts |
+| Allocation deadlines | Timer result and parent resumption can misclassify acceptance | Fixed shared budget, checked timeout wake-ups and child validation timestamp (next P0 slice) |
 | Worker admission | Configured atomic slots | Measured sustainable capacity with headroom; atomic worker admission remains authoritative |
 | Backpressure | Hard per-session/global limits | Proactive bounded overload management and session fairness |
 | Discovery | All workers in configured prefix | Scoped serving pools with bounded caches/polls |
@@ -188,8 +189,24 @@ remain available. An awaited gRPC write returning is not proof of peer receipt; 
 write and gateway read may overlap. Request/response path intervals include transport
 and scheduling, not pure network latency. If they dominate, use narrower transport/loop
 investigation before choosing an optimization. Check log truncation and cleanup in
-`diagnostic-summary.json`. Real workload results are pending; no performance claim or
-deadline change follows from instrumentation alone.
+`diagnostic-summary.json`.
+
+**December 27 results:** [raw comparison](../outputs/gateway/allocation-diagnosis-20261227-231739/) using the workload above, unchanged capacity and deadlines. A session counts as successful only if its full workload succeeds; successful final utterances include those from partially failed sessions.
+
+| Outcome | A: diagnostics off | B: allocation only | C: allocation + VAD/loop |
+| --- | ---: | ---: | ---: |
+| Burst successful sessions | 32/32 | 32/32 | 20/32 |
+| Soak successful sessions | 2/32 | 9/32 | 1/32 |
+| Soak final utterances | 137/288 | 239/288 | 175/288 |
+| Soak terminal DEADLINE_EXCEEDED utterances | 140 | 49 | 113 |
+| Soak premature timeout decisions with positive remaining budget | Not instrumented | 8 | 15 |
+| Soak native stalls | 0 | 0 | 0 |
+
+The combined diagnostic burst had one additional premature decision (24 total across the instrumented runs). B soak had 49 first-attempt deadline failures, with worker acceptance writes eventually returning in all 49; 35 had both worker write completion and gateway read armed within 50 ms. Native-open P95 was 1.47 ms for successful versus 1.51 ms for deadline-failed attempts. In C soak, 17 deadline-failed validated attempts had task-exit-to-parent-decision P95 153.42 ms. This identifies genuine deadline-decision and scheduling problems, not proof of pure network latency or a guaranteed recovered-session count. All deployments returned to idle and removed registry keys; no native stalls or captured log drops. One run per variant and different admitted workloads prevent precise causal instrumentation-overhead or throughput claims. Worker pending-audio failures remain independently observed with diagnostics disabled.
+
+### Allocation deadline correctness - next P0 implementation slice (2026-12-28)
+
+Owner agreed to fix premature timed-wait expiry and misclassification of timely acceptance before VAD or other optimization. Keep the original 100/200 ms values; use a single high-resolution monotonic budget, recheck the actual attempt deadline after timed wakes, capture validated acceptance in the child, check overall expiry and ownership at handoff, and align the outer flow/watchdog to that same budget. Do not change retry, invalidation, selection, worker capacity or VAD policy in this slice. See [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [detailed implementation plan](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md) for the code boundaries, deterministic race tests and two matched 32-client verification runs. Correctness and workload acceptance are distinct gates; compare results before selecting the next P0 optimization.
 
 ### Phase 2 - VAD scheduling optimization (P0)
 
@@ -216,4 +233,4 @@ deadline change follows from instrumentation alone.
 - Immediate milestone: stable repeatable 32-client burst and sustained workloads, valid audio, no unexpected session/utterance failures, no growing stage backlog, all resource ownership returned to baseline. Silence-only and direct-path comparisons distinguish stages; use varied/staggered workloads and valid utterance durations.
 - Measure throughput/streams per CPU core, audio seconds per wall second, P50/P95/P99 client-observed latency, WER and transcript correctness, stage queue age, CPU/RSS, effective batch sizes, failure/outcome counts and recovery. Keep workload, model/version/hash, hardware, process placement, pacing, diagnostics, registry type, config and cleanup with each result. Measure cost per audio hour if deployment cost data exists.
 - Run unit, async cancellation/ownership, native integration and real-etcd regression checks with the prescribed model paths and endpoint. Profile only where useful; do not treat sampling or diagnostic wall times as exact CPU attribution.
-- Benchmark in focused comparison suites, preserve raw evidence and report failures. Record each approved design change and result before next phase. Phase 1A–1C diagnostic comparisons are recorded; the sustained-load acceptance gate remains unmet. The 32/32 candidate is the next experimental baseline; allocation diagnosis/hardening is recommended before advancing. Subsequent code slices and thresholds remain pending owner review. Do not automatically commit or modify serving code based on documentation alone.
+- Benchmark in focused comparison suites, preserve raw evidence and report failures. Record each approved design change and result before next phase. Phase 1A-1C and allocation diagnosis comparisons are recorded; the sustained-load acceptance gate remains unmet. The 32/32 candidate is the experimental baseline. Implement and verify the two deadline correctness fixes first, then review remaining eligibility/retry, VAD scheduling and worker throughput evidence. Subsequent code slices and thresholds remain pending owner review. Do not automatically commit or modify serving code based on documentation alone.

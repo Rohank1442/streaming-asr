@@ -88,6 +88,8 @@ Use a Python asynchronous gateway and Python inference workers; native ONNX/Sher
 
 The next performance work follows the six-phase [scaling optimization plan](SCALING_OPTIMIZATION_PLAN.md), informed by the December 23 diagnostics. Treat its 32-client stability milestone as the immediate gate; distributed 10k capacity and recovery remain unvalidated. Historical stage descriptions remain unchanged.
 
+The December 27 allocation diagnosis is complete. As of December 28, the next P0 slice is [allocation deadline correctness](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md): premature timer expiry and validated acceptance misclassification. Implement and verify these together before grouped VAD dispatch or further optimization. No new capacity target or runtime-default change is implied.
+
 ## Future work - Advanced reliability
 
 **Problem:** a network/worker failure after audio begins loses in-progress recognition state.
