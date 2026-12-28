@@ -52,7 +52,8 @@ Zipformer is the model architecture; the dated checkpoint supplies its trained w
 - [Gateway implementation walkthrough](docs/GATEWAY_G8.md) | [live end-to-end results](docs/GATEWAY_E2E.md)
 - [Concurrency measurements](docs/GATEWAY_CONCURRENCY_BASELINE.md) | [model optimization analysis](docs/MODEL_OPTIMIZATION_ANALYSIS.md)
 - [Scaling optimization plan and December 23 bottleneck evidence](docs/SCALING_OPTIMIZATION_PLAN.md) — Phase 1A–1C packetization candidates implemented; matched diagnostic results recorded; 32/32 ms experimental baseline, sustained-load acceptance unmet.
-- [P0 allocation deadline correctness](docs/ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md) - two fixes implemented, focused tests passed; complete regression and 32-client validation pending.
+- [P0 allocation deadline correctness](docs/ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md) - two fixes implemented, focused tests passed; matched 32-client comparison recorded, workload gate unmet and full regression unverified.
+- [Current priority: single-client latency measurement](docs/SINGLE_CLIENT_LATENCY_PLAN.md) - baseline, stage attribution and evidence-led optimization; scaling roadmap deferred.
 - [Architecture](docs/ARCHITECTURE.md) | [client/worker streaming contract](docs/STREAMING_CONTRACT.md)
 
 Benchmarks use local CPU hardware and LibriSpeech reference audio. Decode-batch RTF and paced end-to-end RTF are reported separately.

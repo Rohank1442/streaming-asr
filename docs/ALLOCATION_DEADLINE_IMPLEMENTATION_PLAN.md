@@ -1,6 +1,6 @@
 # P0 - Correct worker allocation deadline handling
 
-**Decision date:** 2026-12-28. **Status:** approved and implemented; focused correctness tests passed, complete native regression and matched 32-client benchmark pending. See [implementation evidence](#9-implementation-and-verification-record), [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [optimization roadmap](SCALING_OPTIMIZATION_PLAN.md). The immediate goal is stable 32-client operation.
+**Decision date:** 2026-12-28. **Status:** approved and implemented; focused correctness tests passed, matched 32-client comparison recorded, complete native regression unverified and sustained workload acceptance unmet. See [implementation evidence](#9-implementation-and-verification-record), [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [deferred scaling roadmap](SCALING_OPTIMIZATION_PLAN.md). The current priority is [single-client latency](SINGLE_CLIENT_LATENCY_PLAN.md).
 
 ## 1. Problem statement and measured evidence
 
@@ -343,10 +343,10 @@ real deadline timings.
   These are design precedents, not claims that those projects implement our
   particular ASR stateful handshake or child/parent acceptance semantics.
 
-After the correctness fix is implemented and checked, review the new evidence.
-Remaining worker eligibility/retry amplification, gateway VAD/response-path
-scheduling and worker pending-audio throughput are P0, with separate designs
-and approvals. The broader 32-client stability gate remains unmet until measured.
+The correctness fix and matched comparison are recorded below. Remaining worker
+eligibility/retry amplification, gateway VAD/response-path scheduling and worker
+pending-audio throughput remain P0 in the deferred scaling roadmap, with separate
+designs and approvals. The broader 32-client stability gate remains unmet.
 
 ## 9. Implementation and verification record
 
@@ -383,11 +383,10 @@ and approvals. The broader 32-client stability gate remains unmet until measured
 | Ruff format/lint and changed-module mypy | Passed (7 typed serving/probe modules); full gateway mypy reports an existing unrelated return-type error in `loop_diagnostics.py:80` |
 | Full suite with local isolated real etcd and both native model paths | Interrupted by execution security review: unapproved outbound telemetry to `dc.services.visualstudio.com`; no verified final result |
 | Broader loopback gateway regression | Also interrupted by the same security review; no verified final result |
-| Post-fix 32-client diagnostics-off/allocation-only comparison | Pending owner-run benchmark, section 7 |
+| Post-fix 32-client diagnostics-off/allocation-only comparison | [Owner-run December 28 comparison](../outputs/gateway/allocation-deadline-fix-20261228-232321/): off 23/32 burst, 0/32 soak; allocation-only 4/32 burst, 0/32 soak. 24 early wakes rearmed, zero premature decisions among 80 pending-attempt timeout records, 2 timely validated handoffs succeeded despite late parent resumption. Workload gate unmet; no isolated causal performance claim. |
 
 The test-only timing adjustment is not a performance result or a runtime
-deadline relaxation. The implementation is ready for owner review and the
-controlled benchmark, but complete regression and 32-client acceptance are
-not yet established. Do not bypass the telemetry restriction; investigate and
+deadline relaxation. The controlled comparison is recorded, but complete regression and 32-client acceptance are
+not yet established. Scaling work remains deferred while single-client latency is investigated. Do not bypass the telemetry restriction; investigate and
 obtain authorization before any test run requiring that connection. No further
 optimization has been implemented.

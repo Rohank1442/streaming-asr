@@ -2,6 +2,8 @@
 
 ## Scope and current position
 
+**Active performance milestone (2026-12-28):** [Single-client latency investigation](SINGLE_CLIENT_LATENCY_PLAN.md). Collect uninstrumented latency and separate diagnostic traces before selecting any optimization. The original concurrency milestones remain documented but are deferred; 32-client stability and full regression are not established.
+
 The standalone worker is implemented and its benchmark/exit evidence is recorded in WORKER_BENCHMARK.md; W0-W12 below retain the historical sequence. Gateway G0-G8 and G9 benchmark tooling are implemented. GATEWAY_BENCHMARK.md records native diagnostic measurements and explicit limitations: the broad matrix completed 56/60 sessions, the precision confirmation 12/12, and all cohorts returned to cleanup baseline. The subsequent [live local review](GATEWAY_E2E.md) records the discovery correction, passing live-etcd tests and native workloads. Larger performance experiments remain pending. Follow GATEWAY_IMPLEMENTATION_SPEC.md and the actual worker contract; do not tune defaults from a functional smoke or claim 10k capacity.
 
 The worker target uses Python 3.11, `grpc.aio`, Protobuf, Sherpa-ONNX streaming Zipformer, one shared recognizer per process, one dedicated executor thread owning all native state, and separate native state for each utterance. Its initial scheduling policy is FIFO, at most four ready streams per batch, zero intentional batch wait, and one native batch at a time. Numeric settings are provisional and configurable.

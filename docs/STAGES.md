@@ -12,6 +12,8 @@ The standalone worker has recorded [W12 evidence](WORKER_BENCHMARK.md), and gate
 
 ## Problem statement
 
+**Active performance milestone (2026-12-28):** [Single-client latency investigation](SINGLE_CLIENT_LATENCY_PLAN.md). Collect uninstrumented latency and separate diagnostic traces before selecting any optimization. The original concurrency milestones remain documented but are deferred; 32-client stability and full regression are not established.
+
 Streaming ASR needs to serve long-lived client connections while distributing stateful recognition streams across workers. The system must coordinate speech segmentation, worker capacity, streaming inference and partial results without unbounded queues or confusing session failures with individual utterance failures.
 
 ## Design response

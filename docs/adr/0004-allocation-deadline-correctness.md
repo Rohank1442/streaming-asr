@@ -1,7 +1,7 @@
 # ADR 0004: Allocation deadline correctness before scheduling optimization
 
 - Date: 2026-12-28
-- Status: implemented; focused correctness verified; full regression and matched 32-client performance validation pending
+- Status: implemented; focused correctness verified; matched 32-client comparison recorded, sustained-load acceptance unmet; full regression unverified; scaling follow-on deferred to the single-client latency priority
 - Scope: gateway allocation deadline decisions and ownership handoff
 - Refines the implementation order in [ADR 0003](0003-measurement-led-scaling-optimization.md).
 
