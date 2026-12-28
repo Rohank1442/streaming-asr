@@ -7,6 +7,7 @@ from asr_contracts.allocation_diagnostics import current_allocation
 from asr_gateway.application.worker_allocator import WorkerAllocator
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.infrastructure.worker.channels import WorkerChannelPool
@@ -24,7 +25,11 @@ class AllocationDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(pool.aclose)
         self.client = GrpcWorkerClient(pool)
         self.clock = asyncio.get_running_loop().time
-        settings = GatewaySettings(allocation_diagnostics=enabled)
+        # Real loopback under unittest debug scheduling is not a timing-boundary test.
+        # Exact 100/200 ms boundaries are covered by injected-clock allocator tests.
+        settings = GatewaySettings(
+            allocation_diagnostics=enabled, acceptance_timeout_ms=500, allocation_timeout_ms=2000
+        )
         directory = WorkerDirectory(settings, self.clock, pool.retire)
         endpoint = self.server.endpoint
         directory.apply(DiscoveryView((endpoint,), 1, True))
@@ -35,7 +40,7 @@ class AllocationDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
 
     async def allocate(self):
         return await self.allocator.allocate(
-            "trace-test", AudioFormat(), deadline=self.clock() + 0.2, rpc_timeout_seconds=3
+            "trace-test", AudioFormat(), budget=AllocationBudget.start(2), rpc_timeout_seconds=3
         )
 
     async def test_acceptance_records_real_boundaries_and_keeps_protocol(self) -> None:
@@ -56,6 +61,9 @@ class AllocationDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         gateway = records["allocation_gateway_attempt"]["times_ns"]
         worker = records["allocation_worker"]["times_ns"]
         self.assertEqual(records["allocation_gateway_attempt"]["outcome"], "accepted")
+        policy = records["allocation_gateway_attempt"]
+        self.assertLess(policy["policy_accepted_at"], policy["attempt_deadline"])
+        self.assertLess(policy["policy_decision_at"], policy["overall_deadline"])
         self.assertEqual(records["allocation_worker"]["outcome"], "accepted")
         ordered = [
             gateway["task_scheduled"],
@@ -108,6 +116,8 @@ class AllocationDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         }
         attempt = records["allocation_gateway_attempt"]
         self.assertEqual(attempt["outcome"], "DEADLINE_EXCEEDED")
+        self.assertLessEqual(attempt["attempt_remaining_ms"], 0)
+        self.assertIsNone(attempt["policy_accepted_at"])
         self.assertNotIn("response_read_returned", attempt["times_ns"])
         self.assertIn("native_open_returned", records["allocation_worker_released"]["times_ns"])
         self.assertIn("capacity_released", records["allocation_worker_released"]["times_ns"])

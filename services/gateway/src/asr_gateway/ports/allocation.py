@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
 
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
 from asr_gateway.ports.worker_client import UtteranceCall, WorkerEvent
@@ -30,6 +31,6 @@ class UtteranceAllocator(Protocol):
         utterance_id: str,
         audio_format: AudioFormat,
         *,
-        deadline: float,
+        budget: AllocationBudget,
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance: ...

@@ -21,6 +21,7 @@ from asr_gateway.application.worker_allocator import WorkerAllocator
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.application.worker_monitor import WorkerMonitor
 from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
@@ -66,7 +67,7 @@ class SchedulerIntegrationTests(unittest.IsolatedAsyncioTestCase):
     # Keep successful assignments for deterministic cleanup if an assertion interrupts the test.
     async def allocate(self, identity="turn"):
         accepted = await self.allocator.allocate(
-            identity, AudioFormat(), deadline=self.clock() + 2, rpc_timeout_seconds=5
+            identity, AudioFormat(), budget=AllocationBudget.start(2), rpc_timeout_seconds=5
         )
         self.accepted.append(accepted)
         return accepted
@@ -116,7 +117,10 @@ class SchedulerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             results = await asyncio.gather(
                 self.allocate("gateway-one"),
                 other.allocate(
-                    "gateway-two", AudioFormat(), deadline=self.clock() + 2, rpc_timeout_seconds=5
+                    "gateway-two",
+                    AudioFormat(),
+                    budget=AllocationBudget.start(2),
+                    rpc_timeout_seconds=5,
                 ),
                 return_exceptions=True,
             )

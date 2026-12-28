@@ -8,12 +8,14 @@ one terminal outcome and keep in-flight PCM charged through actual write exit.
 import asyncio
 import logging
 from collections.abc import Callable
+from time import perf_counter
 
 from asr_contracts.allocation_diagnostics import AllocationTrace
 
 from asr_gateway.application.audio_buffer import AudioSpan
 from asr_gateway.application.audio_forwarding import WorkerAudioBuffer
 from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.errors import GatewayOverloaded, WorkerFailure
 from asr_gateway.domain.protocol import SessionError
 from asr_gateway.domain.session import AudioFormat
@@ -37,8 +39,10 @@ class UtteranceFlow:
         terminal: Callable[["UtteranceFlow"], None],
         retired: Callable[["UtteranceFlow"], None],
         fatal: Callable[[BaseException], None],
+        can_handoff: Callable[["UtteranceFlow"], bool],
         *,
         onset_ns: int | None = None,
+        allocation_clock: Callable[[], float] = perf_counter,
     ) -> None:
         self.model, self.settings, self.allocator = model, settings, allocator
         self.profiler = initial.account.budget.profiler
@@ -50,15 +54,20 @@ class UtteranceFlow:
         self._preroll_flushed = self._buffered_flushed = self._partial_seen = False
         self.emit, self.clock = emit, clock
         self._terminal, self._retired, self._fatal = terminal, retired, fatal
+        self._can_handoff = can_handoff
         self.buffer = WorkerAudioBuffer(initial.account, initial.sample_range.start)
         self.buffer.append(initial)
         self.start_sample, self.end_sample = initial.sample_range.start, initial.sample_range.end
         self.started_at = self.last_audio_at = clock()
+        self.allocation_budget = AllocationBudget.start(
+            settings.allocation_timeout_ms / 1000, allocation_clock
+        )
         self._allocation_trace = (
             AllocationTrace(model.utterance_id) if settings.allocation_diagnostics else None
         )
         if self._allocation_trace is not None:
             self._allocation_trace.details["session_id"] = model.session_id
+            self._allocation_trace.details["overall_deadline"] = self.allocation_budget.deadline
             self._allocation_trace.mark("utterance_created")
         self.sealed_at: float | None = None
         self.assignment: AcceptedUtterance | None = None
@@ -158,19 +167,18 @@ class UtteranceFlow:
                 self._allocation_trace.mark("flow_started")
             allocation_ns = self.profiler.now()
             self._profile("allocation_started", at_ns=allocation_ns)
-            deadline = self.started_at + self.settings.allocation_timeout_ms / 1000
-            remaining = deadline - self.clock()
-            if remaining <= 0:
+            if self.allocation_budget.expired():
                 raise TimeoutError("allocation deadline exceeded")
-            async with asyncio.timeout(remaining):
-                assigned = await self.allocator.allocate(
-                    self.model.utterance_id,
-                    AudioFormat(),
-                    deadline=deadline,
-                    rpc_timeout_seconds=self.settings.max_utterance_seconds
-                    + self.settings.finalization_seconds
-                    + self.settings.allocation_timeout_ms / 1000,
-                )
+            # The manager watchdog owns overall expiry, even for a stalled allocator.
+            # Do not install an independent unchecked asyncio timeout on this budget.
+            assigned = await self.allocator.allocate(
+                self.model.utterance_id,
+                AudioFormat(),
+                budget=self.allocation_budget,
+                rpc_timeout_seconds=self.settings.max_utterance_seconds
+                + self.settings.finalization_seconds
+                + self.settings.allocation_timeout_ms / 1000,
+            )
             self.assignment = assigned
             if self._allocation_trace is not None:
                 self._allocation_trace.mark("allocator_returned")
@@ -179,12 +187,15 @@ class UtteranceFlow:
             if self.model.state.is_terminal:
                 assigned.call.cancel()
                 return
+            if not self._can_handoff(self):
+                raise WorkerFailure("CANCELLED", "session no longer owns allocation")
             if assigned.utterance_id != self.model.utterance_id or not assigned.attempt_id:
                 raise WorkerFailure("FAILED_PRECONDITION", "unrelated worker assignment")
-            if self.clock() >= deadline:
+            handoff_at = self.allocation_budget.clock()
+            if handoff_at >= self.allocation_budget.deadline:
                 raise TimeoutError("allocation deadline exceeded")
             self.model.accept()
-            self._end_allocation_trace("accepted")
+            self._end_allocation_trace("accepted", at=handoff_at)
             self._accepted_ns = self.profiler.now()
             self._flush_end = self.end_sample
             self._profile(
@@ -262,9 +273,14 @@ class UtteranceFlow:
             self._retire()
 
     # Record the entire budget, including turns that never selected an eligible worker.
-    def _end_allocation_trace(self, outcome: str, reason: str = "") -> None:
+    def _end_allocation_trace(
+        self, outcome: str, reason: str = "", *, at: float | None = None
+    ) -> None:
         trace, self._allocation_trace = self._allocation_trace, None
         if trace is not None:
+            now = self.allocation_budget.clock() if at is None else at
+            trace.details["policy_decision_at"] = now
+            trace.details["overall_remaining_ms"] = (self.allocation_budget.deadline - now) * 1000
             trace.mark("flow_decision")
             trace.emit(logger, "allocation_gateway_flow", outcome=outcome, reason=reason)
 

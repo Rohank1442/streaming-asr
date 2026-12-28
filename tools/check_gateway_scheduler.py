@@ -16,6 +16,7 @@ from asr_gateway.application.worker_allocator import WorkerAllocator
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.application.worker_monitor import WorkerMonitor
 from asr_gateway.config import GatewaySettings, load_settings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.infrastructure.worker.channels import WorkerChannelPool
 from asr_gateway.infrastructure.worker.etcd_discovery import EtcdDiscovery
@@ -44,7 +45,7 @@ async def check_scheduler(settings: GatewaySettings, count: int, wait_seconds: f
                         placed = await allocator.allocate(
                             f"g7-check-{index}",
                             AudioFormat(),
-                            deadline=clock() + settings.allocation_timeout_ms / 1000,
+                            budget=AllocationBudget.start(settings.allocation_timeout_ms / 1000),
                             rpc_timeout_seconds=wait_seconds,
                         )
                         try:

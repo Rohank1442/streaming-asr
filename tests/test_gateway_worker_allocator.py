@@ -2,10 +2,12 @@
 
 import asyncio
 import unittest
+from unittest.mock import patch
 
 from asr_gateway.application.worker_allocator import WorkerAllocator
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint, WorkerSnapshot, WorkerState
@@ -46,7 +48,10 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
     # Give acceptance a separate small budget from the whole utterance's RPC lifetime.
     async def allocate(self, deadline=1):
         return await self.allocator.allocate(
-            "turn", AudioFormat(), deadline=deadline, rpc_timeout_seconds=62
+            "turn",
+            AudioFormat(),
+            budget=AllocationBudget(deadline, self.clock),
+            rpc_timeout_seconds=62,
         )
 
     # Return only after acceptance, preserving its consumed iterator and local attempt identity.
@@ -115,7 +120,10 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
         first = self.workers[0]
         gate = self.client.open_gates[first] = asyncio.Event()
         self.client.ignore_open_cancel.add(first)
-        accepted = await self.allocate()
+        task = asyncio.create_task(self.allocate())
+        await eventually(lambda: bool(self.client.calls))
+        self.clock.now = 0.1
+        accepted = await task
         self.assertEqual(accepted.endpoint, self.workers[1])
         self.assertEqual(self.allocator.pending_jobs, 1)
         abandoned = self.client.calls[0][1]
@@ -143,8 +151,11 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
         )
         gate = self.client.open_gates[self.workers[0]] = asyncio.Event()
         self.client.ignore_open_cancel.add(self.workers[0])
+        task = asyncio.create_task(self.allocate())
+        await eventually(lambda: bool(self.client.calls))
+        self.clock.now = 0.1
         with self.assertRaises(WorkerFailure) as error:
-            await self.allocate()
+            await task
         self.assertEqual(error.exception.code, "RESOURCE_EXHAUSTED")
         self.assertEqual(self.allocator.pending_jobs, 1)
         gate.set()
@@ -172,6 +183,110 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(accepted.endpoint, self.workers[1])
         self.assertEqual(self.client.calls[0][1].cancel_count, 1)
 
+    # A timer can wake early; it must not cancel, invalidate or create another attempt.
+    async def test_early_timer_wake_waits_for_same_attempt(self) -> None:
+        first = self.workers[0]
+        gate = self.client.open_gates[first] = asyncio.Event()
+        seen = []
+
+        async def wake(tasks, *, timeout):
+            seen.append((tasks, timeout))
+            if len(seen) == 1:
+                await asyncio.sleep(0)
+                self.clock.now = 0.085
+                return set(), set(tasks)
+            self.assertEqual(tasks, seen[0][0])
+            self.assertEqual(len(self.client.calls), 1)
+            self.assertEqual(self.client.calls[0][1].cancel_count, 0)
+            self.clock.now = 0.095
+            gate.set()
+            return await asyncio.wait(tasks)
+
+        with patch("asr_gateway.application.worker_allocator.wait", side_effect=wake):
+            accepted = await self.allocate()
+        self.assertEqual(accepted.endpoint, first)
+        self.assertEqual(len(seen), 2)
+        self.assertAlmostEqual(seen[0][1], 0.1)
+        self.assertGreaterEqual(seen[1][1], 0.015 - 1e-9)
+
+    # Simulate multiple premature timer wakes, with no acceptance before the cutoff.
+    async def test_repeated_early_wakes_do_not_reset_deadline(self) -> None:
+        self.directory.apply(DiscoveryView(self.workers[:1], 11, True))
+        self.client.suppress_acceptance.add(self.workers[0])
+        times = iter((0.085, 0.099, 0.1))
+        seen = []
+
+        async def wake(tasks, *, timeout):
+            seen.append(tasks)
+            await asyncio.sleep(0)
+            self.clock.now = next(times)
+            return set(), set(tasks)
+
+        with patch("asr_gateway.application.worker_allocator.wait", side_effect=wake):
+            with self.assertRaises(WorkerFailure) as error:
+                await self.allocate()
+        self.assertEqual(error.exception.code, "DEADLINE_EXCEEDED")
+        self.assertEqual(len(seen), 3)
+        self.assertTrue(all(tasks == seen[0] for tasks in seen))
+        self.assertEqual(len(self.client.calls), 1)
+        self.assertEqual(self.client.calls[0][1].cancel_count, 1)
+
+    # Validation is timestamped by the child even without optional diagnostics.
+    async def test_timely_validation_survives_parent_resumption_after_attempt_cutoff(self):
+        self.client.after_open = lambda endpoint: setattr(self.clock, "now", 0.08)
+
+        async def wake(tasks, *, timeout):
+            await asyncio.wait(tasks)
+            self.clock.now = 0.145
+            # A timer/completion race can give an empty result despite a completed task.
+            return set(), set(tasks)
+
+        with patch("asr_gateway.application.worker_allocator.wait", side_effect=wake):
+            accepted = await self.allocate()
+        self.assertEqual(accepted.endpoint, self.workers[0])
+        self.assertEqual(len(self.client.calls), 1)
+        self.assertEqual(accepted.call.cancel_count, 0)
+
+    # Timely validation never overrides the hard overall boundary.
+    async def test_timely_validation_rejected_at_or_after_overall_cutoff(self):
+        for parent_time in (0.2, 0.227):
+            with self.subTest(parent_time=parent_time):
+                self.clock.now = 0
+                self.refresh()
+                self.client.after_open = lambda endpoint: setattr(self.clock, "now", 0.08)
+
+                async def wake(tasks, *, timeout):
+                    result = await asyncio.wait(tasks)
+                    self.clock.now = parent_time
+                    return result
+
+                with patch("asr_gateway.application.worker_allocator.wait", side_effect=wake):
+                    with self.assertRaises(WorkerFailure) as error:
+                        await self.allocate()
+                self.assertEqual(error.exception.code, "DEADLINE_EXCEEDED")
+                self.assertEqual(self.client.calls[-1][1].cancel_count, 1)
+
+    async def test_validation_exactly_at_attempt_cutoff_is_late(self) -> None:
+        self.directory.apply(DiscoveryView(self.workers[:1], 11, True))
+        self.client.after_open = lambda endpoint: setattr(self.clock, "now", 0.1)
+        with self.assertRaises(WorkerFailure) as error:
+            await self.allocate()
+        self.assertEqual(error.exception.code, "DEADLINE_EXCEEDED")
+        self.assertEqual(self.client.calls[0][1].cancel_count, 1)
+
+    async def test_attempt_queued_past_cutoff_never_opens_rpc(self) -> None:
+        self.directory.apply(DiscoveryView(self.workers[:1], 11, True))
+
+        async def wake(tasks, *, timeout):
+            self.clock.now = 0.1
+            return await asyncio.wait(tasks)
+
+        with patch("asr_gateway.application.worker_allocator.wait", side_effect=wake):
+            with self.assertRaises(WorkerFailure) as error:
+                await self.allocate()
+        self.assertEqual(error.exception.code, "DEADLINE_EXCEEDED")
+        self.assertEqual(self.client.calls, [])
+
     # Closing between task completion and handoff must not return a newly accepted RPC.
     async def test_shutdown_race_before_handoff(self) -> None:
         self.client.after_open = lambda endpoint: asyncio.create_task(self.allocator.aclose())
@@ -187,6 +302,8 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
         def check_previous(endpoint):
             if endpoint == self.workers[1]:
                 self.assertEqual(self.client.calls[0][1].cancel_count, 1)
+            else:
+                self.clock.now = 0.1
 
         self.client.after_open = check_previous
         accepted = await self.allocate()
@@ -209,8 +326,11 @@ class WorkerAllocatorTests(unittest.IsolatedAsyncioTestCase):
         gate = self.client.open_gates[self.workers[0]] = asyncio.Event()
         self.client.ignore_open_cancel.add(self.workers[0])
         self.directory.apply(DiscoveryView(self.workers[:1], 11, True))
+        task = asyncio.create_task(self.allocate())
+        await eventually(lambda: bool(self.client.calls))
+        self.clock.now = 0.1
         with self.assertRaises(WorkerFailure):
-            await self.allocate()
+            await task
         waiter = asyncio.create_task(self.allocator.aclose())
         await eventually(lambda: self.allocator._closing is not None)
         waiter.cancel()

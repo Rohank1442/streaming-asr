@@ -9,15 +9,17 @@ cannot authorize forwarding. Cleanup tasks remain bounded until they exit.
 import asyncio
 import logging
 import math
+from asyncio import wait
 from dataclasses import dataclass, field
 from functools import partial
-from time import monotonic, perf_counter
+from time import get_clock_info, monotonic, perf_counter
 from uuid import uuid4
 
 from asr_contracts.allocation_diagnostics import AllocationTrace, current_allocation
 
 from asr_gateway.application.worker_directory import WorkerDirectory
 from asr_gateway.config import GatewaySettings
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.errors import WorkerFailure
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
@@ -33,7 +35,11 @@ logger = logging.getLogger(__name__)
 class _Attempt:
     endpoint: WorkerEndpoint
     identity: str
+    budget: AllocationBudget
+    deadline: float
     started_at: float = field(default_factory=perf_counter, init=False)
+    accepted_at: float | None = None
+    early_wakes: int = 0
     call: UtteranceCall | None = None
     task: asyncio.Task[AcceptedUtterance] | None = None
     abandoned: bool = False
@@ -82,7 +88,7 @@ class WorkerAllocator:
         utterance_id: str,
         audio_format: AudioFormat,
         *,
-        deadline: float,
+        budget: AllocationBudget,
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
         started = monotonic()
@@ -92,7 +98,7 @@ class WorkerAllocator:
             return await self._allocate(
                 utterance_id,
                 audio_format,
-                deadline=deadline,
+                budget=budget,
                 rpc_timeout_seconds=rpc_timeout_seconds,
             )
         except (WorkerFailure, asyncio.CancelledError) as exc:
@@ -119,24 +125,21 @@ class WorkerAllocator:
         utterance_id: str,
         audio_format: AudioFormat,
         *,
-        deadline: float,
+        budget: AllocationBudget,
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
-        if (
-            not math.isfinite(deadline)
-            or not math.isfinite(rpc_timeout_seconds)
-            or rpc_timeout_seconds <= 0
-        ):
-            raise ValueError("allocation deadline and whole RPC timeout must be finite")
-        deadline = min(
-            deadline, self.directory.clock() + self.settings.allocation_timeout_ms / 1000
-        )
+        if not math.isfinite(rpc_timeout_seconds) or rpc_timeout_seconds <= 0:
+            raise ValueError("whole RPC timeout must be finite and positive")
+        # Retain the configured maximum for direct callers without extending a flow budget.
+        cutoff = budget.attempt_deadline(self.settings.allocation_timeout_ms / 1000)
+        if cutoff < budget.deadline:
+            budget = AllocationBudget(cutoff, budget.clock)
         tried: set[str] = set()
         last_error: WorkerFailure | None = None
         for index in range(self.settings.max_allocation_retries + 1):
             if self._closing is not None:
                 raise WorkerFailure("UNAVAILABLE", "worker allocator is shutting down")
-            remaining = deadline - self.directory.clock()
+            remaining = budget.remaining()
             if remaining <= 0:
                 raise WorkerFailure(
                     "DEADLINE_EXCEEDED", "worker allocation budget expired", retryable=True
@@ -172,7 +175,12 @@ class WorkerAllocator:
                 raise WorkerFailure(
                     "RESOURCE_EXHAUSTED", "worker allocation job limit reached", retryable=True
                 )
-            attempt = _Attempt(endpoint, uuid4().hex)
+            attempt = _Attempt(
+                endpoint,
+                uuid4().hex,
+                budget,
+                budget.attempt_deadline(self.settings.acceptance_timeout_ms / 1000),
+            )
             trace = attempt.trace
             if self.settings.allocation_diagnostics:
                 trace = attempt.trace = AllocationTrace(
@@ -182,6 +190,9 @@ class WorkerAllocator:
                     attempt_number=index + 1,
                     allocation_remaining_ms=remaining * 1000,
                     allocation_jobs=len(self._jobs),
+                    policy_clock="allocation_monotonic_seconds",
+                    overall_deadline=budget.deadline,
+                    attempt_deadline=attempt.deadline,
                 )
                 trace.mark("task_scheduled")
             self._jobs.add(attempt)
@@ -195,60 +206,62 @@ class WorkerAllocator:
             outcome = "cancelled"
             reason = ""
             try:
-                attempt_deadline = min(
-                    deadline, self.directory.clock() + self.settings.acceptance_timeout_ms / 1000
-                )
-                allowance = max(0, attempt_deadline - self.directory.clock())
+                allowance = max(0, attempt.deadline - budget.clock())
                 if trace is not None:
                     trace.mark("wait_started")
                     trace.details["wait_allowance_ms"] = allowance * 1000
-                done, _ = await asyncio.wait((attempt.task,), timeout=allowance)
+                await self._wait_for_attempt(attempt)
                 if trace is not None:
                     trace.mark("wait_resumed")
-                    trace.details["task_done_at_wait_resume"] = bool(done)
+                    trace.details["task_done_at_wait_resume"] = attempt.task.done()
                     trace.details["remaining_at_wait_resume_ms"] = (
-                        attempt_deadline - self.directory.clock()
+                        attempt.deadline - budget.clock()
                     ) * 1000
-                if not done:
+                if self._closing is not None or attempt.abandoned:
+                    raise WorkerFailure("UNAVAILABLE", "worker allocator is shutting down")
+                if not attempt.task.done():
                     raise WorkerFailure(
                         "DEADLINE_EXCEEDED", "worker acceptance timed out", retryable=True
                     )
                 accepted = attempt.task.result()
-                if self._closing is not None:
-                    raise WorkerFailure("UNAVAILABLE", "worker allocator is shutting down")
-                if self.directory.clock() >= attempt_deadline:
+                if attempt.accepted_at is None or attempt.accepted_at >= attempt.deadline:
                     raise WorkerFailure(
                         "DEADLINE_EXCEEDED",
-                        "worker accepted after acceptance/allocation deadline",
+                        "worker acceptance validated after attempt deadline",
                         retryable=True,
                     )
                 if not self.directory.is_current(endpoint, generation):
                     raise WorkerFailure(
                         "UNAVAILABLE", "worker membership changed during allocation", retryable=True
                     )
+                decision_at = budget.clock()
+                if decision_at >= budget.deadline:
+                    raise WorkerFailure(
+                        "DEADLINE_EXCEEDED", "worker allocation budget expired", retryable=True
+                    )
                 handoff = True
                 outcome = "accepted"
                 if trace is not None:
-                    trace.mark("decision")
+                    self._mark_decision(attempt, trace, at=decision_at)
                 self._log(
                     "worker_allocation_accepted",
                     attempt,
                     utterance_id,
                     index,
-                    deadline - self.directory.clock(),
+                    budget.remaining(),
                 )
                 return accepted
             except WorkerFailure as exc:
                 outcome, reason = exc.code, str(exc)
                 if trace is not None:
-                    trace.mark("decision")
+                    self._mark_decision(attempt, trace)
                 last_error = exc
                 self._log(
                     "worker_allocation_failed",
                     attempt,
                     utterance_id,
                     index,
-                    deadline - self.directory.clock(),
+                    budget.remaining(),
                     error_code=exc.code,
                     reason=str(exc),
                 )
@@ -257,23 +270,53 @@ class WorkerAllocator:
                     raise
             except asyncio.CancelledError:
                 if trace is not None:
-                    trace.mark("decision")
+                    self._mark_decision(attempt, trace)
                 raise
             except BaseException as exc:
                 outcome, reason = type(exc).__name__, str(exc)
                 if trace is not None:
-                    trace.mark("decision")
+                    self._mark_decision(attempt, trace)
                 raise
             finally:
                 if not handoff:
                     attempt.abandon()
                 if trace is not None:
                     if "decision" not in trace.times:
-                        trace.mark("decision")
+                        self._mark_decision(attempt, trace)
                     trace.mark("handoff" if handoff else "abandon_returned")
                     trace.emit(logger, "allocation_gateway_attempt", outcome=outcome, reason=reason)
         assert last_error is not None
         raise last_error
+
+    # An asyncio timer is only a wake-up. Re-arm the same task if the policy clock
+    # still has time. On an early wake, pad the relative timer by one loop-clock
+    # resolution to avoid spinning; task completion can still wake it immediately.
+    async def _wait_for_attempt(self, owner: _Attempt) -> None:
+        task = owner.task
+        assert task is not None
+        while not task.done():
+            remaining = owner.deadline - owner.budget.clock()
+            if remaining <= 0:
+                return
+            delay = remaining
+            if owner.early_wakes:
+                delay += get_clock_info("monotonic").resolution
+            await wait((task,), timeout=delay)
+            if not task.done() and owner.budget.clock() < owner.deadline:
+                owner.early_wakes += 1
+
+    # Record the decision boundary itself, before logging, invalidation or cleanup.
+    @staticmethod
+    def _mark_decision(owner: _Attempt, trace: AllocationTrace, *, at: float | None = None) -> None:
+        now = owner.budget.clock() if at is None else at
+        trace.details.update(
+            policy_accepted_at=owner.accepted_at,
+            early_wakes=owner.early_wakes,
+            policy_decision_at=now,
+            overall_remaining_ms=(owner.budget.deadline - now) * 1000,
+            attempt_remaining_ms=(owner.deadline - now) * 1000,
+        )
+        trace.mark("decision")
 
     # Stop new placements and join cancelled attempt owners before clients/channels close.
     async def aclose(self) -> None:
@@ -295,6 +338,12 @@ class WorkerAllocator:
         if trace is not None:
             trace.mark("task_started")
         try:
+            if owner.abandoned or self._closing is not None:
+                raise WorkerFailure("UNAVAILABLE", "worker allocation owner no longer active")
+            if owner.budget.clock() >= owner.deadline:
+                raise WorkerFailure(
+                    "DEADLINE_EXCEEDED", "worker attempt expired before RPC open", retryable=True
+                )
             owner.call = await self.client.allocate(
                 owner.endpoint, utterance_id, audio_format, rpc_timeout_seconds
             )
@@ -307,6 +356,8 @@ class WorkerAllocator:
                 raise WorkerFailure("INTERNAL", "worker ended before acceptance") from None
             if owner.abandoned or event.utterance_id != utterance_id or event.kind != "accepted":
                 raise WorkerFailure("INTERNAL", "worker returned invalid acceptance")
+            # This policy timestamp is independent of both diagnostics and parent wake time.
+            owner.accepted_at = owner.budget.clock()
             if trace is not None:
                 trace.mark("acceptance_validated")
             return AcceptedUtterance(

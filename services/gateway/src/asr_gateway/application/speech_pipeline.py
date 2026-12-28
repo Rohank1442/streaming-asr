@@ -8,7 +8,7 @@ No production fake, discovery or gRPC adapter is supplied by this module.
 import asyncio
 import logging
 from collections.abc import Callable
-from time import monotonic
+from time import monotonic, perf_counter
 
 from asr_gateway.application.audio_buffer import AudioAccount, AudioBudget
 from asr_gateway.application.audio_pipeline import AudioPipeline
@@ -34,12 +34,22 @@ class SpeechPipeline:
         allocator: UtteranceAllocator,
         emit: EventSink,
         clock: Callable[[], float] = monotonic,
+        *,
+        allocation_clock: Callable[[], float] = perf_counter,
     ) -> None:
         self.audio, self.vad = audio, vad
         self.vad_completed_samples = 0
         self._failure: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._failure.add_done_callback(self._observe_failure)
-        self.manager = UtteranceManager(audio, settings, allocator, emit, self._fatal, clock=clock)
+        self.manager = UtteranceManager(
+            audio,
+            settings,
+            allocator,
+            emit,
+            self._fatal,
+            clock=clock,
+            allocation_clock=allocation_clock,
+        )
         self._wake = asyncio.Event()
         self._ending = self._closing = False
         self._cleanup: asyncio.Task[None] | None = None
@@ -234,9 +244,11 @@ class SpeechPipelineFactory:
         allocator: UtteranceAllocator,
         *,
         clock: Callable[[], float] = monotonic,
+        allocation_clock: Callable[[], float] = perf_counter,
     ) -> None:
         self.settings, self.budget, self.vad, self.allocator = settings, budget, vad, allocator
         self.clock = clock
+        self.allocation_clock = allocation_clock
 
     # Roll back native session and any raw-account ownership if construction is interrupted.
     async def open(self, session: Session, emit: EventSink) -> SpeechPipeline:
@@ -250,7 +262,15 @@ class SpeechPipelineFactory:
                 frame_samples=self.settings.vad_frame_samples,
                 pre_roll_samples=self.settings.pre_roll_ms * self.settings.sample_rate_hz // 1000,
             )
-            return SpeechPipeline(audio, native, self.settings, self.allocator, emit, self.clock)
+            return SpeechPipeline(
+                audio,
+                native,
+                self.settings,
+                self.allocator,
+                emit,
+                self.clock,
+                allocation_clock=self.allocation_clock,
+            )
         except BaseException:
             try:
                 await native.aclose()

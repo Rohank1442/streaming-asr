@@ -7,9 +7,10 @@ or finalize. It owns suppression, bounded terminal IDs and logical outcomes.
 
 import asyncio
 import logging
+from asyncio import timeout
 from collections import OrderedDict
 from collections.abc import Callable
-from time import monotonic
+from time import get_clock_info, monotonic, perf_counter
 from uuid import uuid4
 
 from asr_gateway.application.audio_pipeline import AudioPipeline, VadFrame
@@ -36,11 +37,13 @@ class UtteranceManager:
         fatal: Callable[[BaseException], None],
         *,
         clock: Callable[[], float] = monotonic,
+        allocation_clock: Callable[[], float] = perf_counter,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         self.audio, self.settings, self.allocator = audio, settings, allocator
         self.session_id = audio.account.session_id
         self._sink, self._fatal_hook, self.clock = emit, fatal, clock
+        self.allocation_clock = allocation_clock
         self._id_factory = id_factory or (lambda: uuid4().hex)
         self.detector = SpeechDetector(
             settings.onset_probability,
@@ -153,7 +156,9 @@ class UtteranceManager:
                 self._on_terminal,
                 self._on_retired,
                 self.fatal,
+                self._can_handoff,
                 onset_ns=onset_ns,
+                allocation_clock=self.allocation_clock,
             )
         finally:
             initial.close()
@@ -198,6 +203,10 @@ class UtteranceManager:
             )
         self._remember(flow.model.utterance_id)
         self._changed.set()
+
+    # No assignment may be handed to a closing session or a superseded owner.
+    def _can_handoff(self, flow: UtteranceFlow) -> bool:
+        return not self._closing and self._flows.get(flow.model.utterance_id) is flow
 
     # Remove only the exact owner after all its I/O tasks have actually stopped.
     def _on_retired(self, flow: UtteranceFlow) -> None:
@@ -256,34 +265,35 @@ class UtteranceManager:
                 WorkerFailure("RESOURCE_EXHAUSTED", "session PCM capacity exceeded", retryable=True)
             )
 
-    # Determine each flow's nearest deadline without a fixed polling task per frame.
-    def _deadlines(self, flow: UtteranceFlow) -> list[tuple[float, str]]:
+    # Compare remaining durations, never absolute timestamps from different clocks.
+    def _remaining_deadlines(self, flow: UtteranceFlow) -> list[tuple[float, str]]:
         deadlines = []
+        now = self.clock()
         if flow.model.state is UtteranceState.ALLOCATING:
             deadlines.append(
                 (
-                    flow.started_at + self.settings.allocation_timeout_ms / 1000,
+                    flow.allocation_budget.remaining(),
                     "allocation deadline exceeded",
                 )
             )
         if flow.sealed_at is not None:
             deadlines.append(
                 (
-                    flow.sealed_at + self.settings.finalization_seconds,
+                    flow.sealed_at + self.settings.finalization_seconds - now,
                     "finalization deadline exceeded",
                 )
             )
         else:
             deadlines.append(
                 (
-                    flow.started_at + self.settings.max_utterance_seconds,
+                    flow.started_at + self.settings.max_utterance_seconds - now,
                     "maximum utterance lifetime exceeded",
                 )
             )
             if self.receiving is flow:
                 deadlines.append(
                     (
-                        flow.last_audio_at + self.settings.inactivity_seconds,
+                        flow.last_audio_at + self.settings.inactivity_seconds - now,
                         "audio inactivity deadline exceeded",
                     )
                 )
@@ -291,29 +301,34 @@ class UtteranceManager:
 
     # Injected clocks let tests prove elapsed deadlines without sleep-based timing assertions.
     def check_deadlines(self) -> None:
-        now = self.clock()
         for flow in tuple(self._flows.values()):
             if not flow.model.state.is_terminal:
-                deadline, message = min(self._deadlines(flow))
-                if now >= deadline:
+                remaining, message = min(self._remaining_deadlines(flow))
+                if remaining <= 0:
                     flow.fail(WorkerFailure("DEADLINE_EXCEEDED", message, retryable=True))
 
     # One bounded session watchdog sleeps until a real deadline or a state/activity change.
     async def _watch(self) -> None:
+        rearmed = False
         while self._flows and not self._closing:
             self.check_deadlines()
             times = [
-                deadline
+                remaining
                 for flow in self._flows.values()
                 if not flow.model.state.is_terminal
-                for deadline, _ in self._deadlines(flow)
+                for remaining, _ in self._remaining_deadlines(flow)
             ]
             self._changed.clear()
+            delay = max(0, min(times)) if times else None
+            if delay is not None and rearmed and delay > 0:
+                # An early timer wake is not expiry; avoid sub-resolution timer spinning.
+                delay += get_clock_info("monotonic").resolution
             try:
-                async with asyncio.timeout(max(0, min(times) - self.clock()) if times else None):
+                async with timeout(delay):
                     await self._changed.wait()
+                rearmed = False
             except TimeoutError:
-                pass
+                rearmed = True
 
     # EOF seals the current turn after its real analysis tail; terminal events precede return.
     async def finish(self) -> None:

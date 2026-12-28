@@ -4,9 +4,9 @@ This deliberately has no membership, scheduling or retry policy. Gateway source
 imports only shared contracts; only integration fixtures import worker internals.
 """
 
-import asyncio
 from pathlib import Path
 
+from asr_gateway.domain.allocation_budget import AllocationBudget
 from asr_gateway.domain.session import AudioFormat
 from asr_gateway.domain.worker_snapshot import WorkerEndpoint
 from asr_gateway.ports.allocation import AcceptedUtterance
@@ -79,20 +79,24 @@ class InjectedEndpointAllocator:
         utterance_id: str,
         audio_format: AudioFormat,
         *,
-        deadline: float,
+        budget: AllocationBudget,
         rpc_timeout_seconds: float,
     ) -> AcceptedUtterance:
-        async with asyncio.timeout_at(deadline):
-            call = await self.client.allocate(
-                self.endpoint, utterance_id, audio_format, rpc_timeout_seconds
+        # The manager owns the overall timer; the fake checks the same policy budget.
+        if budget.expired():
+            raise TimeoutError("allocation budget expired")
+        call = await self.client.allocate(
+            self.endpoint, utterance_id, audio_format, rpc_timeout_seconds
+        )
+        try:
+            events = call.events()
+            accepted = await anext(events)
+            assert accepted.kind == "accepted"
+            if budget.expired():
+                raise TimeoutError("allocation budget expired")
+            return AcceptedUtterance(
+                utterance_id, f"test-{utterance_id}", self.endpoint, call, events
             )
-            try:
-                events = call.events()
-                accepted = await anext(events)
-                assert accepted.kind == "accepted"
-                return AcceptedUtterance(
-                    utterance_id, f"test-{utterance_id}", self.endpoint, call, events
-                )
-            except BaseException:
-                call.cancel()
-                raise
+        except BaseException:
+            call.cancel()
+            raise

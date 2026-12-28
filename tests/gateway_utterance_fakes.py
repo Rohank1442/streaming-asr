@@ -95,11 +95,11 @@ class FakeAllocator:
         self.options = []
         self.configure = lambda call: None
 
-    async def allocate(self, utterance_id, audio_format, *, deadline, rpc_timeout_seconds):
+    async def allocate(self, utterance_id, audio_format, *, budget, rpc_timeout_seconds):
         call = FakeCall(utterance_id, auto_complete=self.auto_complete)
         self.configure(call)
         self.calls[utterance_id] = call
-        self.options.append((deadline, rpc_timeout_seconds))
+        self.options.append((budget, rpc_timeout_seconds))
         try:
             try:
                 await self.gate.wait()
