@@ -1,0 +1,48 @@
+{
+  "evidence_kind": "live_etcd",
+  "reports": [
+    {
+      "profile": "default",
+      "exit_code": 0,
+      "report": "outputs\\gateway\\single-client-latency-20261229-000141\\A-baseline-off\\default.json"
+    }
+  ],
+  "limitations": [
+    "idle child termination is not graceful drain evidence"
+  ],
+  "etcd_version": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  },
+  "empty_registry_after_shutdown": [
+    "default"
+  ],
+  "logs": {
+    "default": {
+      "worker-0": {
+        "path": "outputs\\gateway\\single-client-latency-20261229-000141\\A-baseline-off\\default-logs\\worker-0.log",
+        "bytes_written": 198138,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "gateway": {
+        "path": "outputs\\gateway\\single-client-latency-20261229-000141\\A-baseline-off\\default-logs\\gateway.log",
+        "bytes_written": 212443,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "smoke": {
+        "path": "outputs\\gateway\\single-client-latency-20261229-000141\\A-baseline-off\\default-logs\\smoke.log",
+        "bytes_written": 4762,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "benchmark": {
+        "path": "outputs\\gateway\\single-client-latency-20261229-000141\\A-baseline-off\\default-logs\\benchmark.log",
+        "bytes_written": 106270,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      }
+    }
+  }
+}
