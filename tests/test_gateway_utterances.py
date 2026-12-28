@@ -2,6 +2,8 @@
 
 import asyncio
 import unittest
+from contextlib import asynccontextmanager
+from unittest.mock import patch
 
 from asr_gateway.application.audio_buffer import AudioBudget
 from asr_gateway.application.audio_pipeline import AudioPipeline
@@ -22,7 +24,7 @@ class GatewayUtteranceTests(unittest.IsolatedAsyncioTestCase):
         self.manager = None
         self.addAsyncCleanup(self.cleanup)
 
-    def create(self, **settings):
+    def create(self, *, allocation_clock=None, **settings):
         self.manager = UtteranceManager(
             self.audio,
             GatewaySettings(**settings),
@@ -30,6 +32,7 @@ class GatewayUtteranceTests(unittest.IsolatedAsyncioTestCase):
             self.events.append,
             self.fatals.append,
             clock=self.clock,
+            **({"allocation_clock": allocation_clock} if allocation_clock is not None else {}),
         )
         return self.manager
 
@@ -271,6 +274,103 @@ class GatewayUtteranceTests(unittest.IsolatedAsyncioTestCase):
         self.feed(0.9)
         await eventually(lambda: manager.owned_turns == 0)
         call = next(iter(self.allocator.calls.values()))
+        self.assertEqual((call.writes, call.cancel_count), ([], 1))
+        self.assertEqual(
+            [e["code"] for e in self.events if e["type"] == "error"], ["DEADLINE_EXCEEDED"]
+        )
+
+    # Independently injected clocks may have unrelated epochs. An early watchdog
+    # wake must not end an allocation with positive budget on the policy clock.
+    async def test_watchdog_uses_allocation_budget_not_general_clock(self) -> None:
+        allocation_clock = FakeClock()
+        self.clock.now = 10000
+        manager = self.create(allocation_clock=allocation_clock)
+        self.allocator.gate.clear()
+        self.feed(0.9)
+        identity = self.starts()[0]
+        await eventually(lambda: identity in self.allocator.calls)
+        flow = manager._flows[identity]
+        self.assertIs(self.allocator.options[0][0], flow.allocation_budget)
+        allocation_clock.now = 0.199
+        self.clock.now += 0.5
+        manager.check_deadlines()
+        self.assertFalse(flow.model.state.is_terminal)
+        manager._changed.set()
+        await asyncio.sleep(0)
+        self.assertFalse(flow.model.state.is_terminal)
+        allocation_clock.now = 0.2
+        manager._changed.set()
+        await eventually(lambda: manager.owned_turns == 0)
+        call = self.allocator.calls[identity]
+        self.assertEqual((call.writes, call.cancel_count), ([], 1))
+        self.assertEqual(
+            [e["code"] for e in self.events if e["type"] == "error"], ["DEADLINE_EXCEEDED"]
+        )
+
+    # Logical failure occurs at expiry, but a cancellation-resistant owner remains
+    # charged until it really returns and its late RPC is cancelled.
+    async def test_watchdog_expires_cancellation_resistant_allocator(self) -> None:
+        allocation_clock = FakeClock()
+        manager = self.create(allocation_clock=allocation_clock)
+        self.allocator.gate.clear()
+        self.allocator.ignore_cancel = True
+        self.feed(0.9)
+        identity = self.starts()[0]
+        await eventually(lambda: identity in self.allocator.calls)
+        allocation_clock.now = 0.2
+        manager._changed.set()
+        await eventually(lambda: any(e["type"] == "error" for e in self.events))
+        self.assertEqual(manager.owned_turns, 1)
+        manager.check_deadlines()
+        self.allocator.gate.set()
+        await eventually(lambda: manager.owned_turns == 0)
+        call = self.allocator.calls[identity]
+        self.assertEqual((call.writes, call.cancel_count), ([], 1))
+        self.assertEqual(
+            [e["code"] for e in self.events if e["type"] == "error"], ["DEADLINE_EXCEEDED"]
+        )
+
+    # Inject the actual watchdog timer wake itself rather than sleeping for wall time.
+    async def test_watchdog_rearms_an_early_timer_until_actual_expiry(self) -> None:
+        allocation_clock = FakeClock()
+        manager = self.create(allocation_clock=allocation_clock)
+        self.allocator.gate.clear()
+        wakes = []
+
+        @asynccontextmanager
+        async def timer(delay):
+            if len(wakes) < 2:
+                wakes.append(delay)
+                self.assertFalse(any(e["type"] == "error" for e in self.events))
+                allocation_clock.now = 0.185 if len(wakes) == 1 else 0.2
+                raise TimeoutError
+            async with asyncio.timeout(delay):
+                yield
+
+        with patch("asr_gateway.application.utterance_manager.timeout", side_effect=timer):
+            self.feed(0.9)
+            await eventually(lambda: manager.owned_turns == 0)
+        self.assertEqual(len(wakes), 2)
+        self.assertAlmostEqual(wakes[0], 0.2)
+        self.assertGreaterEqual(wakes[1], 0.015 - 1e-9)
+        call = next(iter(self.allocator.calls.values()))
+        self.assertEqual((call.writes, call.cancel_count), ([], 1))
+        self.assertEqual(
+            [e["code"] for e in self.events if e["type"] == "error"], ["DEADLINE_EXCEEDED"]
+        )
+
+    # Even if the watchdog has not resumed yet, flow handoff checks the hard cutoff.
+    async def test_flow_rejects_accepted_assignment_at_overall_deadline(self) -> None:
+        allocation_clock = FakeClock()
+        manager = self.create(allocation_clock=allocation_clock)
+        self.allocator.gate.clear()
+        self.feed(0.9)
+        identity = self.starts()[0]
+        await eventually(lambda: identity in self.allocator.calls)
+        allocation_clock.now = 0.2
+        self.allocator.gate.set()
+        await eventually(lambda: manager.owned_turns == 0)
+        call = self.allocator.calls[identity]
         self.assertEqual((call.writes, call.cancel_count), ([], 1))
         self.assertEqual(
             [e["code"] for e in self.events if e["type"] == "error"], ["DEADLINE_EXCEEDED"]
