@@ -1,6 +1,6 @@
 # P0 - Correct worker allocation deadline handling
 
-**Decision date:** 2026-12-28. **Status:** owner agreed to fix these two issues first; implementation and validation pending. This is an implementation specification, not a report of completed serving changes. See [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [optimization roadmap](SCALING_OPTIMIZATION_PLAN.md). The immediate goal is stable 32-client operation. Review this slice before editing serving code.
+**Decision date:** 2026-12-28. **Status:** approved and implemented; focused correctness tests passed, complete native regression and matched 32-client benchmark pending. See [implementation evidence](#9-implementation-and-verification-record), [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [optimization roadmap](SCALING_OPTIMIZATION_PLAN.md). The immediate goal is stable 32-client operation.
 
 ## 1. Problem statement and measured evidence
 
@@ -347,3 +347,47 @@ After the correctness fix is implemented and checked, review the new evidence.
 Remaining worker eligibility/retry amplification, gateway VAD/response-path
 scheduling and worker pending-audio throughput are P0, with separate designs
 and approvals. The broader 32-client stability gate remains unmet until measured.
+
+## 9. Implementation and verification record
+
+- Implemented the pure immutable `AllocationBudget`, with production
+  `perf_counter` and injected test clocks. The flow constructs the budget before
+  scheduling; the real allocator uses it for attempt cutoffs and checks the
+  validation timestamp recorded by the child. The manager uses the same budget
+  for allocation expiry and compares remaining durations with other deadlines.
+  The flow's independent unchecked allocation timeout was removed; the manager
+  owns overall cancellation, including stalled alternate allocators. The flow
+  independently checks ownership and expiry before activating audio forwarding.
+- A rearmed relative timer is padded by one monotonic clock resolution after an
+  early wake, without changing the hard validation or handoff cutoffs. This
+  bounds timer spinning at the cost of potentially later timeout observation;
+  completed tasks can wake immediately. Unrelated clocks and timeout settings
+  are unchanged. The internal allocator port and scheduler probe/fakes use the
+  budget; no protobuf, worker, VAD or configuration-default changes.
+- The allocation-only trace adds `overall_deadline`, `attempt_deadline`,
+  `policy_accepted_at`, `policy_decision_at`, `attempt_remaining_ms`,
+  `overall_remaining_ms`, and `early_wakes`. These policy times are local
+  monotonic seconds, distinct from the existing observational `times_ns`.
+  The flow trace records its overall cutoff and decision timestamp. For a
+  pending-attempt timeout (`worker acceptance timed out`), expect
+  `attempt_remaining_ms <= 0`; a failed first attempt may legitimately leave
+  positive overall remaining time. Do not classify every DEADLINE_EXCEEDED
+  status (including an independently returned worker error) as an early timer.
+
+| Verification | Result |
+| --- | --- |
+| Final fake-clock allocator and utterance-manager tests | 48 passed in 6.46 s; early timer wake, exact boundaries, delayed parent, retry/ownership, watchdog, cancellation-resistant allocator, late handoff and cleanup |
+| Initial focused allocator/flow/diagnostic/scheduler suite | 59 passed, 2 diagnostic loopback tests timed out (100 ms fixture under unittest debug scheduling) |
+| Focused allocator/manager/diagnostic re-run | 50 passed in 8.58 s after aligning diagnostic loopback **test-only** margins to 500/2,000 ms, as in the existing scheduler integration fixture; the exact 100/200 ms policy remains covered by fake-clock tests and production settings are unchanged |
+| Additional deterministic watchdog early-timer injection | 1 passed in 0.91 s (included in the final 48) |
+| Ruff format/lint and changed-module mypy | Passed (7 typed serving/probe modules); full gateway mypy reports an existing unrelated return-type error in `loop_diagnostics.py:80` |
+| Full suite with local isolated real etcd and both native model paths | Interrupted by execution security review: unapproved outbound telemetry to `dc.services.visualstudio.com`; no verified final result |
+| Broader loopback gateway regression | Also interrupted by the same security review; no verified final result |
+| Post-fix 32-client diagnostics-off/allocation-only comparison | Pending owner-run benchmark, section 7 |
+
+The test-only timing adjustment is not a performance result or a runtime
+deadline relaxation. The implementation is ready for owner review and the
+controlled benchmark, but complete regression and 32-client acceptance are
+not yet established. Do not bypass the telemetry restriction; investigate and
+obtain authorization before any test run requiring that connection. No further
+optimization has been implemented.

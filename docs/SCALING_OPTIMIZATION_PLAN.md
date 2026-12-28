@@ -1,6 +1,6 @@
 # Streaming ASR — scaling optimization plan
 
-**Status (2026-12-28):** Phase 1A-1C implemented with unchanged defaults; 32/32 ms selected as the experimental baseline. Allocation diagnostics implemented and December 27 comparison recorded. The next P0 slice is the two agreed allocation-deadline correctness fixes in [ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md), before grouped VAD dispatch or other optimizations. Sustained 32-client acceptance remains unmet. Each subsequent code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
+**Status (2026-12-28):** Phase 1A-1C implemented with unchanged defaults; 32/32 ms selected as the experimental baseline. Allocation diagnostics implemented and December 27 comparison recorded. The two P0 allocation-deadline correctness fixes are implemented with focused tests passed; complete regression and matched 32-client validation remain pending (see [implementation and verification record](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md#9-implementation-and-verification-record)). Review the results before grouped VAD dispatch or other optimizations. Sustained 32-client acceptance remains unmet. Each subsequent code slice requires separate owner approval. No runtime defaults, wire contracts or model files are changed by this document.
 
 ## 1. Objective and scope
 
@@ -204,9 +204,11 @@ investigation before choosing an optimization. Check log truncation and cleanup 
 
 The combined diagnostic burst had one additional premature decision (24 total across the instrumented runs). B soak had 49 first-attempt deadline failures, with worker acceptance writes eventually returning in all 49; 35 had both worker write completion and gateway read armed within 50 ms. Native-open P95 was 1.47 ms for successful versus 1.51 ms for deadline-failed attempts. In C soak, 17 deadline-failed validated attempts had task-exit-to-parent-decision P95 153.42 ms. This identifies genuine deadline-decision and scheduling problems, not proof of pure network latency or a guaranteed recovered-session count. All deployments returned to idle and removed registry keys; no native stalls or captured log drops. One run per variant and different admitted workloads prevent precise causal instrumentation-overhead or throughput claims. Worker pending-audio failures remain independently observed with diagnostics disabled.
 
-### Allocation deadline correctness - next P0 implementation slice (2026-12-28)
+### Allocation deadline correctness - implemented, verification pending (2026-12-28)
 
 Owner agreed to fix premature timed-wait expiry and misclassification of timely acceptance before VAD or other optimization. Keep the original 100/200 ms values; use a single high-resolution monotonic budget, recheck the actual attempt deadline after timed wakes, capture validated acceptance in the child, check overall expiry and ownership at handoff, and align the outer flow/watchdog to that same budget. Do not change retry, invalidation, selection, worker capacity or VAD policy in this slice. See [ADR 0004](adr/0004-allocation-deadline-correctness.md) and the [detailed implementation plan](ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md) for the code boundaries, deterministic race tests and two matched 32-client verification runs. Correctness and workload acceptance are distinct gates; compare results before selecting the next P0 optimization.
+
+Implementation completed with 48 final fake-clock allocator/manager tests passing and a passing focused diagnostic rerun. Complete regression was blocked by the execution environment's telemetry security review, so the two matched 32-client runs and broader verification remain pending. No throughput improvement is claimed.
 
 ### Phase 2 - VAD scheduling optimization (P0)
 
