@@ -278,6 +278,8 @@ and measurement. Preserve full-input tests to assess any lost speech and WER.
 
 ## Chunk size: an open model-latency constraint
 
+**December 29 follow-up:** The [single-client plan and evidence](SINGLE_CLIENT_LATENCY_PLAN.md#7-native-model-result-and-decision-evidence) now verify the installed June checkpoint's actual ONNX metadata (`decode_chunk_len=32`, `T=45`) and paced model-only behavior: first readiness after 475 ms of PCM, then two empty decodes and first text after 1,125 ms of source PCM. The table below is the historical December 8 assessment. See the new plan for the current experimental 32 ms packetization and latency-first priority; no model or serving defaults have changed as a result of this follow-up.
+
 | Boundary | Baseline size | Meaning |
 |---|---:|---|
 | Network/audio feed | 20 ms | How frequently audio is sent |

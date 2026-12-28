@@ -16,8 +16,8 @@ Measure speech-onset-to-first-nonempty-partial latency (candidate P95 target: 30
 | --- | --- | --- |
 | 1 | Audio forwarding optimization (Phase 1) | Implemented, candidates measured; no further change until latency evidence |
 | 2 | Allocation investigation and deadline correctness (Phase 4) | Implemented; focused verification passed, scaling acceptance not met |
-| 3 | Single-client baseline and timeline attribution | **Current step** |
-| 4 | Select highest-impact latency bottleneck; design, approve, implement and remeasure one change at a time | Pending results |
+| 3 | Single-client baseline and timeline attribution | A/B/C completed on one clip; model-only decode cadence confirmed, exact gateway-worker native timeline still unobserved |
+| 4 | Select highest-impact latency bottleneck; design, approve, implement and remeasure one change at a time | **Current step: discuss model/readiness and input-alignment design; no code approved** |
 | 5 | Validate latency, transcript accuracy, cleanup and regressions | Pending; do not increase concurrency without approval |
 | 6 | Worker eligibility/retry amplification, grouped VAD dispatch, worker throughput, admission/backpressure, distributed serving and external supervision | Deferred scaling work; retain original P0/P1 priorities within that roadmap |
 
@@ -61,8 +61,8 @@ Write-Host "B exit: $LASTEXITCODE"
 
 & .\.venv\Scripts\python.exe tools/run_sherpa_baseline.py `
     --model-dir $model --model-profile zipformer-en-2023-06-26 `
-    --wav $wav --chunk-ms 32 --paced --precision int8-encoder `
-    --json-out "$batch/C-native-32ms.json"
+    --wav $wav --chunk-ms 25 --paced --precision int8-encoder `
+    --json-out "$batch/C-native-25ms.json"
 Write-Host "C exit: $LASTEXITCODE"
 Write-Host "Results saved to: $batch"
 ```
@@ -88,3 +88,50 @@ The existing gateway profiler is off by default. `--trace-flow` enables gateway-
 5. Before choosing any optimization, show measured evidence, a stage timeline with uncertainties, an estimated benefit and tradeoffs (including WER/endpoint behavior). Obtain approval for a narrow change, then repeat the same uninstrumented comparison and applicable correctness tests. Prioritize higher-impact latency contributors, even if that changes the original phase order. Keep bounded buffers, deadlines, exactly-once release, stateful ownership and all protocol safeguards.
 
 **Exit:** reproducible one-client baseline with successful transcripts/cleanup, a defensible prioritized latency hypothesis or explicit instrumentation gap, and owner-approved next design. The 300 ms candidate is an objective to evaluate, not a prerequisite for completing this investigation. No scaling or runtime changes are made by this document.
+
+## 6. December 29 initial measurement results
+
+Evidence: [A baseline](../outputs/gateway/single-client-latency-20261229-000141/A-baseline-off/default.json), [B trace](../outputs/gateway/single-client-latency-20261229-000141/B-gateway-trace/default.json). Both completed successfully and returned to idle; no captured log drops, registry empty after shutdown. The original C attempt at 32 ms was rejected before loading the model because `run_sherpa_baseline.py` requires `1000 % chunk_ms == 0`. The corrected [C native run at 25 ms](../outputs/gateway/single-client-latency-20261229-000141/C-native-25ms.json) completed successfully; it is a model-only reference, not an exact packet-size/input match. A/B need not be repeated. No implementation changed.
+
+| Diagnostics-off measurement (ms) | Direct gRPC (11) | Gateway (11) |
+| --- | ---: | ---: |
+| Annotated speech onset to first partial, median | 805.77 | 707.19 |
+| Same, min–max | 793.66–815.59 | 676.52–722.39 |
+| First PCM to partial, median | 1435.73 | 1337.17 |
+| Finish to final / endpoint to final, median (different triggers) | 49.31 | 50.01 |
+| Last annotated speech end to session complete, median (not final transcript latency) | 1281.09 | 1225.01 |
+| Successful sessions / reference word errors | 11/11; 0/198 | 11/11; 0/198 |
+| Worker batch execution mean (all measured batches) | 23.95 (275) | 24.76 (231) |
+| Worker ready-queue wait mean (reported clock resolution) | 0.00 | 0.07 |
+
+The trace measured 708.38 ms annotated onset to first partial. It contained 4,135 gateway profile events for the measured session (7,850 total, below the 10,000 cap) and no truncation. Its local-clock sequence, relative to first WebSocket audio receive, was:
+
+| Boundary | Elapsed ms |
+| --- | ---: |
+| VAD onset detected (source-program sample end 11,264 = 704 ms; annotated onset 630 ms) | 706.17 |
+| Allocation started | 707.52 |
+| Assignment accepted | 712.96 |
+| First audio forwarding | 713.40 |
+| Buffered flush completed | 718.95 |
+| First partial received from worker | 1337.32 |
+| First partial WebSocket send completed | 1337.96 |
+
+Allocation took 5.44 ms, including native stream open of 0.65 ms measured locally at the worker. Median VAD queue 0.23 ms, execution 0.59 ms, round-trip 1.59 ms; median audio write 0.53 ms; median partial relay 0.29 ms. Frame assembly median 31.47 ms measures elapsed audio collection starting at the earliest received segment, not CPU. The worker had first-partial elapsed 625 ms and mean batch execution 27.52 ms for 21 batches across the whole utterance, not all before the first partial. Before the first partial was received, 12,928 samples (808 ms of PCM, including pre-roll) had completed gateway writes. A write return does not establish native consumption. The approximately 618 ms from completed buffered flush to first partial receipt includes continuing paced audio acquisition, worker processing and transport; it is not a 618 ms decode call. The VAD endpoint source position is 6,944 ms, 544 ms after annotated speech end, consistent with configured 500 ms endpoint silence and frame/decision timing; gateway endpoint-to-final-forwarded was 45.08 ms.
+
+**Priority based on A/B:** model acoustic context/readiness and first-token emission, including the amount of leading audio/pre-roll, are the main latency hypothesis. The direct path is also slow and bypasses gateway VAD/allocation, and the gateway discards leading silence; direct/gateway distributions cannot isolate CPU overhead. Neither gateway scheduling nor worker allocation/queueing is shown to dominate single-client latency. Endpoint silence policy is a separate latency lever for final results. One clip, 11 samples per path, one trace and unavailable worker per-native-call timing limit conclusions. No 32-client scaling task is authorized.
+
+## 7. Native-model result and decision evidence
+
+The successful C run used the same June Zipformer INT8 encoder, CPU, two native threads, greedy search, 25 ms paced input and the annotated 6.625-second source WAV without generated leading/trailing silence. It returned 16 nonempty partial events and the correct final (0 word errors on 18 reference words), first partial in 1,127.4 ms from test start, approximately 747.4 ms from the 380 ms annotated source onset. The native pacer sends the first 25 ms chunk at time zero; source-audio duration fed and wall elapsed therefore differ. No model-load time (3.8046 s) belongs to the warm-stream latency figure.
+
+| Decode opportunity | Source PCM fed (ms) | Approximate decode start (ms) | Result available (ms) | Decode call elapsed (ms) | Output |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 475 | 450.364 | 489.247 | 38.839 | Empty |
+| 2 | 800 | 775.713 | 802.297 | 26.534 | Empty |
+| 3 | 1125 | 1100.582 | 1127.395 | 26.768 | AFTER |
+
+All three decode calls elapsed 92.141 ms in total; first-token result reads elapsed 0.139 ms for the three traced reads combined. Before that first nonempty result, 45 waveform feeds totalled 5.843 ms and 47 readiness checks totalled 0.547 ms (trace records only). Time outside the three decode calls was 1,035.254 ms from test start, inclusive of leading silence, real-time pacing, feed/check/read time and other unmeasured work. Much of the first two decodes' compute is hidden by subsequent audio collection; removing or accelerating them does not make future audio arrive sooner. The first nonempty decode began at approximately 1,100.582 ms from test start, after 1,125 ms of source PCM had been fed. With the same readiness event, the final 26.768 ms call is the most direct compute target, not the full 92.141 ms. This is one controlled native trace, not the gateway worker's exact execution path.
+
+Read-only inspection of the actual `encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx` ModelProto metadata confirms `model_type=zipformer2`, `decode_chunk_len=32`, `T=45`, and `left_context_len=128,64,32,16,32,64`. A 32-feature-frame stride corresponds to roughly 320 ms with 10 ms feature spacing, consistent with 325 ms differences between early readiness events under 25 ms input quantization. This is independent of the 25/32 ms transport/audio-feed interval. First readiness occurred only after 475 ms source PCM had been fed; readiness is not a promise of a nonempty transcript, as demonstrated by the two empty decodes. No model file is modified; changing a packet cap cannot change the exported encoder stride.
+
+**Conclusion and proposed discussion (not implementation approval):** model readiness cadence and when the recognizer emits its first token dominate the observed native run, while the end-to-end gateway median is 707.19 ms and direct median 805.77 ms. With the same audio and current readiness/emission behavior, gateway/worker scheduling or raw compute acceleration alone is unlikely to close the roughly 407 ms gap to the candidate median 300 ms target. This is not proof of a universal minimum for Zipformer or of a 300 ms ceiling on other models. Evaluate (1) speech-relative input alignment/pre-roll without clipping initial speech or changing safety constraints, (2) a compatible shorter-stride streaming model/export with paired latency and accuracy evaluation, and (3) further native compute tuning only if a new trace identifies material cost on the critical path. The model is already using greedy search and INT8 encoder; no model runtime substitution or retraining is approved. A controlled comparison should use multiple annotated clips and report nonempty/accurate partials, final WER, first readiness, first token timing, and CPU/RTF. Do not repeat the A/B/C suite or resume scaling until the next specific design is approved.
