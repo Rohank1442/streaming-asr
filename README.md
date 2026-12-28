@@ -10,19 +10,17 @@ The gateway exposes liveness and readiness endpoints. Workers report readiness a
 
 The worker defaults to `zipformer-en-2023-06-26`, with an INT8 encoder, FP32 decoder/joiner and two native compute threads. `--model-profile zipformer-en-20m` plus its matching `--model-dir` selects the historical checkpoint. Profiles validate matching component files; there is no automatic fallback. The direct baseline retains its historical 20M default for reproducibility.
 
-On 2026-12-14, the current worker completed nine gRPC utterances: three distinct clips repeated three times, real-time-paced in 20 ms chunks, one stream at a time, with no added leading silence. Capacity was one, batch cap four and intentional batch wait zero. A two-second excerpt warmed the worker before measurement. These are direct worker results, without gateway VAD or etcd.
+On 2026-12-29, the full gateway-to-worker path completed 11 sequential sessions with one concurrent client, 32 ms ingress/egress packetization, real etcd and diagnostics disabled. The test repeated one annotated reference recording on an AMD Ryzen 5 5600H CPU laptop with 8 GB RAM; all sessions succeeded. The 32 ms setting is experimental, not the runtime default.
 
-| Metric | Current worker result |
+| Metric | Current end-to-end result |
 |---|---:|
-| First partial p50 / p95, from first audio write | 1.110 / 1.134 s |
-| Corpus WER | 1.30% |
-| Paced end-to-end RTF p50 / p95 | 1.0012 / 1.0057 |
-| Decode-batch elapsed time / audio duration | 0.0666 |
-| Worker CPU, percent of one logical core | 38.3% |
-| Sampled worker peak RSS | 202.7 MiB |
-| Successful / failed utterances | 9 / 0 |
+| First-partial latency from speech onset (P50 / P95) | 707.2 / 720.6 ms |
+| Endpoint-to-final latency (P50 / P95) | 50.0 / 53.0 ms |
+| WER on reference audio | 0% |
+| Paced RTF (P50 / P95) | 1.0000 / 1.0009 |
+| Mean inference batch execution time | 24.76 ms |
 
-Paced RTF includes waiting for source audio, so values near one do not measure spare inference capacity. Decode-batch RTF excludes input feeding, pacing and transport. The current model recognized the opening words in all source clips. The 8 kHz clip was resampled once to 16 kHz. These small local measurements do not establish broad accuracy or sustainable concurrency. See [worker model comparison](docs/WORKER_MODEL_COMPARISON.md) for raw evidence, timing definitions and reproduction commands.
+Paced RTF includes waiting for source audio, so values near one do not measure spare inference capacity. Endpoint-to-final latency starts at the gateway's speech-ended event, after VAD endpoint detection. The percentiles are descriptive of this small repeated-clip test; they do not establish broad accuracy, sustainable concurrency or the 300 ms first-partial target. See [single-client latency measurements](docs/SINGLE_CLIENT_LATENCY_PLAN.md#6-december-29-initial-measurement-results) and [raw benchmark evidence](outputs/gateway/single-client-latency-20261229-000141/A-baseline-off/default.json). The historical 2026-12-14 direct-worker benchmark (three distinct clips repeated three times) recorded 1.30% corpus WER; see [worker model comparison](docs/WORKER_MODEL_COMPARISON.md) for its complete measurements and reproduction commands.
 
 The current model integration passed 343 regression tests with zero skips, including native Silero/Sherpa and real-etcd checks. A separate four-stream native worker check completed 4/4 utterances with 0% WER and returned all inference ownership to idle. These checks establish local integration behavior, not a production capacity target.
 
