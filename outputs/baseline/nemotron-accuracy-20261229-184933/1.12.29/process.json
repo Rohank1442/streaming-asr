@@ -1,0 +1,18 @@
+{
+  "version": "1.12.29",
+  "launcher_pid": 18428,
+  "native_pid": 19196,
+  "exit_code": 0,
+  "stopped": null,
+  "observer_error": null,
+  "minimum_available_physical_bytes": 2269315072,
+  "sampled_native_memory_max": {
+    "working_set_bytes": 817713152,
+    "peak_working_set_bytes": 818724864,
+    "page_fault_count": 516415,
+    "commit_bytes": 1190207488,
+    "peak_commit_bytes": 1191264256
+  },
+  "result_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.12.29\\results.json",
+  "log_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.12.29\\runtime.log"
+}

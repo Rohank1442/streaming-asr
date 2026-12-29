@@ -1,0 +1,686 @@
+{
+  "status": "completed",
+  "runs": [
+    {
+      "version": "1.12.29",
+      "launcher_pid": 18428,
+      "native_pid": 19196,
+      "exit_code": 0,
+      "stopped": null,
+      "observer_error": null,
+      "minimum_available_physical_bytes": 2269315072,
+      "sampled_native_memory_max": {
+        "working_set_bytes": 817713152,
+        "peak_working_set_bytes": 818724864,
+        "page_fault_count": 516415,
+        "commit_bytes": 1190207488,
+        "peak_commit_bytes": 1191264256
+      },
+      "result_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.12.29\\results.json",
+      "log_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.12.29\\runtime.log",
+      "runtime": {
+        "status": "completed",
+        "pid": 19196,
+        "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "platform": "Windows-10-10.0.26300-SP0",
+        "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+        "executable": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Scripts\\python.exe",
+        "packages": {
+          "sherpa-onnx": "1.12.29",
+          "sherpa-onnx-core": "1.12.29",
+          "numpy": "1.26.1"
+        },
+        "model_load_seconds": 2.3812083000000257,
+        "native_onnxruntime": {
+          "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+          "version": "1.23.2"
+        },
+        "memory_after_model_load": {
+          "working_set_bytes": 756170752,
+          "peak_working_set_bytes": 789520384,
+          "page_fault_count": 500212,
+          "commit_bytes": 742952960,
+          "peak_commit_bytes": 775004160
+        },
+        "warmup_completed": true,
+        "memory_last_checkpoint": {
+          "working_set_bytes": 816648192,
+          "peak_working_set_bytes": 818724864,
+          "page_fault_count": 516344,
+          "commit_bytes": 1189130240,
+          "peak_commit_bytes": 1191264256
+        }
+      }
+    },
+    {
+      "version": "1.13.5",
+      "launcher_pid": 17640,
+      "native_pid": 9272,
+      "exit_code": 0,
+      "stopped": null,
+      "observer_error": null,
+      "minimum_available_physical_bytes": 2338021376,
+      "sampled_native_memory_max": {
+        "working_set_bytes": 820752384,
+        "peak_working_set_bytes": 821821440,
+        "page_fault_count": 517292,
+        "commit_bytes": 1192992768,
+        "peak_commit_bytes": 1194106880
+      },
+      "result_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.13.5\\results.json",
+      "log_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\nemotron-accuracy-20261229-184933\\1.13.5\\runtime.log",
+      "runtime": {
+        "status": "completed",
+        "pid": 9272,
+        "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "platform": "Windows-10-10.0.26300-SP0",
+        "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+        "executable": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv-nemotron-diagnostic\\Scripts\\python.exe",
+        "packages": {
+          "sherpa-onnx": "1.13.5",
+          "sherpa-onnx-core": "1.13.5",
+          "numpy": "1.26.1"
+        },
+        "model_load_seconds": 2.660237000000052,
+        "native_onnxruntime": {
+          "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv-nemotron-diagnostic\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+          "version": "1.27.1"
+        },
+        "memory_after_model_load": {
+          "working_set_bytes": 759050240,
+          "peak_working_set_bytes": 786587648,
+          "page_fault_count": 500047,
+          "commit_bytes": 743043072,
+          "peak_commit_bytes": 771002368
+        },
+        "warmup_completed": true,
+        "memory_last_checkpoint": {
+          "working_set_bytes": 819662848,
+          "peak_working_set_bytes": 821821440,
+          "page_fault_count": 517272,
+          "commit_bytes": 1191804928,
+          "peak_commit_bytes": 1194106880
+        }
+      }
+    }
+  ],
+  "results": [
+    {
+      "final_transcript": "Afterly nightfall the yellow lam w lay and there the squalid quar of the broths",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "afterly nightfall the yellow lam w lay and there the squalid quar of the broths",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 9,
+      "reference_words": 18,
+      "wer": 0.5,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 419.1089999999349,
+        "decode_count": 4,
+        "phase": "source_audio"
+      },
+      "decode_count": 44,
+      "decode_mean_ms": 103.98713636364867,
+      "decode_p95_nearest_rank_ms": 108.65100000000893,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 4.590514799999937,
+      "unpaced_rtf": 0.6929078943396132,
+      "peak_scaled_audio": 0.534942626953125,
+      "case": "A",
+      "wav": "0.wav",
+      "settings": {
+        "name": "A",
+        "version": "1.12.29",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "God as a dire conse of the sus punished had given her love child whose plation dishred bosom to connect her parent for ever with the race and desc of mortals and to be finally a blest sou in hea'n",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a dire conse of the sus punished had given her love child whose plation dishred bosom to connect her parent for ever with the race and desc of mortals and to be finally a blest sou in hea'n",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 18,
+      "reference_words": 48,
+      "wer": 0.375,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 636.6816000002018,
+        "decode_count": 6,
+        "phase": "source_audio"
+      },
+      "decode_count": 108,
+      "decode_mean_ms": 113.99082407406577,
+      "decode_p95_nearest_rank_ms": 121.69319999998152,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 12.351585800000066,
+      "unpaced_rtf": 0.7389521866586938,
+      "peak_scaled_audio": 0.423492431640625,
+      "case": "A",
+      "wav": "1.wav",
+      "settings": {
+        "name": "A",
+        "version": "1.12.29",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "Afterly nightfall the ye lamps would light up here and there the squalid quarter the brothels",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "afterly nightfall the ye lamps would light up here and there the squalid quarter the brothels",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 4,
+      "reference_words": 18,
+      "wer": 0.2222222222222222,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 475.5035000000589,
+        "decode_count": 4,
+        "phase": "source_audio"
+      },
+      "decode_count": 44,
+      "decode_mean_ms": 116.05803409090434,
+      "decode_p95_nearest_rank_ms": 119.60290000001805,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 5.12249410000004,
+      "unpaced_rtf": 0.7732066566037796,
+      "peak_scaled_audio": 0.9628967046737671,
+      "case": "C",
+      "wav": "0.wav",
+      "settings": {
+        "name": "C",
+        "version": "1.12.29",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "God as a dire conseence of the sunished had given her love child whose plan dishred bosom to connect her parent for ever with the race and desc of mortals and to be finally a blest sou in hea'n",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a dire conseence of the sunished had given her love child whose plan dishred bosom to connect her parent for ever with the race and desc of mortals and to be finally a blest sou in hea'n",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 19,
+      "reference_words": 48,
+      "wer": 0.3958333333333333,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 709.4672999999148,
+        "decode_count": 6,
+        "phase": "source_audio"
+      },
+      "decode_count": 108,
+      "decode_mean_ms": 116.08102870370321,
+      "decode_p95_nearest_rank_ms": 120.74880000000121,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 12.57468249999988,
+      "unpaced_rtf": 0.7522992820819552,
+      "peak_scaled_audio": 0.762286365032196,
+      "case": "C",
+      "wav": "1.wav",
+      "settings": {
+        "name": "C",
+        "version": "1.12.29",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "After early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 0,
+      "reference_words": 18,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 488.0101999999624,
+        "decode_count": 4,
+        "phase": "source_audio"
+      },
+      "decode_count": 44,
+      "decode_mean_ms": 122.25662045452427,
+      "decode_p95_nearest_rank_ms": 125.88940000000548,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 5.396518999999898,
+      "unpaced_rtf": 0.814568905660362,
+      "peak_scaled_audio": 0.534942626953125,
+      "case": "B",
+      "wav": "0.wav",
+      "settings": {
+        "name": "B",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "God as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 0,
+      "reference_words": 48,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 705.1319000001968,
+        "decode_count": 6,
+        "phase": "source_audio"
+      },
+      "decode_count": 108,
+      "decode_mean_ms": 120.61575185185382,
+      "decode_p95_nearest_rank_ms": 126.28509999990456,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 13.066581900000074,
+      "unpaced_rtf": 0.7817279030810693,
+      "peak_scaled_audio": 0.423492431640625,
+      "case": "B",
+      "wav": "1.wav",
+      "settings": {
+        "name": "B",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "After early nightfall, all the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "after early nightfall all the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 1,
+      "reference_words": 18,
+      "wer": 0.05555555555555555,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 488.9129000000594,
+        "decode_count": 4,
+        "phase": "source_audio"
+      },
+      "decode_count": 44,
+      "decode_mean_ms": 120.04030681818925,
+      "decode_p95_nearest_rank_ms": 124.29189999988921,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 5.297290299999986,
+      "unpaced_rtf": 0.7995909886792432,
+      "peak_scaled_audio": 0.9628967046737671,
+      "case": "D",
+      "wav": "0.wav",
+      "settings": {
+        "name": "D",
+        "version": "1.13.5",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "God as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 0,
+      "reference_words": 48,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 703.1695000000582,
+        "decode_count": 6,
+        "phase": "source_audio"
+      },
+      "decode_count": 108,
+      "decode_mean_ms": 121.1701925925918,
+      "decode_p95_nearest_rank_ms": 126.2810000000627,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 13.127201300000024,
+      "unpaced_rtf": 0.7853545498055653,
+      "peak_scaled_audio": 0.762286365032196,
+      "case": "D",
+      "wav": "1.wav",
+      "settings": {
+        "name": "D",
+        "version": "1.13.5",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "After early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 0,
+      "reference_words": 18,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 484.8262000000432,
+        "decode_count": 4,
+        "phase": "source_audio"
+      },
+      "decode_count": 45,
+      "decode_mean_ms": 121.81467777776965,
+      "decode_p95_nearest_rank_ms": 124.55290000002606,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 5.499197300000105,
+      "unpaced_rtf": 0.830067516981148,
+      "peak_scaled_audio": 0.534942626953125,
+      "case": "E",
+      "wav": "0.wav",
+      "settings": {
+        "name": "E",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 800
+      }
+    },
+    {
+      "final_transcript": "God as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 0,
+      "reference_words": 48,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 738.1304999998974,
+        "decode_count": 6,
+        "phase": "source_audio"
+      },
+      "decode_count": 108,
+      "decode_mean_ms": 120.70671388889414,
+      "decode_p95_nearest_rank_ms": 124.05670000021018,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 13.077514900000097,
+      "unpaced_rtf": 0.7823819862399101,
+      "peak_scaled_audio": 0.423492431640625,
+      "case": "E",
+      "wav": "1.wav",
+      "settings": {
+        "name": "E",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 800
+      }
+    },
+    {
+      "final_transcript": "After early nightfall, all the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+      "normalized_final": "after early nightfall all the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "normalized_reference": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+      "word_edits": 1,
+      "reference_words": 18,
+      "wer": 0.05555555555555555,
+      "first_nonempty_result": {
+        "text": "After",
+        "source_samples_fed": 12000,
+        "source_audio_fed_ms": 750.0,
+        "unpaced_elapsed_ms": 613.5072999998101,
+        "decode_count": 5,
+        "phase": "source_audio"
+      },
+      "decode_count": 45,
+      "decode_mean_ms": 121.46035333337042,
+      "decode_p95_nearest_rank_ms": 124.6960000000854,
+      "source_audio_seconds": 6.625,
+      "unpaced_seconds": 5.482919299999821,
+      "unpaced_rtf": 0.8276104603773315,
+      "peak_scaled_audio": 0.534942626953125,
+      "case": "F",
+      "wav": "0.wav",
+      "settings": {
+        "name": "F",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 160,
+        "trailing_ms": 660
+      }
+    },
+    {
+      "final_transcript": "God as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+      "normalized_final": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "normalized_reference": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonoured bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven",
+      "word_edits": 0,
+      "reference_words": 48,
+      "wer": 0.0,
+      "first_nonempty_result": {
+        "text": "God",
+        "source_samples_fed": 17200,
+        "source_audio_fed_ms": 1075.0,
+        "unpaced_elapsed_ms": 850.9912000001805,
+        "decode_count": 7,
+        "phase": "source_audio"
+      },
+      "decode_count": 109,
+      "decode_mean_ms": 119.54534128441759,
+      "decode_p95_nearest_rank_ms": 123.947600000065,
+      "source_audio_seconds": 16.715,
+      "unpaced_seconds": 13.071012699999983,
+      "unpaced_rtf": 0.7819929823511805,
+      "peak_scaled_audio": 0.423492431640625,
+      "case": "F",
+      "wav": "1.wav",
+      "settings": {
+        "name": "F",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 160,
+        "trailing_ms": 660
+      }
+    }
+  ],
+  "inputs": {
+    "model_dir": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-nemotron-speech-streaming-en-0.6b-160ms-int8-2026-04-25",
+    "model_files": {
+      "tokens.txt": {
+        "name": "tokens.txt",
+        "bytes": 8952,
+        "sha256": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"
+      },
+      "encoder.int8.onnx": {
+        "name": "encoder.int8.onnx",
+        "bytes": 652916849,
+        "sha256": "71111f61b18e1e65e01e369434a5c0434868d2f44892742ae54240600c681209"
+      },
+      "decoder.int8.onnx": {
+        "name": "decoder.int8.onnx",
+        "bytes": 7257753,
+        "sha256": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"
+      },
+      "joiner.int8.onnx": {
+        "name": "joiner.int8.onnx",
+        "bytes": 1735862,
+        "sha256": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"
+      }
+    },
+    "corpus": [
+      {
+        "name": "0.wav",
+        "bytes": 212044,
+        "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"
+      },
+      {
+        "name": "1.wav",
+        "bytes": 534924,
+        "sha256": "5143a6ba93c4b274e2c4ac22deb75c2c48936c853f0519add1de828b6c79cc5a",
+        "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN"
+      }
+    ],
+    "settings": {
+      "sample_rate": 16000,
+      "feature_dim": 128,
+      "feed_interval_ms": 25,
+      "num_threads": 2,
+      "provider": "cpu",
+      "decoding_method": "greedy_search",
+      "enable_endpoint_detection": false,
+      "model_type": "auto-detected (same as original smoke)",
+      "paced": false,
+      "warmup_streams_per_runtime": 1
+    },
+    "cases": [
+      {
+        "name": "A",
+        "version": "1.12.29",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      {
+        "name": "B",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      {
+        "name": "C",
+        "version": "1.12.29",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      {
+        "name": "D",
+        "version": "1.13.5",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      {
+        "name": "E",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 800
+      },
+      {
+        "name": "F",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 160,
+        "trailing_ms": 660
+      }
+    ]
+  },
+  "case_summary": {
+    "A": {
+      "settings": {
+        "name": "A",
+        "version": "1.12.29",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 27,
+      "corpus_wer": 0.4090909090909091
+    },
+    "B": {
+      "settings": {
+        "name": "B",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 0,
+      "corpus_wer": 0.0
+    },
+    "C": {
+      "settings": {
+        "name": "C",
+        "version": "1.12.29",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 23,
+      "corpus_wer": 0.3484848484848485
+    },
+    "D": {
+      "settings": {
+        "name": "D",
+        "version": "1.13.5",
+        "gain": 1.8,
+        "leading_ms": 0,
+        "trailing_ms": 660
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 1,
+      "corpus_wer": 0.015151515151515152
+    },
+    "E": {
+      "settings": {
+        "name": "E",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 0,
+        "trailing_ms": 800
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 0,
+      "corpus_wer": 0.0
+    },
+    "F": {
+      "settings": {
+        "name": "F",
+        "version": "1.13.5",
+        "gain": 1.0,
+        "leading_ms": 160,
+        "trailing_ms": 660
+      },
+      "completed_recordings": 2,
+      "expected_recordings": 2,
+      "reference_words": 66,
+      "word_edits": 1,
+      "corpus_wer": 0.015151515151515152
+    }
+  }
+}
