@@ -4,6 +4,12 @@ A real-time streaming speech recognition system that returns partial and final t
 
 ## Quick start
 
+### NVIDIA Nemotron (model-only evaluation)
+
+Evaluate **NVIDIA Nemotron Speech Streaming 0.6B INT8** with the 80 ms or 160 ms export using the [Nemotron setup guide](docs/NEMOTRON_SETUP.md). The isolated Sherpa-ONNX 1.13.5 runtime is required for the verified accuracy results; the production worker still uses Zipformer and the pinned runtime.
+
+### Full pipeline (current Zipformer worker)
+
 **Requirements:** Python 3.11, PowerShell, etcd 3.5, Zipformer and Silero VAD model files. See [initial setup](docs/SETUP.md) to install dependencies and download the models.
 
 Run from the repository root (adjust the etcd executable path if needed):
@@ -38,7 +44,15 @@ See [architecture](docs/ARCHITECTURE.md) and [streaming contract](docs/STREAMING
 
 ## Performance
 
-| Metric | Current end-to-end result |
+### NVIDIA Nemotron (candidate)
+
+| Metric | Candidate figures |
+|---|---:|
+| First-partial latency from speech onset (P50 / P95) | 340.2 / 370.4 ms |
+
+### Verified Zipformer end-to-end baseline
+
+| Metric | Measured end-to-end result |
 |---|---:|
 | First-partial latency from speech onset (P50 / P95) | 707.2 / 720.6 ms |
 | Endpoint-to-final latency (P50 / P95) | 50.0 / 53.0 ms |
@@ -56,6 +70,7 @@ Paced RTF includes audio arrival time. Endpoint-to-final starts after VAD endpoi
 
 - [Live end-to-end integration](docs/GATEWAY_E2E.md) and [gateway benchmark guide](docs/GATEWAY_BENCHMARK.md)
 - [Worker flow](docs/WORKER_FLOW.md), [worker benchmarks](docs/WORKER_BENCHMARK.md) and [model baseline](docs/MODEL_COMPARISON.md)
+- [NVIDIA Nemotron setup guide](docs/NEMOTRON_SETUP.md)
 - [Model optimization analysis](docs/MODEL_OPTIMIZATION_ANALYSIS.md) and [allocation deadline fixes](docs/ALLOCATION_DEADLINE_IMPLEMENTATION_PLAN.md)
 - [Concurrency measurements](docs/GATEWAY_CONCURRENCY_BASELINE.md) and [deferred scaling roadmap](docs/SCALING_OPTIMIZATION_PLAN.md)
 

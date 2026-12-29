@@ -2,6 +2,8 @@
 
 These steps run the full local path on Windows: etcd -> worker -> gateway -> WAV smoke client. Run commands from the repository root.
 
+For **NVIDIA Nemotron Speech Streaming 0.6B** model-only evaluation, see the separate [Nemotron setup guide](NEMOTRON_SETUP.md). The deployed pipeline below still uses Zipformer; no Nemotron worker integration is implied.
+
 ## Requirements
 
 - Python 3.11
