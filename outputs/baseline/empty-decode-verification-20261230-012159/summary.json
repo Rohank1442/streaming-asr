@@ -1,0 +1,156 @@
+{
+  "A-native": {
+    "empty_decodes_before_first_text": 2,
+    "first_nonempty_decode": {
+      "decode": 3,
+      "audio_fed_ms": 1120.0,
+      "execution_ms": 22.183,
+      "text": "AFTER"
+    },
+    "decode_events": [
+      {
+        "decode": 1,
+        "audio_fed_ms": 480.0,
+        "execution_ms": 43.961,
+        "text": ""
+      },
+      {
+        "decode": 2,
+        "audio_fed_ms": 800.0,
+        "execution_ms": 23.306,
+        "text": ""
+      },
+      {
+        "decode": 3,
+        "audio_fed_ms": 1120.0,
+        "execution_ms": 22.183,
+        "text": "AFTER"
+      },
+      {
+        "decode": 4,
+        "audio_fed_ms": 1440.0,
+        "execution_ms": 21.674,
+        "text": "AFTER EARLY"
+      },
+      {
+        "decode": 5,
+        "audio_fed_ms": 1760.0,
+        "execution_ms": 22.798,
+        "text": "AFTER EARLY"
+      },
+      {
+        "decode": 6,
+        "audio_fed_ms": 2080.0,
+        "execution_ms": 23.655,
+        "text": "AFTER EARLY NIGHTFA"
+      },
+      {
+        "decode": 7,
+        "audio_fed_ms": 2400.0,
+        "execution_ms": 23.699,
+        "text": "AFTER EARLY NIGHTFALL THE"
+      },
+      {
+        "decode": 8,
+        "audio_fed_ms": 2720.0,
+        "execution_ms": 27.76,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LA"
+      },
+      {
+        "decode": 9,
+        "audio_fed_ms": 3040.0,
+        "execution_ms": 25.787,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS"
+      },
+      {
+        "decode": 10,
+        "audio_fed_ms": 3360.0,
+        "execution_ms": 24.55,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT"
+      },
+      {
+        "decode": 11,
+        "audio_fed_ms": 3680.0,
+        "execution_ms": 31.623,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP"
+      },
+      {
+        "decode": 12,
+        "audio_fed_ms": 4000.0,
+        "execution_ms": 38.378,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE"
+      },
+      {
+        "decode": 13,
+        "audio_fed_ms": 4320.0,
+        "execution_ms": 39.798,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"
+      },
+      {
+        "decode": 14,
+        "audio_fed_ms": 4640.0,
+        "execution_ms": 32.697,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"
+      },
+      {
+        "decode": 15,
+        "audio_fed_ms": 4960.0,
+        "execution_ms": 31.293,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUA"
+      },
+      {
+        "decode": 16,
+        "audio_fed_ms": 5280.0,
+        "execution_ms": 31.317,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID"
+      },
+      {
+        "decode": 17,
+        "audio_fed_ms": 5600.0,
+        "execution_ms": 37.403,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER"
+      },
+      {
+        "decode": 18,
+        "audio_fed_ms": 5920.0,
+        "execution_ms": 19.872,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF"
+      },
+      {
+        "decode": 19,
+        "audio_fed_ms": 6240.0,
+        "execution_ms": 20.726,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRO"
+      },
+      {
+        "decode": 20,
+        "audio_fed_ms": 6560.0,
+        "execution_ms": 22.902,
+        "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHEL"
+      }
+    ]
+  },
+  "B-gateway-replay": {
+    "empty_decodes_before_first_text": 1,
+    "first_nonempty_decode": {
+      "decode": 2,
+      "audio_fed_ms": 800.0,
+      "execution_ms": 22.65,
+      "text": "AFTER"
+    },
+    "decode_events": [
+      {
+        "decode": 1,
+        "audio_fed_ms": 480.0,
+        "execution_ms": 21.609,
+        "text": ""
+      },
+      {
+        "decode": 2,
+        "audio_fed_ms": 800.0,
+        "execution_ms": 22.65,
+        "text": "AFTER"
+      }
+    ]
+  }
+}
