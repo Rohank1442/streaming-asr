@@ -1,5 +1,7 @@
 # Configurable direct-model comparisons
 
+**Next evaluation:** [P0 Nemotron model plan](NEMOTRON_EVALUATION_PLAN.md). The profiles and commands below describe the implemented Zipformer baseline. No Nemotron profiles or new runtime dependencies are implemented yet.
+
 The standalone baseline accepts `--model-profile`. This selects matching component
 filenames and a default directory. An explicit `--model-dir` overrides only the
 directory. The default remains `zipformer-en-20m`; selecting another profile never
