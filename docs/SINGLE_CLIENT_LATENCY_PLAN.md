@@ -17,7 +17,7 @@ Measure speech-onset-to-first-nonempty-partial latency (candidate P95 target: 30
 | 1 | Audio forwarding optimization (Phase 1) | Implemented, candidates measured; no further change until latency evidence |
 | 2 | Allocation investigation and deadline correctness (Phase 4) | Implemented; focused verification passed, scaling acceptance not met |
 | 3 | Single-client baseline and timeline attribution | A/B/C completed on one clip; model-only decode cadence confirmed, exact gateway-worker native timeline still unobserved |
-| 4 | Select highest-impact latency bottleneck; design, approve, implement and remeasure one change at a time | **Current P0: [Nemotron standalone evaluation and integration plan](NEMOTRON_EVALUATION_PLAN.md); Step 1 awaiting approval. Defer other latency optimizations.** |
+| 4 | Select highest-impact latency bottleneck; design, approve, implement and remeasure one change at a time | **Current P0: [Nemotron standalone evaluation and integration plan](NEMOTRON_EVALUATION_PLAN.md); Step 1 approved; owner-run compatibility evidence pending. Defer other latency optimizations.** |
 | 5 | Validate latency, transcript accuracy, cleanup and regressions | Pending; do not increase concurrency without approval |
 | 6 | Worker eligibility/retry amplification, grouped VAD dispatch, worker throughput, admission/backpressure, distributed serving and external supervision | Deferred scaling work; retain original P0/P1 priorities within that roadmap |
 
