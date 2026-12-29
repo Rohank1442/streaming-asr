@@ -1,7 +1,7 @@
-"""Compare configurable streaming Zipformer models directly on a WAV.
+"""Compare configured streaming Zipformer and Nemotron models directly on a WAV.
 
-Select FP32 or INT8 for the encoder; the decoder and joiner always stay FP32.
-INT8 encoder is the default; select --precision fp32 for FP32 comparisons.
+Zipformer defaults to INT8 encoder with FP32 decoder/joiner.
+Nemotron uses the verified all-INT8 components with --precision int8.
 Model loading is timed separately from feeding, decoding and finalization.
 """
 
@@ -9,14 +9,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 import wave
 from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
-from asr_worker.model_profiles import MODEL_PROFILES, NUM_THREADS
-from asr_worker.model_profiles import model_files as profile_model_files
+
+if __package__ in (None, ""):
+    # Keep the original `python tools/run_sherpa_baseline.py` invocation working.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.baseline_model_profiles import (  # noqa: E402
+    BASELINE_PROFILES,
+    MODEL_PROFILES,
+    NUM_THREADS,
+    get_profile,
+)
 
 SAMPLE_RATE = 16_000
 CHANNELS = 1
@@ -28,12 +38,12 @@ DEFAULT_MODEL_PROFILE = "zipformer-en-20m"
 DEFAULT_MODEL_DIR = MODEL_ROOT / MODEL_PROFILES[DEFAULT_MODEL_PROFILE].directory
 # Keep the evaluation WAV fixed when changing models so comparisons use the same audio.
 DEFAULT_WAV = DEFAULT_MODEL_DIR / "test_wavs" / "0.wav"
-PRECISIONS = ("fp32", "int8-encoder")
+PRECISIONS = ("fp32", "int8-encoder", "int8")
 
 
 # Resolve the selected component files explicitly; never fall back to another precision.
 def model_files(precision: str, model_profile: str = DEFAULT_MODEL_PROFILE) -> dict[str, str]:
-    return profile_model_files(precision, model_profile)
+    return get_profile(model_profile).resolve(precision)
 
 
 # Load the selected weights with identical CPU and decoding settings for comparison.
@@ -56,7 +66,7 @@ def load_recognizer(
         joiner=str(paths["joiner"]),
         num_threads=NUM_THREADS,
         sample_rate=SAMPLE_RATE,
-        feature_dim=80,
+        feature_dim=get_profile(model_profile).feature_dim,
         enable_endpoint_detection=False,
         decoding_method="greedy_search",
         provider="cpu",
@@ -103,19 +113,51 @@ def run(
     *,
     model_profile: str = DEFAULT_MODEL_PROFILE,
 ) -> dict[str, object]:
+    """Preserve legacy single-utterance invocation and cold model load measurement."""
     if chunk_ms <= 0 or 1000 % chunk_ms:
         raise ValueError("chunk-ms must be a positive divisor of 1000")
-    chunk_frames = SAMPLE_RATE * chunk_ms // 1000
     load_started = time.perf_counter()
     recognizer = load_recognizer(model_dir, precision, model_profile)
     model_load_seconds = time.perf_counter() - load_started
+    return run_stream(
+        recognizer,
+        model_dir,
+        wav_path,
+        chunk_ms,
+        paced,
+        precision,
+        model_profile=model_profile,
+        model_load_seconds=model_load_seconds,
+    )
+
+
+def run_stream(
+    recognizer: sherpa_onnx.OnlineRecognizer,
+    model_dir: Path,
+    wav_path: Path,
+    chunk_ms: int,
+    paced: bool,
+    precision: str,
+    *,
+    model_profile: str,
+    model_load_seconds: float,
+    quiet: bool = False,
+) -> dict[str, object]:
+    """Measure a fresh stream on an already-loaded recognizer; no model reload."""
+    if chunk_ms <= 0 or 1000 % chunk_ms:
+        raise ValueError("chunk-ms must be a positive divisor of 1000")
+    chunk_frames = SAMPLE_RATE * chunk_ms // 1000
 
     with wave.open(str(wav_path), "rb") as audio:
         audio_format = (audio.getnchannels(), audio.getsampwidth(), audio.getframerate())
         if audio_format != (CHANNELS, SAMPLE_WIDTH_BYTES, SAMPLE_RATE):
             raise ValueError("WAV must be mono 16 kHz PCM16")
         duration_seconds = audio.getnframes() / SAMPLE_RATE
+        if duration_seconds <= 0:
+            raise ValueError("WAV must contain audio")
+        stream_started = time.perf_counter()
         stream = recognizer.create_stream()
+        stream_open_seconds = time.perf_counter() - stream_started
         audio_started = time.perf_counter()
         next_chunk_deadline = audio_started
         last_partial = ""
@@ -134,6 +176,11 @@ def run(
             feed_events.append(
                 {
                     "chunk_index": len(feed_events),
+                    "planned_feed_ms": round((next_chunk_deadline - audio_started) * 1000, 3),
+                    "actual_feed_start_ms": round((feed_started - audio_started) * 1000, 3),
+                    "pacing_slip_ms": round(max(0.0, feed_started - next_chunk_deadline) * 1000, 3)
+                    if paced
+                    else None,
                     "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
                     "feed_elapsed_ms": round((time.perf_counter() - feed_started) * 1000, 3),
                     "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
@@ -162,7 +209,9 @@ def run(
                 decoded_text = str(recognizer.get_result(stream)).strip()
                 decode_events.append(
                     {
+                        "phase": "source_audio",
                         "decode_index": len(decode_events),
+                        "decode_start_ms": round((decode_started - audio_started) * 1000, 3),
                         "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
                         "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
                         "decode_elapsed_ms": round(decode_seconds * 1000, 3),
@@ -177,14 +226,15 @@ def run(
             if current_text and current_text != last_partial:
                 elapsed = time.perf_counter() - audio_started
                 partial_events.append({"time_seconds": round(elapsed, 4), "text": current_text})
-                print(f"[{elapsed:7.3f}s] PARTIAL: {current_text}", flush=True)
+                if not quiet:
+                    print(f"[{elapsed:7.3f}s] PARTIAL: {current_text}", flush=True)
                 last_partial = current_text
 
             next_chunk_deadline += sample_count / SAMPLE_RATE
             if paced:
                 time.sleep(max(0.0, next_chunk_deadline - time.perf_counter()))
 
-        decode_started = time.perf_counter()
+        finalization_started = time.perf_counter()
         tail_samples = int(0.66 * SAMPLE_RATE)
         stream.accept_waveform(SAMPLE_RATE, np.zeros(tail_samples, dtype=np.float32))
         stream.input_finished()
@@ -212,6 +262,7 @@ def run(
                 {
                     "phase": "finalization",
                     "decode_index": len(decode_events),
+                    "decode_start_ms": round((decode_started - audio_started) * 1000, 3),
                     "source_audio_fed_ms": round(fed_samples * 1000 / SAMPLE_RATE, 3),
                     "tail_audio_fed_ms": round(tail_samples * 1000 / SAMPLE_RATE, 3),
                     "wall_elapsed_ms": round((time.perf_counter() - audio_started) * 1000, 3),
@@ -225,14 +276,14 @@ def run(
             )
         final_text = str(recognizer.get_result(stream)).strip()
         final_seconds = time.perf_counter() - audio_started
-        finalization_seconds = time.perf_counter() - decode_started
+        finalization_seconds = time.perf_counter() - finalization_started
 
     reference = reference_for(wav_path)
     first_ready = next((event for event in readiness_checks if event["ready"]), None)
     first_decode = decode_events[0] if decode_events else None
     first_text = next((event for event in decode_events if event["text"]), None)
     report: dict[str, object] = {
-        "model": MODEL_PROFILES[model_profile].directory,
+        "model": get_profile(model_profile).directory,
         "model_profile": model_profile,
         "provider": "cpu",
         "num_threads": NUM_THREADS,
@@ -244,6 +295,7 @@ def run(
         "paced": paced,
         "audio_duration_seconds": round(duration_seconds, 4),
         "model_load_seconds": round(model_load_seconds, 4),
+        "stream_open_seconds": round(stream_open_seconds, 6),
         "first_partial_seconds": partial_events[0]["time_seconds"] if partial_events else None,
         "partial_event_count": len(partial_events),
         "finalization_seconds": round(finalization_seconds, 4),
@@ -275,9 +327,10 @@ def run(
         report["reference_transcript"] = reference
         report["word_error_rate"] = round(word_error_rate(reference, final_text) or 0.0, 4)
 
-    print(f"FINAL: {final_text}", flush=True)
-    console_report = {key: value for key, value in report.items() if key != "native_trace"}
-    print("BASELINE: " + json.dumps(console_report, indent=2), flush=True)
+    if not quiet:
+        print(f"FINAL: {final_text}", flush=True)
+        console_report = {key: value for key, value in report.items() if key != "native_trace"}
+        print("BASELINE: " + json.dumps(console_report, indent=2), flush=True)
     return report
 
 
@@ -285,7 +338,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--model-profile",
-        choices=tuple(MODEL_PROFILES),
+        choices=tuple(BASELINE_PROFILES),
         default=DEFAULT_MODEL_PROFILE,
         help="matching model directory and component filenames (default: %(default)s)",
     )
@@ -296,7 +349,7 @@ def main() -> int:
         "--precision",
         choices=PRECISIONS,
         default="int8-encoder",
-        help="encoder precision; decoder and joiner stay FP32 (default: int8-encoder)",
+        help="Zipformer: fp32/int8-encoder; Nemotron: int8 (all components)",
     )
     parser.add_argument(
         "--paced",
@@ -306,7 +359,7 @@ def main() -> int:
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args()
 
-    model_dir = args.model_dir or MODEL_ROOT / MODEL_PROFILES[args.model_profile].directory
+    model_dir = args.model_dir or MODEL_ROOT / get_profile(args.model_profile).directory
     report = run(
         model_dir,
         args.wav,

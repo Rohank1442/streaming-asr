@@ -92,3 +92,24 @@ def test_cli_explicit_directory_override(tmp_path: Path) -> None:
         baseline.main()
     assert run.call_args.args[0] == tmp_path
     assert run.call_args.kwargs["model_profile"] == "zipformer-en-2023-06-26"
+
+
+@pytest.mark.parametrize("stride", (80, 160))
+def test_nemotron_profile_all_int8_and_128_features(tmp_path: Path, stride: int) -> None:
+    profile = f"nemotron-en-0.6b-{stride}ms"
+    files = baseline.model_files("int8", profile)
+    assert files == {
+        "tokens": "tokens.txt",
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "joiner": "joiner.int8.onnx",
+    }
+    assert profile not in baseline.MODEL_PROFILES  # not a production profile
+    with pytest.raises(ValueError, match="unsupported precision"):
+        baseline.model_files("int8-encoder", profile)
+    for name in files.values():
+        (tmp_path / name).write_bytes(b"fixture")
+    with patch.object(baseline.sherpa_onnx.OnlineRecognizer, "from_transducer") as factory:
+        baseline.load_recognizer(tmp_path, "int8", profile)
+    assert factory.call_args.kwargs["feature_dim"] == 128
+    assert factory.call_args.kwargs["num_threads"] == 2
