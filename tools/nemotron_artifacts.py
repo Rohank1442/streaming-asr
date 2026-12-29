@@ -29,12 +29,18 @@ def file_record(path: Path) -> dict[str, str | int]:
 
 
 def stage_archive(archive: Path, stride_ms: int) -> tuple[Path, dict]:
+    """Stage the previously approved Nemotron export."""
+    return stage_model_archive(archive, archive_name(stride_ms), stride_ms, COMPONENTS)
+
+
+def stage_model_archive(
+    archive: Path, name: str, stride_ms: int, components: tuple[str, ...]
+) -> tuple[Path, dict]:
     """Copy only known model components and license/readme into a fresh directory.
 
     Never execute archive contents or extract arbitrary paths. A previous successful
     import may be reused only if its receipt and component hashes still match.
     """
-    name = archive_name(stride_ms)
     if archive.name != name:
         raise ValueError(f"expected exact archive name: {name}")
     root = name.removesuffix(".tar.bz2")
@@ -51,7 +57,7 @@ def stage_archive(archive: Path, stride_ms: int) -> tuple[Path, dict]:
         for key, value in provenance.items():
             if previous.get(key) != value:
                 raise ValueError("existing model directory does not match the archive receipt")
-        if any(file_record(model_dir / n) != previous["files"][n] for n in COMPONENTS):
+        if any(file_record(model_dir / n) != previous["files"][n] for n in components):
             raise ValueError("existing model components differ from verified receipt")
         return model_dir, previous
 
@@ -63,12 +69,12 @@ def stage_archive(archive: Path, stride_ms: int) -> tuple[Path, dict]:
             if len(path.parts) != 2 or path.parts[0] != root:
                 continue
             filename = path.parts[1]
-            if filename not in (*COMPONENTS, "README.md", "LICENSE", "LICENSE.txt"):
+            if filename not in (*components, "README.md", "LICENSE", "LICENSE.txt"):
                 continue
             if not member.isfile() or filename in members or member.size <= 0:
                 raise ValueError(f"invalid or duplicate archive member: {member.name}")
             members[filename] = member
-        if missing := set(COMPONENTS) - members.keys():
+        if missing := set(components) - members.keys():
             raise ValueError(f"missing expected components: {sorted(missing)}")
         total = sum(member.size for member in members.values())
         if total > 4 * 2**30 or shutil.disk_usage(archive.parent).free < total + 2**30:

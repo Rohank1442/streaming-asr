@@ -63,16 +63,23 @@ def supervise_native(
     *,
     log_name: str,
     timeout_seconds: int = TIMEOUT_SECONDS,
+    minimum_available_bytes: int = MIN_AVAILABLE_BYTES,
 ) -> dict[str, Any]:
     """Observe the native process, not its Windows virtualenv redirector.
 
-    Both existing diagnostics use this same handshake and memory policy. The
+    Diagnostics use this same handshake and emergency memory policy. The
     caller owns a fresh output directory; a child cannot load before it announces
-    its PID and the parent acquires a process handle.
+    its PID and the parent acquires a process handle. The admission threshold may
+    be relaxed for an explicit evidence-gathering run, never below the emergency floor.
     """
+    if minimum_available_bytes < LOW_MEMORY_BYTES:
+        raise ValueError("admission threshold cannot be below the emergency memory floor")
     available = available_system_memory_bytes()
-    if available < MIN_AVAILABLE_BYTES:
-        raise ValueError(f"only {available / 2**20:.0f} MiB available; need 2560 MiB")
+    if available < minimum_available_bytes:
+        raise ValueError(
+            f"only {available / 2**20:.0f} MiB available; "
+            f"need {minimum_available_bytes / 2**20:.0f} MiB"
+        )
     peak: dict[str, int] = {}
     minimum_available = available
     stopped: str | None = None
@@ -122,6 +129,9 @@ def supervise_native(
         "exit_code": child.returncode,
         "stopped": stopped,
         "observer_error": error,
+        "initial_available_physical_bytes": available,
+        "admission_minimum_available_bytes": minimum_available_bytes,
+        "emergency_minimum_available_bytes": LOW_MEMORY_BYTES,
         "minimum_available_physical_bytes": minimum_available,
         "sampled_native_memory_max": peak,
         "memory_note": "page fault count includes soft faults, not a disk paging measurement",

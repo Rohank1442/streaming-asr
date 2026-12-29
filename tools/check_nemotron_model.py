@@ -116,7 +116,12 @@ def _normalize(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)?", text.casefold()))
 
 
-def smoke(model_dir: Path, feature_dim: int) -> dict[str, Any]:
+def smoke(
+    model_dir: Path,
+    feature_dim: int,
+    *,
+    components: tuple[str, ...] = COMPONENTS,
+) -> dict[str, Any]:
     # Import native packages only inside the isolated process, after preflight.
     import numpy as np
     import sherpa_onnx
@@ -124,10 +129,10 @@ def smoke(model_dir: Path, feature_dim: int) -> dict[str, Any]:
     print("Loading candidate with selected runtime", flush=True)
     started = time.perf_counter()
     recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
-        tokens=str(model_dir / COMPONENTS[0]),
-        encoder=str(model_dir / COMPONENTS[1]),
-        decoder=str(model_dir / COMPONENTS[2]),
-        joiner=str(model_dir / COMPONENTS[3]),
+        tokens=str(model_dir / components[0]),
+        encoder=str(model_dir / components[1]),
+        decoder=str(model_dir / components[2]),
+        joiner=str(model_dir / components[3]),
         sample_rate=SAMPLE_RATE,
         feature_dim=feature_dim,
         num_threads=2,
@@ -143,11 +148,19 @@ def smoke(model_dir: Path, feature_dim: int) -> dict[str, Any]:
     decode_ms: list[float] = []
     fed_samples = 0
     first_partial: dict[str, Any] | None = None
+    first_ready: dict[str, Any] | None = None
+    empty_before_first_text = 0
     stream_started = time.perf_counter()
 
     def drain(finalizing: bool) -> None:
-        nonlocal decode_count, first_partial
+        nonlocal decode_count, first_partial, first_ready, empty_before_first_text
         while recognizer.is_ready(stream):
+            if first_ready is None:
+                first_ready = {
+                    "source_audio_fed_ms": fed_samples * 1000 / SAMPLE_RATE,
+                    "unpaced_elapsed_ms": (time.perf_counter() - stream_started) * 1000,
+                    "finalization": finalizing,
+                }
             if decode_count >= 300:
                 raise ValueError("smoke decode count exceeded safety bound")
             started = time.perf_counter()
@@ -155,6 +168,8 @@ def smoke(model_dir: Path, feature_dim: int) -> dict[str, Any]:
             decode_ms.append((time.perf_counter() - started) * 1000)
             decode_count += 1
             text = str(recognizer.get_result(stream)).strip()
+            if not text and first_partial is None:
+                empty_before_first_text += 1
             if text and first_partial is None:
                 first_partial = {
                     "text": text,
@@ -195,6 +210,8 @@ def smoke(model_dir: Path, feature_dim: int) -> dict[str, Any]:
         "native_onnxruntime": native_runtime,
         "feature_dim": feature_dim,
         "first_nonempty_result": first_partial,
+        "first_ready": first_ready,
+        "empty_decodes_before_first_text": empty_before_first_text,
         "decoded_steps": decode_count,
         "final_transcript": final_text,
         "reference_transcript": reference,
