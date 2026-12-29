@@ -1,0 +1,392 @@
+{
+  "stride_ms": 160,
+  "status": "failed",
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "versions": {
+      "sherpa-onnx": "1.12.29",
+      "onnxruntime": "1.20.1",
+      "numpy": "1.26.1"
+    },
+    "installed_memory_bytes": 8589934592,
+    "system_visible_memory_bytes": 7887228928,
+    "available_memory_bytes": 2688204800,
+    "provider": "cpu",
+    "num_threads": 2,
+    "decoding_method": "greedy_search"
+  },
+  "wav": {
+    "name": "0.wav",
+    "bytes": 212044,
+    "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f"
+  },
+  "artifacts": {
+    "source_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-speech-streaming-en-0.6b-160ms-int8-2026-04-25.tar.bz2",
+    "archive": {
+      "name": "sherpa-onnx-nemotron-speech-streaming-en-0.6b-160ms-int8-2026-04-25.tar.bz2",
+      "bytes": 463945198,
+      "sha256": "0ae73a41cd51599dc7cac9ac083d9d35de53d762ca45923505fde47a3751814b"
+    },
+    "requested_stride_ms": 160,
+    "checksum_scope": "local SHA-256; no independent publisher digest asserted",
+    "files": {
+      "README.md": {
+        "name": "README.md",
+        "bytes": 158,
+        "sha256": "ff55e0c15ea58f392f153e63a805e902b7836dce9ecf22634eb30f50a9dd6f4c"
+      },
+      "decoder.int8.onnx": {
+        "name": "decoder.int8.onnx",
+        "bytes": 7257753,
+        "sha256": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"
+      },
+      "encoder.int8.onnx": {
+        "name": "encoder.int8.onnx",
+        "bytes": 652916849,
+        "sha256": "71111f61b18e1e65e01e369434a5c0434868d2f44892742ae54240600c681209"
+      },
+      "joiner.int8.onnx": {
+        "name": "joiner.int8.onnx",
+        "bytes": 1735862,
+        "sha256": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"
+      },
+      "tokens.txt": {
+        "name": "tokens.txt",
+        "bytes": 8952,
+        "sha256": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"
+      }
+    }
+  },
+  "onnx": {
+    "encoder.int8.onnx": {
+      "metadata": {
+        "onnx.infer": "onnxruntime.quant",
+        "vocab_size": "1024",
+        "window_size": "25",
+        "chunk_size_ms": "160",
+        "chunk_shift": "16",
+        "normalize_type": "",
+        "cache_last_channel_dim1": "24",
+        "cache_last_channel_dim2": "70",
+        "cache_last_channel_dim3": "1024",
+        "cache_last_time_dim1": "24",
+        "cache_last_time_dim2": "1024",
+        "cache_last_time_dim3": "8",
+        "pred_rnn_layers": "2",
+        "pred_hidden": "640",
+        "subsampling_factor": "8",
+        "feat_dim": "128",
+        "model_type": "EncDecHybridRNNTCTCBPEModel",
+        "version": "1",
+        "model_author": "NeMo",
+        "url": "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b",
+        "comment": "Only the transducer branch is exported"
+      },
+      "inputs": [
+        {
+          "name": "audio_signal",
+          "element_type": 1,
+          "shape": [
+            "audio_signal_dynamic_axes_1",
+            128,
+            "audio_signal_dynamic_axes_2"
+          ]
+        },
+        {
+          "name": "length",
+          "element_type": 7,
+          "shape": [
+            "length_dynamic_axes_1"
+          ]
+        },
+        {
+          "name": "cache_last_channel",
+          "element_type": 1,
+          "shape": [
+            "cache_last_channel_dynamic_axes_1",
+            24,
+            "cache_last_channel_dynamic_axes_2",
+            1024
+          ]
+        },
+        {
+          "name": "cache_last_time",
+          "element_type": 1,
+          "shape": [
+            "cache_last_time_dynamic_axes_1",
+            24,
+            1024,
+            "cache_last_time_dynamic_axes_2"
+          ]
+        },
+        {
+          "name": "cache_last_channel_len",
+          "element_type": 7,
+          "shape": [
+            "cache_last_channel_len_dynamic_axes_1"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "outputs",
+          "element_type": 1,
+          "shape": [
+            "Sliceoutputs_dim_0",
+            1024,
+            "Sliceoutputs_dim_2"
+          ]
+        },
+        {
+          "name": "encoded_lengths",
+          "element_type": 7,
+          "shape": [
+            "length_dynamic_axes_1"
+          ]
+        },
+        {
+          "name": "cache_last_channel_next",
+          "element_type": 1,
+          "shape": [
+            "Transposecache_last_channel_next_dim_0",
+            24,
+            "Transposecache_last_channel_next_dim_2",
+            1024
+          ]
+        },
+        {
+          "name": "cache_last_time_next",
+          "element_type": 1,
+          "shape": [
+            "Transposecache_last_time_next_dim_0",
+            24,
+            1024,
+            "Transposecache_last_time_next_dim_3"
+          ]
+        },
+        {
+          "name": "cache_last_channel_next_len",
+          "element_type": 7,
+          "shape": [
+            "cache_last_channel_len_dynamic_axes_1"
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Add": 188,
+        "And": 5,
+        "Cast": 455,
+        "Clip": 3,
+        "Concat": 315,
+        "Constant": 2353,
+        "ConstantOfShape": 71,
+        "ConvInteger": 77,
+        "Div": 28,
+        "DynamicQuantizeLinear": 247,
+        "Equal": 18,
+        "Expand": 19,
+        "Gather": 257,
+        "GreaterOrEqual": 2,
+        "LayerNormalization": 144,
+        "Less": 5,
+        "LessOrEqual": 1,
+        "MatMul": 72,
+        "MatMulInteger": 217,
+        "Mul": 759,
+        "Neg": 25,
+        "Not": 2,
+        "Pad": 51,
+        "Range": 6,
+        "Relu": 3,
+        "Reshape": 294,
+        "Shape": 276,
+        "Sigmoid": 96,
+        "Slice": 227,
+        "Softmax": 24,
+        "Split": 24,
+        "Squeeze": 48,
+        "Sub": 7,
+        "Tile": 1,
+        "Transpose": 299,
+        "Unsqueeze": 520,
+        "Where": 90
+      }
+    },
+    "decoder.int8.onnx": {
+      "metadata": {
+        "onnx.infer": "onnxruntime.quant"
+      },
+      "inputs": [
+        {
+          "name": "targets",
+          "element_type": 6,
+          "shape": [
+            "targets_dynamic_axes_1",
+            "targets_dynamic_axes_2"
+          ]
+        },
+        {
+          "name": "target_length",
+          "element_type": 6,
+          "shape": [
+            "target_length_dynamic_axes_1"
+          ]
+        },
+        {
+          "name": "states.1",
+          "element_type": 1,
+          "shape": [
+            2,
+            "states.1_dim_1",
+            640
+          ]
+        },
+        {
+          "name": "onnx::Slice_3",
+          "element_type": 1,
+          "shape": [
+            2,
+            1,
+            640
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "outputs",
+          "element_type": 1,
+          "shape": [
+            "targets_dynamic_axes_1",
+            640,
+            "targets_dynamic_axes_2"
+          ]
+        },
+        {
+          "name": "prednet_lengths",
+          "element_type": 6,
+          "shape": [
+            "target_length_dynamic_axes_1"
+          ]
+        },
+        {
+          "name": "states",
+          "element_type": 1,
+          "shape": [
+            2,
+            "states_dynamic_axes_1",
+            640
+          ]
+        },
+        {
+          "name": "162",
+          "element_type": 1,
+          "shape": [
+            2,
+            "Concat162_dim_1",
+            640
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Cast": 1,
+        "Concat": 2,
+        "Constant": 14,
+        "DequantizeLinear": 1,
+        "DynamicQuantizeLSTM": 2,
+        "Gather": 1,
+        "Identity": 1,
+        "Slice": 4,
+        "Squeeze": 2,
+        "Transpose": 2
+      }
+    },
+    "joiner.int8.onnx": {
+      "metadata": {
+        "onnx.infer": "onnxruntime.quant"
+      },
+      "inputs": [
+        {
+          "name": "encoder_outputs",
+          "element_type": 1,
+          "shape": [
+            "encoder_outputs_dynamic_axes_1",
+            1024,
+            "encoder_outputs_dynamic_axes_2"
+          ]
+        },
+        {
+          "name": "decoder_outputs",
+          "element_type": 1,
+          "shape": [
+            "decoder_outputs_dynamic_axes_1",
+            640,
+            "decoder_outputs_dynamic_axes_2"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "outputs",
+          "element_type": 1,
+          "shape": [
+            "Addoutputs_dim_0",
+            "Addoutputs_dim_1",
+            "Addoutputs_dim_2",
+            1025
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Add": 4,
+        "Cast": 3,
+        "Constant": 2,
+        "DynamicQuantizeLinear": 3,
+        "MatMulInteger": 3,
+        "Mul": 6,
+        "Relu": 1,
+        "Transpose": 2,
+        "Unsqueeze": 2
+      }
+    }
+  },
+  "feature_dim": 128,
+  "smoke_process": {
+    "exit_code": 1,
+    "stopped": null,
+    "sampled_memory_counters_max": {
+      "working_set_bytes": 4390912,
+      "peak_working_set_bytes": 4390912,
+      "page_fault_count": 1115,
+      "commit_bytes": 897024,
+      "peak_commit_bytes": 897024
+    },
+    "minimum_available_physical_bytes": 1869774848,
+    "memory_note": "page fault count includes soft faults, not a disk paging measurement",
+    "result_file": "smoke-result.json",
+    "log_file": "smoke.log"
+  },
+  "smoke": {
+    "status": "failed",
+    "model_load_seconds": 3.186916199999999,
+    "native_onnxruntime": {
+      "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+      "version": "1.23.2"
+    },
+    "feature_dim": 128,
+    "first_nonempty_result": {
+      "text": "After",
+      "source_samples_fed": 12000,
+      "decode_count": 4,
+      "finalization": false
+    },
+    "decoded_steps": 44,
+    "final_transcript": "Afterly nightfall the yellow lam w lay and there the squalid quar of the broths",
+    "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+    "tail_padding_ms": 660,
+    "mode": "unpaced compatibility smoke; not a latency benchmark"
+  },
+  "error": "isolated CPU smoke failed; inspect smoke.log"
+}

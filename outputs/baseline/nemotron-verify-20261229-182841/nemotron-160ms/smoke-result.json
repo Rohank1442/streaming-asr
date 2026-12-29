@@ -1,0 +1,20 @@
+{
+  "status": "failed",
+  "model_load_seconds": 3.186916199999999,
+  "native_onnxruntime": {
+    "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+    "version": "1.23.2"
+  },
+  "feature_dim": 128,
+  "first_nonempty_result": {
+    "text": "After",
+    "source_samples_fed": 12000,
+    "decode_count": 4,
+    "finalization": false
+  },
+  "decoded_steps": 44,
+  "final_transcript": "Afterly nightfall the yellow lam w lay and there the squalid quar of the broths",
+  "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "tail_padding_ms": 660,
+  "mode": "unpaced compatibility smoke; not a latency benchmark"
+}

@@ -1,0 +1,37 @@
+{
+  "status": "passed",
+  "execution_completed": true,
+  "transcript_gate_passed": true,
+  "model_load_seconds": 2.6021639000000505,
+  "native_onnxruntime": {
+    "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv-nemotron-diagnostic\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+    "version": "1.27.1"
+  },
+  "feature_dim": 128,
+  "first_nonempty_result": {
+    "text": "After",
+    "source_samples_fed": 12000,
+    "source_audio_fed_ms": 750.0,
+    "unpaced_elapsed_ms": 829.6711000002688,
+    "decode_count": 8,
+    "finalization": false
+  },
+  "decoded_steps": 89,
+  "final_transcript": "After early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels",
+  "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "normalized_full_transcript_match": true,
+  "source_audio_seconds": 6.625,
+  "unpaced_seconds": 9.55802840000024,
+  "unpaced_rtf": 1.4427212679245645,
+  "decode_mean_ms": 107.11474044944808,
+  "decode_p95_nearest_rank_ms": 118.56470000020636,
+  "tail_padding_ms": 660,
+  "mode": "unpaced cold-stream compatibility smoke; not a latency benchmark",
+  "runtime_version": "1.13.5",
+  "versions": {
+    "sherpa-onnx": "1.13.5",
+    "sherpa-onnx-core": "1.13.5",
+    "numpy": "1.26.1",
+    "onnxruntime": null
+  }
+}
