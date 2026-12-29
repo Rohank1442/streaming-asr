@@ -17,3 +17,5 @@ __pycache__/
 /outputs/gateway/asr-architecture-before-after.html
 /outputs/baseline/nemotron-*/**/pid.json
 /outputs/baseline/nemotron-*/**/start
+/outputs/baseline/x-asr-*/**/pid.json
+/outputs/baseline/x-asr-*/**/start
