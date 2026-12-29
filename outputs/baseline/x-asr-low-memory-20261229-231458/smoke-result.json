@@ -1,0 +1,44 @@
+{
+  "status": "passed",
+  "execution_completed": true,
+  "transcript_gate_passed": true,
+  "model_load_seconds": 5.01807749999989,
+  "native_onnxruntime": {
+    "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+    "version": "1.23.2"
+  },
+  "feature_dim": 80,
+  "first_nonempty_result": {
+    "text": "AFTER",
+    "source_samples_fed": 18000,
+    "source_audio_fed_ms": 1125.0,
+    "unpaced_elapsed_ms": 195.50309999999627,
+    "decode_count": 6,
+    "finalization": false
+  },
+  "first_ready": {
+    "source_audio_fed_ms": 325.0,
+    "unpaced_elapsed_ms": 2.120800000056988,
+    "finalization": false
+  },
+  "empty_decodes_before_first_text": 5,
+  "decoded_steps": 44,
+  "final_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "reference_transcript": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+  "normalized_full_transcript_match": true,
+  "source_audio_seconds": 6.625,
+  "unpaced_seconds": 1.440786899999921,
+  "unpaced_rtf": 0.21747726792451635,
+  "decode_mean_ms": 32.129870454546314,
+  "decode_p95_nearest_rank_ms": 46.45709999999781,
+  "tail_padding_ms": 660,
+  "mode": "unpaced cold-stream compatibility smoke; not a latency benchmark",
+  "word_error_rate": 0.0,
+  "source_speech_onset_ms": 380,
+  "versions": {
+    "sherpa-onnx": "1.12.29",
+    "sherpa-onnx-core": "1.12.29",
+    "numpy": "1.26.1",
+    "onnxruntime": "1.20.1"
+  }
+}

@@ -1,0 +1,2374 @@
+{
+  "model": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
+  "status": "failed",
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "executable": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Scripts\\python.exe",
+    "runtime_requested": "1.12.29",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "versions": {
+      "sherpa-onnx": "1.12.29",
+      "sherpa-onnx-core": "1.12.29",
+      "numpy": "1.26.1",
+      "onnxruntime": "1.20.1"
+    },
+    "installed_memory_bytes": 8589934592,
+    "system_visible_memory_bytes": 7887228928,
+    "available_memory_bytes": 800858112,
+    "provider": "cpu",
+    "num_threads": 2,
+    "decoding_method": "greedy_search",
+    "sample_rate": 16000,
+    "feed_interval_ms": 25,
+    "gain": 1.0,
+    "leading_padding_ms": 0,
+    "tail_padding_ms": 660,
+    "enable_endpoint_detection": false
+  },
+  "wav": {
+    "name": "0.wav",
+    "bytes": 212044,
+    "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f"
+  },
+  "artifacts": {
+    "source_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05.tar.bz2",
+    "archive": {
+      "name": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05.tar.bz2",
+      "bytes": 134370008,
+      "sha256": "bdf2c0f2474d34bf479871b0f298c74a6f6bf15f24a492dc5401aa3041811915"
+    },
+    "requested_stride_ms": 160,
+    "checksum_scope": "local SHA-256; no independent publisher digest asserted",
+    "files": {
+      "README.md": {
+        "name": "README.md",
+        "bytes": 96,
+        "sha256": "5fb091fba6a4037bd86ac366463c8332d0449119982dd835041c73ae456cf8d6"
+      },
+      "bpe.model": {
+        "name": "bpe.model",
+        "bytes": 359499,
+        "sha256": "f3858eb428e082d7e89f13b0711c7a2ce195fa98dd5b80879645d346fb3e01e7"
+      },
+      "decoder.onnx": {
+        "name": "decoder.onnx",
+        "bytes": 11309084,
+        "sha256": "fd2ac10c5936a1411f7a68e669e8cfec882b17791dd2ca44ab9baf69bb8ab855"
+      },
+      "encoder.int8.onnx": {
+        "name": "encoder.int8.onnx",
+        "bytes": 155278641,
+        "sha256": "aad87c04ae3a6332f14560f602b830bafa669e6d8f0db9879debc7c5071765c8"
+      },
+      "joiner.int8.onnx": {
+        "name": "joiner.int8.onnx",
+        "bytes": 2581422,
+        "sha256": "82e88dad29301e29144565cd3b7347fa163f07ddb30ea60346b7c4c536adf4ba"
+      },
+      "tokens.txt": {
+        "name": "tokens.txt",
+        "bytes": 59240,
+        "sha256": "ad0df596d9cc60c90795409549ccf7d1c4f901bdc060dd6b2b067d9ef2fddfaf"
+      }
+    }
+  },
+  "model_dir": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
+  "onnx": {
+    "encoder.int8.onnx": {
+      "metadata": {
+        "onnx.infer": "onnxruntime.quant",
+        "model_type": "zipformer2",
+        "version": "1",
+        "model_author": "k2-fsa",
+        "comment": "streaming zipformer2",
+        "decode_chunk_len": "16",
+        "T": "29",
+        "num_encoder_layers": "2,2,4,5,4,2",
+        "encoder_dims": "192,256,512,768,512,256",
+        "cnn_module_kernels": "31,31,15,15,15,31",
+        "left_context_len": "256,128,64,32,64,128",
+        "query_head_dims": "32,32,32,32,32,32",
+        "value_head_dims": "12,12,12,12,12,12",
+        "num_heads": "4,4,4,8,4,4"
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "element_type": 1,
+          "shape": [
+            "N",
+            29,
+            80
+          ]
+        },
+        {
+          "name": "cached_key_0",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_0",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            256,
+            144
+          ]
+        },
+        {
+          "name": "cached_val1_0",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_0",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_0",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_0",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            15
+          ]
+        },
+        {
+          "name": "cached_key_1",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_1",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            256,
+            144
+          ]
+        },
+        {
+          "name": "cached_val1_1",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_1",
+          "element_type": 1,
+          "shape": [
+            256,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_1",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_1",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            15
+          ]
+        },
+        {
+          "name": "cached_key_2",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_2",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            128,
+            192
+          ]
+        },
+        {
+          "name": "cached_val1_2",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_2",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_2",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_2",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_key_3",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_3",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            128,
+            192
+          ]
+        },
+        {
+          "name": "cached_val1_3",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_3",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_3",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_3",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_key_4",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_4",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_4",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_4",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_4",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_4",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_5",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_5",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_5",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_5",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_5",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_5",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_6",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_6",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_6",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_6",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_6",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_6",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_7",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_7",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_7",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_7",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_7",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_7",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_8",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_8",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            32,
+            576
+          ]
+        },
+        {
+          "name": "cached_val1_8",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_val2_8",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_conv1_8",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_8",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_9",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_9",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            32,
+            576
+          ]
+        },
+        {
+          "name": "cached_val1_9",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_val2_9",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_conv1_9",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_9",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_10",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_10",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            32,
+            576
+          ]
+        },
+        {
+          "name": "cached_val1_10",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_val2_10",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_conv1_10",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_10",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_11",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_11",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            32,
+            576
+          ]
+        },
+        {
+          "name": "cached_val1_11",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_val2_11",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_conv1_11",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_11",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_12",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_12",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            32,
+            576
+          ]
+        },
+        {
+          "name": "cached_val1_12",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_val2_12",
+          "element_type": 1,
+          "shape": [
+            32,
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "cached_conv1_12",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_12",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_13",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_13",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_13",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_13",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_13",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_13",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_14",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_14",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_14",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_14",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_14",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_14",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_15",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_15",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_15",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_15",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_15",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_15",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_16",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_16",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            64,
+            384
+          ]
+        },
+        {
+          "name": "cached_val1_16",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_16",
+          "element_type": 1,
+          "shape": [
+            64,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_16",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_conv2_16",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            7
+          ]
+        },
+        {
+          "name": "cached_key_17",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_17",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            128,
+            192
+          ]
+        },
+        {
+          "name": "cached_val1_17",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_17",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_17",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_17",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_key_18",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "cached_nonlin_attn_18",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            128,
+            192
+          ]
+        },
+        {
+          "name": "cached_val1_18",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_val2_18",
+          "element_type": 1,
+          "shape": [
+            128,
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "cached_conv1_18",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "cached_conv2_18",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            15
+          ]
+        },
+        {
+          "name": "embed_states",
+          "element_type": 1,
+          "shape": [
+            "N",
+            128,
+            3,
+            19
+          ]
+        },
+        {
+          "name": "processed_lens",
+          "element_type": 7,
+          "shape": [
+            "N"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "encoder_out",
+          "element_type": 1,
+          "shape": [
+            "N",
+            "Addencoder_out_dim_1",
+            512
+          ]
+        },
+        {
+          "name": "new_cached_key_0",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_0_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_0",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_0_dim_2",
+            144
+          ]
+        },
+        {
+          "name": "new_cached_val1_0",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_0_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_0",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_0_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_0",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            "Slicenew_cached_conv1_0_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_0",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            "Slicenew_cached_conv2_0_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_1",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_1_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_1",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_1_dim_2",
+            144
+          ]
+        },
+        {
+          "name": "new_cached_val1_1",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_1_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_1",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_1_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_1",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            "Slicenew_cached_conv1_1_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_1",
+          "element_type": 1,
+          "shape": [
+            "N",
+            192,
+            "Slicenew_cached_conv2_1_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_2",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_2_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_2",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_2_dim_2",
+            192
+          ]
+        },
+        {
+          "name": "new_cached_val1_2",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_2_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_2",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_2_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_2",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv1_2_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_2",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv2_2_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_3",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_3_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_3",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_3_dim_2",
+            192
+          ]
+        },
+        {
+          "name": "new_cached_val1_3",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_3_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_3",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_3_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_3",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv1_3_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_3",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv2_3_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_4",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_4_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_4",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_4_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_4",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_4_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_4",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_4_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_4",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_4_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_4",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_4_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_5",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_5_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_5",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_5_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_5",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_5_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_5",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_5_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_5",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_5_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_5",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_5_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_6",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_6_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_6",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_6_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_6",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_6_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_6",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_6_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_6",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_6_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_6",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_6_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_7",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_7_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_7",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_7_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_7",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_7_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_7",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_7_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_7",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_7_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_7",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_7_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_8",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_8_dim_0",
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_8",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_8_dim_2",
+            576
+          ]
+        },
+        {
+          "name": "new_cached_val1_8",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_8_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_val2_8",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_8_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_conv1_8",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv1_8_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_8",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv2_8_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_9",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_9_dim_0",
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_9",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_9_dim_2",
+            576
+          ]
+        },
+        {
+          "name": "new_cached_val1_9",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_9_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_val2_9",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_9_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_conv1_9",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv1_9_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_9",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv2_9_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_10",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_10_dim_0",
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_10",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_10_dim_2",
+            576
+          ]
+        },
+        {
+          "name": "new_cached_val1_10",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_10_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_val2_10",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_10_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_conv1_10",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv1_10_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_10",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv2_10_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_11",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_11_dim_0",
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_11",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_11_dim_2",
+            576
+          ]
+        },
+        {
+          "name": "new_cached_val1_11",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_11_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_val2_11",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_11_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_conv1_11",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv1_11_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_11",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv2_11_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_12",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_12_dim_0",
+            "N",
+            256
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_12",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_12_dim_2",
+            576
+          ]
+        },
+        {
+          "name": "new_cached_val1_12",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_12_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_val2_12",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_12_dim_0",
+            "N",
+            96
+          ]
+        },
+        {
+          "name": "new_cached_conv1_12",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv1_12_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_12",
+          "element_type": 1,
+          "shape": [
+            "N",
+            768,
+            "Slicenew_cached_conv2_12_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_13",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_13_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_13",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_13_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_13",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_13_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_13",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_13_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_13",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_13_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_13",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_13_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_14",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_14_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_14",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_14_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_14",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_14_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_14",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_14_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_14",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_14_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_14",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_14_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_15",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_15_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_15",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_15_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_15",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_15_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_15",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_15_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_15",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_15_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_15",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_15_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_16",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_16_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_16",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_16_dim_2",
+            384
+          ]
+        },
+        {
+          "name": "new_cached_val1_16",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_16_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_16",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_16_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_16",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv1_16_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_16",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512,
+            "Slicenew_cached_conv2_16_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_17",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_17_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_17",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_17_dim_2",
+            192
+          ]
+        },
+        {
+          "name": "new_cached_val1_17",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_17_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_17",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_17_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_17",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv1_17_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_17",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv2_17_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_key_18",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_key_18_dim_0",
+            "N",
+            128
+          ]
+        },
+        {
+          "name": "new_cached_nonlin_attn_18",
+          "element_type": 1,
+          "shape": [
+            1,
+            "N",
+            "Slicenew_cached_nonlin_attn_18_dim_2",
+            192
+          ]
+        },
+        {
+          "name": "new_cached_val1_18",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val1_18_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_val2_18",
+          "element_type": 1,
+          "shape": [
+            "Slicenew_cached_val2_18_dim_0",
+            "N",
+            48
+          ]
+        },
+        {
+          "name": "new_cached_conv1_18",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv1_18_dim_2"
+          ]
+        },
+        {
+          "name": "new_cached_conv2_18",
+          "element_type": 1,
+          "shape": [
+            "N",
+            256,
+            "Slicenew_cached_conv2_18_dim_2"
+          ]
+        },
+        {
+          "name": "new_embed_states",
+          "element_type": 1,
+          "shape": [
+            "N",
+            128,
+            "Slicenew_embed_states_dim_2",
+            19
+          ]
+        },
+        {
+          "name": "new_processed_lens",
+          "element_type": 7,
+          "shape": [
+            "N"
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Abs": 4,
+        "Add": 916,
+        "Cast": 556,
+        "Concat": 427,
+        "Constant": 4073,
+        "ConstantOfShape": 29,
+        "Conv": 82,
+        "Div": 63,
+        "DynamicQuantizeLinear": 312,
+        "Equal": 101,
+        "Exp": 119,
+        "Expand": 63,
+        "Gather": 511,
+        "GatherElements": 19,
+        "LessOrEqual": 1,
+        "Log": 99,
+        "MatMul": 95,
+        "MatMulInteger": 344,
+        "Max": 4,
+        "Mul": 1211,
+        "Neg": 42,
+        "Pow": 40,
+        "Range": 38,
+        "ReduceMean": 20,
+        "ReduceSum": 6,
+        "Reshape": 265,
+        "Shape": 574,
+        "Sigmoid": 38,
+        "Slice": 463,
+        "Softmax": 19,
+        "Sub": 418,
+        "Tanh": 19,
+        "Tile": 19,
+        "Transpose": 269,
+        "Unsqueeze": 844,
+        "Where": 158
+      }
+    },
+    "decoder.onnx": {
+      "metadata": {
+        "context_size": "2",
+        "vocab_size": "5000"
+      },
+      "inputs": [
+        {
+          "name": "y",
+          "element_type": 7,
+          "shape": [
+            "N",
+            2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "decoder_out",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Cast": 2,
+        "Clip": 1,
+        "Constant": 4,
+        "Conv": 1,
+        "Gather": 1,
+        "Gemm": 1,
+        "GreaterOrEqual": 1,
+        "Mul": 1,
+        "Relu": 1,
+        "Squeeze": 1,
+        "Transpose": 2,
+        "Unsqueeze": 1
+      }
+    },
+    "joiner.int8.onnx": {
+      "metadata": {
+        "onnx.infer": "onnxruntime.quant",
+        "joiner_dim": "512"
+      },
+      "inputs": [
+        {
+          "name": "encoder_out",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512
+          ]
+        },
+        {
+          "name": "decoder_out",
+          "element_type": 1,
+          "shape": [
+            "N",
+            512
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logit",
+          "element_type": 1,
+          "shape": [
+            "N",
+            5000
+          ]
+        }
+      ],
+      "operator_counts": {
+        "Add": 2,
+        "Cast": 1,
+        "DynamicQuantizeLinear": 1,
+        "MatMulInteger": 1,
+        "Mul": 2,
+        "Tanh": 1
+      }
+    }
+  },
+  "encoder": {
+    "model_type": "zipformer2",
+    "feature_dim": 80,
+    "decode_stride_ms": 160,
+    "input_feature_frames": 29,
+    "state_input_count": 116
+  },
+  "vocab_size": 5000,
+  "static_verification": "passed",
+  "error": "only 818 MiB available; need 2560 MiB"
+}
