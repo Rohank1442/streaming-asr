@@ -1,0 +1,178 @@
+{
+  "status": "failed",
+  "groups": [],
+  "inputs": {
+    "corpus": [
+      {
+        "name": "0.wav",
+        "speech_start_ms": 380.0,
+        "speech_end_ms": 6150.0,
+        "bytes": 212044,
+        "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26\\test_wavs\\0.wav",
+        "duration_ms": 6625.0,
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+        "annotation_provenance": "owner supplied 2026-12-29"
+      },
+      {
+        "name": "1.wav",
+        "speech_start_ms": null,
+        "speech_end_ms": null,
+        "bytes": 534924,
+        "sha256": "5143a6ba93c4b274e2c4ac22deb75c2c48936c853f0519add1de828b6c79cc5a",
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26\\test_wavs\\1.wav",
+        "duration_ms": 16715.0,
+        "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+        "annotation_provenance": null
+      }
+    ],
+    "models": {
+      "zipformer-en-2023-06-26": {
+        "directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "stride_ms": 320,
+        "feature_dim": 80,
+        "files": {
+          "tokens": {
+            "name": "tokens.txt",
+            "bytes": 5048,
+            "sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"
+          },
+          "encoder": {
+            "name": "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "bytes": 71083163,
+            "sha256": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1"
+          },
+          "decoder": {
+            "name": "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+            "bytes": 2092621,
+            "sha256": "7bf787f90b194b307e5a4ad6a34fadb4e748304c35f78a8d66358a05b13ee6ef"
+          },
+          "joiner": {
+            "name": "joiner-epoch-99-avg-1-chunk-16-left-128.onnx",
+            "bytes": 1026405,
+            "sha256": "210591f72b3c56b8364f85f345dca240bc2b4c00632848f4aa923630d5639d3b"
+          }
+        }
+      },
+      "nemotron-en-0.6b-160ms": {
+        "directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-nemotron-speech-streaming-en-0.6b-160ms-int8-2026-04-25",
+        "stride_ms": 160,
+        "feature_dim": 128,
+        "files": {
+          "tokens": {
+            "name": "tokens.txt",
+            "bytes": 8952,
+            "sha256": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"
+          },
+          "encoder": {
+            "name": "encoder.int8.onnx",
+            "bytes": 652916849,
+            "sha256": "71111f61b18e1e65e01e369434a5c0434868d2f44892742ae54240600c681209"
+          },
+          "decoder": {
+            "name": "decoder.int8.onnx",
+            "bytes": 7257753,
+            "sha256": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"
+          },
+          "joiner": {
+            "name": "joiner.int8.onnx",
+            "bytes": 1735862,
+            "sha256": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"
+          }
+        }
+      },
+      "nemotron-en-0.6b-80ms": {
+        "directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-nemotron-speech-streaming-en-0.6b-80ms-int8-2026-04-25",
+        "stride_ms": 80,
+        "feature_dim": 128,
+        "files": {
+          "tokens": {
+            "name": "tokens.txt",
+            "bytes": 8952,
+            "sha256": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"
+          },
+          "encoder": {
+            "name": "encoder.int8.onnx",
+            "bytes": 652916847,
+            "sha256": "29a6aaf9155f25562a08a1aeea1f1a1a5d24b2f44a1d68211faf8a92073d1df6"
+          },
+          "decoder": {
+            "name": "decoder.int8.onnx",
+            "bytes": 7257753,
+            "sha256": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"
+          },
+          "joiner": {
+            "name": "joiner.int8.onnx",
+            "bytes": 1735862,
+            "sha256": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"
+          }
+        }
+      }
+    },
+    "benchmark_code": [
+      {
+        "name": "benchmark_nemotron_models.py",
+        "bytes": 19898,
+        "sha256": "668c52bb04f25f352706a766772f91597f80dcfc1c8b867e7d08be6f3e612a4c"
+      },
+      {
+        "name": "run_sherpa_baseline.py",
+        "bytes": 15702,
+        "sha256": "1b7d0a2b07ee88788ac4967d52e122ae16c64b3d6bdcf50a8cd8fc6cb833524f"
+      },
+      {
+        "name": "baseline_model_profiles.py",
+        "bytes": 2080,
+        "sha256": "154184312445b568f3e187c74c838d3e876787855c8e910aa7f0fddef6149cb7"
+      },
+      {
+        "name": "nemotron_runtime.py",
+        "bytes": 5315,
+        "sha256": "d5cd47d4048458326459e37c904382e43fced19e740b921a98ea446daaf44e3e"
+      }
+    ],
+    "groups": [
+      {
+        "name": "A-zipformer-runtime-matched",
+        "version": "1.13.5",
+        "profile": "zipformer-en-2023-06-26",
+        "precision": "int8-encoder"
+      },
+      {
+        "name": "B-nemotron160",
+        "version": "1.13.5",
+        "profile": "nemotron-en-0.6b-160ms",
+        "precision": "int8"
+      },
+      {
+        "name": "C-nemotron80",
+        "version": "1.13.5",
+        "profile": "nemotron-en-0.6b-80ms",
+        "precision": "int8"
+      },
+      {
+        "name": "D-zipformer-pinned",
+        "version": "1.12.29",
+        "profile": "zipformer-en-2023-06-26",
+        "precision": "int8-encoder"
+      }
+    ],
+    "settings": {
+      "chunk_ms": 25,
+      "threads": 2,
+      "provider": "cpu",
+      "decoding": "greedy_search",
+      "endpoint_detection": false,
+      "tail_ms": 660,
+      "leading_padding_ms": 0,
+      "gain": 1.0,
+      "repetitions": 5,
+      "warmup_streams_per_group": 1,
+      "concurrency": 1,
+      "pacing_clock": "first chunk at time 0; next at preceding sample-duration deadline",
+      "normalization": "casefold; preserve letters/digits/apostrophes; split punctuation",
+      "group_timeout_seconds": 900
+    }
+  },
+  "error": "ValueError: only 2556 MiB available; need 2560 MiB"
+}
