@@ -1,7 +1,8 @@
-"""Compare configured streaming Zipformer and Nemotron models directly on a WAV.
+"""Compare configured streaming Zipformer, X-ASR and Nemotron models on a WAV.
 
 Zipformer defaults to INT8 encoder with FP32 decoder/joiner.
 Nemotron uses the verified all-INT8 components with --precision int8.
+X-ASR uses INT8 encoder/joiner and FP32 decoder with --precision int8-encoder-joiner.
 Model loading is timed separately from feeding, decoding and finalization.
 """
 
@@ -38,7 +39,7 @@ DEFAULT_MODEL_PROFILE = "zipformer-en-20m"
 DEFAULT_MODEL_DIR = MODEL_ROOT / MODEL_PROFILES[DEFAULT_MODEL_PROFILE].directory
 # Keep the evaluation WAV fixed when changing models so comparisons use the same audio.
 DEFAULT_WAV = DEFAULT_MODEL_DIR / "test_wavs" / "0.wav"
-PRECISIONS = ("fp32", "int8-encoder", "int8")
+PRECISIONS = ("fp32", "int8-encoder", "int8", "int8-encoder-joiner")
 
 
 # Resolve the selected component files explicitly; never fall back to another precision.
@@ -349,7 +350,7 @@ def main() -> int:
         "--precision",
         choices=PRECISIONS,
         default="int8-encoder",
-        help="Zipformer: fp32/int8-encoder; Nemotron: int8 (all components)",
+        help="Zipformer: fp32/int8-encoder; Nemotron: int8; X-ASR: int8-encoder-joiner",
     )
     parser.add_argument(
         "--paced",

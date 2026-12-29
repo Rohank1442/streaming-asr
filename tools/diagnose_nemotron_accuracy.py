@@ -16,6 +16,7 @@ import statistics
 import sys
 import time
 import wave
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -66,9 +67,11 @@ def cases_for(version: str) -> tuple[Case, ...]:
     return tuple(case for case in CASES if case.version == version)
 
 
-def word_edits(reference: str, hypothesis: str) -> tuple[int, int]:
+def word_edits(
+    reference: str, hypothesis: str, *, normalizer: Callable[[str], str] = _normalize
+) -> tuple[int, int]:
     """Levenshtein distance on case/punctuation-normalized words."""
-    expected, predicted = _normalize(reference).split(), _normalize(hypothesis).split()
+    expected, predicted = normalizer(reference).split(), normalizer(hypothesis).split()
     previous = list(range(len(predicted) + 1))
     for i, word in enumerate(expected, 1):
         current = [i]

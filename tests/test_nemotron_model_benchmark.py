@@ -1,6 +1,7 @@
 """Benchmark isolation, fresh-stream tracing and aggregation without native weights."""
 
 import json
+import sys
 import wave
 from pathlib import Path
 from typing import Any
@@ -56,7 +57,7 @@ def test_fresh_stream_preserves_trace_and_short_final_chunk(tmp_path: Path) -> N
     (tmp_path / "trans.txt").write_text("0.wav YELLOW LAMPS\n")
     recognizer = FakeRecognizer()
     for _ in range(2):
-        report = baseline.run_stream(
+        report: dict[str, Any] = baseline.run_stream(
             recognizer,
             tmp_path,
             path,
@@ -169,7 +170,7 @@ def test_child_loads_once_and_excludes_warmup(tmp_path: Path) -> None:
 
 
 def test_resume_skips_only_complete_groups_and_preserves_attempts(tmp_path: Path) -> None:
-    entry = {
+    entry: dict[str, Any] = {
         "group": {"name": "A"},
         "runtime": {"status": "completed"},
         "process": {"exit_code": 0, "stopped": None, "observer_error": None},
@@ -184,3 +185,74 @@ def test_resume_skips_only_complete_groups_and_preserves_attempts(tmp_path: Path
     (original / "evidence.json").write_text("{}")
     assert suite.fresh_group_directory(tmp_path, "A").name == "A-attempt-2"
     assert (original / "evidence.json").exists()
+
+
+def test_x_asr_comparison_matrix_and_normalization() -> None:
+    assert len(suite.X_ASR_GROUPS) * len(suite.schedule(3)) == 24
+    assert {g.version for g in suite.X_ASR_GROUPS} == {suite.PIN}
+    raw = fake_report()
+    raw["final_transcript"] = "After early \u4e2d\u6587"
+    result = suite.compact_trial(raw, suite.CLIPS[0], 1, 0.1, normalizer=suite.normalize_unicode)
+    assert result["word_edits"] == 1
+    assert result["wer"] == 0.5
+    assert "\u4e2d\u6587" in result["normalized_hypothesis"]
+    modes = suite.aggregate([result], 3)
+    assert modes["paced"]["source_audio_before_first_ready_ms"]["p50"] == 750.0
+    assert modes["paced"]["by_clip_source_audio_before_first_text_ms"]["0.wav"]["p50"] == 750.0
+
+
+def test_x_asr_parent_runs_only_two_pinned_groups_and_records_policy(tmp_path: Path) -> None:
+    output = tmp_path / "comparison"
+    commands: list[list[str]] = []
+
+    def execute(command: list[str], directory: Path, cwd: Path, **kwargs: Any) -> dict:
+        commands.append(command)
+        assert command[0] == sys.executable
+        assert "tools.benchmark_x_asr_models" in command
+        assert kwargs["minimum_available_bytes"] == suite.X_ASR_REDUCED_PREFLIGHT_BYTES
+        rows = [
+            suite.compact_trial(fake_report(paced), clip, repeat, 0.1)
+            for repeat, paced, clip in suite.schedule(3)
+        ]
+        suite.write_json(directory / "results.json", {"status": "completed", "results": rows})
+        return {"exit_code": 0, "stopped": None, "observer_error": None}
+
+    with (
+        patch(
+            "sys.argv",
+            ["benchmark", "--output-directory", str(output), "--reduced-memory-preflight"],
+        ),
+        patch.object(suite, "runtime_versions"),
+        patch.object(suite, "input_manifest", return_value={}) as manifest,
+        patch.object(suite, "supervise_native", side_effect=execute),
+    ):
+        assert suite.main(x_asr=True) == 0
+    manifest.assert_called_once_with(
+        3, x_asr=True, minimum_available_bytes=suite.X_ASR_REDUCED_PREFLIGHT_BYTES
+    )
+    assert len(commands) == 2
+    observed_groups = [command[command.index("--child-group") + 1] for command in commands]
+    assert observed_groups == [group.name for group in suite.X_ASR_GROUPS]
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["status"] == "completed"
+    assert (
+        sum(
+            entry["metrics"][mode]["completed"]
+            for entry in summary["groups"]
+            for mode in ("paced", "unpaced")
+        )
+        == 24
+    )
+
+
+def test_x_asr_child_uses_unicode_normalizer_and_pinned_profile(tmp_path: Path) -> None:
+    group = suite.X_ASR_GROUPS[1]
+    with (
+        patch(
+            "sys.argv",
+            ["benchmark", "--output-directory", str(tmp_path), "--child-group", group.name],
+        ),
+        patch.object(suite, "run_child") as child,
+    ):
+        assert suite.main(x_asr=True) == 0
+    child.assert_called_once_with(group, tmp_path.resolve(), 3, normalizer=suite.normalize_unicode)

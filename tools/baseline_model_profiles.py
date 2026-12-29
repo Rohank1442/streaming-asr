@@ -60,6 +60,25 @@ for stride in (80, 160):
         ),
     )
 
+X_ASR_PROFILE = "x-asr-zh-en-160ms"
+BASELINE_PROFILES[X_ASR_PROFILE] = BaselineProfile(
+    "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
+    "x-asr",
+    80,
+    160,
+    (
+        PrecisionFiles(
+            "int8-encoder-joiner",
+            (
+                ("tokens", "tokens.txt"),
+                ("encoder", "encoder.int8.onnx"),
+                ("decoder", "decoder.onnx"),
+                ("joiner", "joiner.int8.onnx"),
+            ),
+        ),
+    ),
+)
+
 
 def get_profile(name: str) -> BaselineProfile:
     try:
@@ -68,4 +87,4 @@ def get_profile(name: str) -> BaselineProfile:
         raise ValueError(f"unsupported model profile: {name}") from exc
 
 
-__all__ = ["BASELINE_PROFILES", "MODEL_PROFILES", "NUM_THREADS", "get_profile"]
+__all__ = ["BASELINE_PROFILES", "MODEL_PROFILES", "NUM_THREADS", "X_ASR_PROFILE", "get_profile"]

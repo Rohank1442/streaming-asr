@@ -1,4 +1,4 @@
-"""Owner-run, single-stream matched Zipformer/Nemotron model comparison.
+"""Owner-run single-stream model comparison runner (Nemotron and X-ASR suites).
 
 The parent verifies inputs and supervises one native model process at a time.
 Each child loads once, warms once, and measures independent streams. Raw traces
@@ -15,16 +15,20 @@ import platform
 import sys
 import time
 import wave
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from tools.baseline_model_profiles import get_profile
+from tools.baseline_model_profiles import X_ASR_PROFILE, get_profile
 from tools.check_nemotron_model import ROOT, WAV, _normalize, loaded_ort
+from tools.check_x_asr_model import normalize as normalize_unicode
 from tools.diagnose_nemotron_accuracy import word_edits
 from tools.nemotron_artifacts import file_record
 from tools.nemotron_runtime import (
     CANDIDATE_VERSION,
+    LOW_MEMORY_BYTES,
+    MIN_AVAILABLE_BYTES,
     PIN,
     await_supervisor,
     runtime_versions,
@@ -36,6 +40,8 @@ from tools.windows_process_stats import WindowsProcess
 CHUNK_MS = 25
 GROUP_TIMEOUT = 900
 ZIPFORMER = "zipformer-en-2023-06-26"
+# Optional X-ASR comparison policy: allow more headroom than the exploratory smoke.
+X_ASR_REDUCED_PREFLIGHT_BYTES = 1280 * 2**20
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,10 @@ GROUPS = (
     Group("B-nemotron160", CANDIDATE_VERSION, "nemotron-en-0.6b-160ms", "int8"),
     Group("C-nemotron80", CANDIDATE_VERSION, "nemotron-en-0.6b-80ms", "int8"),
     Group("D-zipformer-pinned", PIN, ZIPFORMER, "int8-encoder"),
+)
+X_ASR_GROUPS = (
+    Group("A-zipformer-pinned", PIN, ZIPFORMER, "int8-encoder"),
+    Group("B-x-asr160-pinned", PIN, X_ASR_PROFILE, "int8-encoder-joiner"),
 )
 CLIPS = (Clip("0.wav", 380.0, 6150.0), Clip("1.wav", None, None))
 
@@ -94,7 +104,9 @@ def schedule(repetitions: int) -> list[tuple[int, bool, Clip]]:
     ]
 
 
-def input_manifest(repetitions: int) -> dict[str, Any]:
+def input_manifest(
+    repetitions: int, *, x_asr: bool = False, minimum_available_bytes: int = MIN_AVAILABLE_BYTES
+) -> dict[str, Any]:
     """Record identical source PCM and model components before any native loads."""
     refs = dict(
         line.split(maxsplit=1) for line in WAV.with_name("trans.txt").read_text().splitlines()
@@ -124,7 +136,8 @@ def input_manifest(repetitions: int) -> dict[str, Any]:
             }
         )
     models = {}
-    for group in GROUPS:
+    groups = X_ASR_GROUPS if x_asr else GROUPS
+    for group in groups:
         if group.profile in models:
             continue
         profile = get_profile(group.profile)
@@ -133,7 +146,10 @@ def input_manifest(repetitions: int) -> dict[str, Any]:
             role: file_record(directory / name)
             for role, name in profile.resolve(group.precision).items()
         }
-        if profile.architecture == "nemotron":
+        if profile.architecture == "x-asr":
+            # Retain BPE provenance even though the transducer API takes tokens.txt.
+            files["bpe"] = file_record(directory / "bpe.model")
+        if profile.architecture in ("nemotron", "x-asr"):
             receipt = json.loads((directory / "artifact-receipt.json").read_text(encoding="utf-8"))
             if receipt["requested_stride_ms"] != profile.stride_ms or any(
                 record != receipt["files"].get(record["name"]) for record in files.values()
@@ -145,19 +161,23 @@ def input_manifest(repetitions: int) -> dict[str, Any]:
             "feature_dim": profile.feature_dim,
             "files": files,
         }
+    code_files = [
+        "benchmark_nemotron_models.py",
+        "run_sherpa_baseline.py",
+        "baseline_model_profiles.py",
+        "nemotron_runtime.py",
+        "diagnose_nemotron_accuracy.py",
+        "check_nemotron_model.py",
+        "windows_process_stats.py",
+    ]
+    if x_asr:
+        code_files.extend(("benchmark_x_asr_models.py", "check_x_asr_model.py"))
     return {
+        "suite": "x-asr" if x_asr else "nemotron",
         "corpus": corpus,
         "models": models,
-        "benchmark_code": [
-            file_record(ROOT / "tools" / name)
-            for name in (
-                "benchmark_nemotron_models.py",
-                "run_sherpa_baseline.py",
-                "baseline_model_profiles.py",
-                "nemotron_runtime.py",
-            )
-        ],
-        "groups": [asdict(g) for g in GROUPS],
+        "benchmark_code": [file_record(ROOT / "tools" / name) for name in code_files],
+        "groups": [asdict(g) for g in groups],
         "settings": {
             "chunk_ms": CHUNK_MS,
             "threads": 2,
@@ -171,21 +191,34 @@ def input_manifest(repetitions: int) -> dict[str, Any]:
             "warmup_streams_per_group": 1,
             "concurrency": 1,
             "pacing_clock": "first chunk at time 0; next at preceding sample-duration deadline",
-            "normalization": "casefold; preserve letters/digits/apostrophes; split punctuation",
+            "normalization": (
+                "casefold; preserve Unicode letters/digits/apostrophes; split punctuation"
+                if x_asr
+                else "casefold; preserve ASCII letters/digits/apostrophes; split punctuation"
+            ),
+            "admission_minimum_available_bytes": minimum_available_bytes,
+            "emergency_minimum_available_bytes": LOW_MEMORY_BYTES,
             "group_timeout_seconds": GROUP_TIMEOUT,
         },
     }
 
 
 def compact_trial(
-    report: dict[str, Any], clip: Clip, repeat: int, cpu_seconds: float
+    report: dict[str, Any],
+    clip: Clip,
+    repeat: int,
+    cpu_seconds: float,
+    *,
+    normalizer: Callable[[str], str] = _normalize,
 ) -> dict[str, Any]:
     """Separate source positions and wall time; final-only text is not a live partial."""
     timing = report["native_timing"]
     first = timing["first_nonempty_decode_result"]
     live = first is not None and first.get("phase") != "finalization"
     first_ms = first["wall_elapsed_ms"] if first else None
-    errors, words = word_edits(report.get("reference_transcript", ""), report["final_transcript"])
+    errors, words = word_edits(
+        report.get("reference_transcript", ""), report["final_transcript"], normalizer=normalizer
+    )
     trace = report["native_trace"]
     slips = [
         event["pacing_slip_ms"] for event in trace["feeds"] if event["pacing_slip_ms"] is not None
@@ -220,8 +253,8 @@ def compact_trial(
         "word_edits": errors,
         "reference_words": words,
         "wer": errors / words if words else None,
-        "normalized_reference": _normalize(report.get("reference_transcript", "")),
-        "normalized_hypothesis": _normalize(report["final_transcript"]),
+        "normalized_reference": normalizer(report.get("reference_transcript", "")),
+        "normalized_hypothesis": normalizer(report["final_transcript"]),
         "final_transcript": report["final_transcript"],
     }
 
@@ -265,6 +298,17 @@ def aggregate(rows: list[dict[str, Any]], repetitions: int) -> dict[str, Any]:
             "source_audio_before_first_text_ms": distribution(
                 [row["source_audio_before_first_text_ms"] for row in live]
             ),
+            "source_audio_before_first_ready_ms": distribution(
+                [
+                    row["first_ready"]["source_audio_fed_ms"]
+                    for row in subset
+                    if row["first_ready"] is not None
+                    and row["first_ready"].get("phase") != "finalization"
+                ]
+            ),
+            "empty_decodes_before_first_text": distribution(
+                [float(row["empty_decodes_before_first_text"]) for row in live]
+            ),
             "decode_ms": distribution([value for row in subset for value in row["decode_ms"]]),
             "rtf": distribution([row["rtf"] for row in subset]),
             "weighted_rtf": total / audio_seconds if audio_seconds else None,
@@ -291,11 +335,23 @@ def aggregate(rows: list[dict[str, Any]], repetitions: int) -> dict[str, Any]:
                 )
                 for clip in CLIPS
             },
+            "by_clip_source_audio_before_first_text_ms": {
+                clip.name: distribution(
+                    [
+                        row["source_audio_before_first_text_ms"]
+                        for row in live
+                        if row["clip"] == clip.name
+                    ]
+                )
+                for clip in CLIPS
+            },
         }
     return modes
 
 
-def run_child(group: Group, output: Path, repetitions: int) -> None:
+def run_child(
+    group: Group, output: Path, repetitions: int, *, normalizer: Callable[[str], str] = _normalize
+) -> None:
     """Native packages are imported only after the supervisor admits the child."""
     await_supervisor(output)
     versions = runtime_versions(group.version)
@@ -343,7 +399,7 @@ def run_child(group: Group, output: Path, repetitions: int) -> None:
                 **settings,
             )
             cpu_after, _ = observer.sample()
-            trial = compact_trial(raw, clip, repeat, cpu_after - cpu_before)
+            trial = compact_trial(raw, clip, repeat, cpu_after - cpu_before, normalizer=normalizer)
             name = f"r{repeat}-{'paced' if paced else 'unpaced'}-{clip.name.removesuffix('.wav')}"
             trial["raw_file"] = name + ".json"
             write_json(output / trial["raw_file"], {"trial": trial, "baseline": raw})
@@ -390,25 +446,46 @@ def fresh_group_directory(output: Path, name: str) -> Path:
     return directory
 
 
-def main() -> int:
+def main(*, x_asr: bool = False) -> int:
+    groups = X_ASR_GROUPS if x_asr else GROUPS
+    module = "tools.benchmark_x_asr_models" if x_asr else "tools.benchmark_nemotron_models"
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate-python", type=Path)
+    if x_asr:
+        parser.add_argument(
+            "--reduced-memory-preflight",
+            action="store_true",
+            help="use 1280 MiB admission for both models; retain 384 MiB emergency stop",
+        )
+    else:
+        parser.add_argument("--candidate-python", type=Path)
     parser.add_argument("--output-directory", type=Path, required=True)
-    parser.add_argument("--repetitions", type=int, default=5, choices=range(1, 6))
+    parser.add_argument("--repetitions", type=int, default=3 if x_asr else 5, choices=range(1, 6))
     parser.add_argument(
         "--resume", action="store_true", help="reuse a suite directory, skipping successful groups"
     )
-    parser.add_argument("--child-group", choices=[g.name for g in GROUPS], help=argparse.SUPPRESS)
+    parser.add_argument("--child-group", choices=[g.name for g in groups], help=argparse.SUPPRESS)
     args = parser.parse_args()
     out = args.output_directory.resolve()
     if args.child_group:
-        run_child(next(g for g in GROUPS if g.name == args.child_group), out, args.repetitions)
+        run_child(
+            next(g for g in groups if g.name == args.child_group),
+            out,
+            args.repetitions,
+            normalizer=normalize_unicode if x_asr else _normalize,
+        )
         return 0
-    if args.candidate_python is None or not args.candidate_python.is_file():
-        parser.error("--candidate-python must point to the isolated 1.13.5 interpreter")
-    candidate = args.candidate_python.resolve()
-    if candidate == Path(sys.executable).resolve():
-        parser.error("candidate must be separate from the pinned interpreter")
+    candidate: Path | None = None
+    if not x_asr:
+        if args.candidate_python is None or not args.candidate_python.is_file():
+            parser.error("--candidate-python must point to the isolated 1.13.5 interpreter")
+        candidate = args.candidate_python.resolve()
+        if candidate == Path(sys.executable).resolve():
+            parser.error("candidate must be separate from the pinned interpreter")
+    admission = (
+        X_ASR_REDUCED_PREFLIGHT_BYTES
+        if x_asr and args.reduced_memory_preflight
+        else MIN_AVAILABLE_BYTES
+    )
     if args.resume:
         if not (out / "summary.json").is_file():
             parser.error("resume requires the existing suite summary.json")
@@ -418,7 +495,7 @@ def main() -> int:
         summary = {"status": "running", "groups": []}
     try:
         runtime_versions(PIN)
-        inputs = input_manifest(args.repetitions)
+        inputs = input_manifest(args.repetitions, x_asr=x_asr, minimum_available_bytes=admission)
         if args.resume and "inputs" in summary and summary["inputs"] != inputs:
             print("Resume input hashes or settings differ; use a new suite directory", flush=True)
             return 1
@@ -427,18 +504,20 @@ def main() -> int:
         summary.pop("error", None)
         write_json(out / "summary.json", summary)
         completed = completed_groups(summary, args.repetitions)
-        for group in GROUPS:
+        for group in groups:
             if group.name in completed:
                 print(f"Skipping completed {group.name}", flush=True)
                 continue
             directory = fresh_group_directory(out, group.name)
             executable = candidate if group.version == CANDIDATE_VERSION else Path(sys.executable)
+            if executable is None:
+                raise ValueError("candidate interpreter is required for this runtime group")
             command = [
                 str(executable),
                 "-X",
                 "utf8",
                 "-m",
-                "tools.benchmark_nemotron_models",
+                module,
                 "--child-group",
                 group.name,
                 "--output-directory",
@@ -448,7 +527,12 @@ def main() -> int:
             ]
             print(f"Running {group.name}; progress: {directory / 'runtime.log'}", flush=True)
             process = supervise_native(
-                command, directory, ROOT, log_name="runtime.log", timeout_seconds=GROUP_TIMEOUT
+                command,
+                directory,
+                ROOT,
+                log_name="runtime.log",
+                timeout_seconds=GROUP_TIMEOUT,
+                minimum_available_bytes=admission,
             )
             write_json(directory / "process.json", process)
             result_path = directory / "results.json"

@@ -113,3 +113,28 @@ def test_nemotron_profile_all_int8_and_128_features(tmp_path: Path, stride: int)
         baseline.load_recognizer(tmp_path, "int8", profile)
     assert factory.call_args.kwargs["feature_dim"] == 128
     assert factory.call_args.kwargs["num_threads"] == 2
+
+
+def test_x_asr_uses_verified_mixed_precision_and_80_features(tmp_path: Path) -> None:
+    profile = "x-asr-zh-en-160ms"
+    precision = "int8-encoder-joiner"
+    files = baseline.model_files(precision, profile)
+    assert files == {
+        "tokens": "tokens.txt",
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.onnx",
+        "joiner": "joiner.int8.onnx",
+    }
+    assert profile not in baseline.MODEL_PROFILES
+    for wrong in ("int8", "int8-encoder", "fp32"):
+        with pytest.raises(ValueError, match="unsupported precision"):
+            baseline.model_files(wrong, profile)
+    for filename in files.values():
+        (tmp_path / filename).write_bytes(b"fixture")
+    with patch.object(baseline.sherpa_onnx.OnlineRecognizer, "from_transducer") as factory:
+        baseline.load_recognizer(tmp_path, precision, profile)
+    for role, filename in files.items():
+        assert factory.call_args.kwargs[role] == str(tmp_path / filename)
+    assert factory.call_args.kwargs["feature_dim"] == 80
+    assert factory.call_args.kwargs["num_threads"] == 2
+    assert factory.call_args.kwargs["provider"] == "cpu"
