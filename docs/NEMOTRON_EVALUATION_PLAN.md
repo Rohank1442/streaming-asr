@@ -1,5 +1,7 @@
 # P0 — Nemotron model evaluation and integration
 
+**Priority update (2026-12-30):** Paused in favor of the [local Zipformer token emission investigation](TOKEN_EMISSION_LATENCY_PLAN.md), following the completed [X-ASR comparison](X_ASR_EVALUATION_PLAN.md). The Nemotron matched suite was blocked by insufficient available RAM; one earlier isolated-runtime Zipformer control group completed, but no matched Nemotron candidate measurements or model selection resulted. Preserve all prior results and implementation. Cloud/GPU deployment and resuming the matched suite require owner approval after the local investigation.
+
 **Status:** Step 1 complete: both official English exports passed static and native transcript verification under isolated Sherpa-ONNX 1.13.5. The pinned runtime's 160 ms accuracy failure was resolved by the isolated newer runtime on two clips (0/66 word errors). Preliminary 80 ms smoke is slower than real time on this CPU (RTF 1.443) and needs the same 750 ms of source input as 160 ms on `0.wav`. Step 2 standalone benchmark extension implemented and offline checks passed; owner-run matched suite is pending. Production dependencies and model defaults remain unchanged. No candidate has been selected or integrated.
 
 ## Objective and scope
@@ -264,6 +266,10 @@ Proposed starting matrix (owner confirms corpus and counts before executing): re
 
 Paced real-time schedule: define speech-relative latency from the annotated source onset on the same planned input clock to the first nonempty result wall timestamp. Record the actual arrival/availability of PCM; if the existing pacer feeds the first chunk at t=0, make that convention explicit and preserve it for all models. Unpaced input is not a live user: report compute-relative time from first feed and source PCM needed at emission, never subtract real-time speech onset from unpaced wall time or label it live latency. Report unpaced RTF and paced RTF separately, alongside batch/decode elapsed over source audio duration.
 
+#### Owner-run partial suite evidence (2026-12-29)
+
+Four attempts did not complete a matched Nemotron comparison. The [224204 summary](../outputs/baseline/nemotron-comparison-20261229-224204/summary.json) failed before inference at 2461 MiB available; the [224703 summary](../outputs/baseline/nemotron-comparison-20261229-224703/summary.json) at 2556 MiB and the [224903 summary](../outputs/baseline/nemotron-comparison-20261229-224903/summary.json) at 1073 MiB, all below 2560 MiB. The [224253 partial suite](../outputs/baseline/nemotron-comparison-20261229-224253/summary.json) completed the runtime-matched Zipformer control (20 measured streams, 10 paced and 10 unpaced) under isolated 1.13.5, then stopped at 2427 MiB before the next group's native launch. Retain the [control trial results](../outputs/baseline/nemotron-comparison-20261229-224253/A-zipformer-runtime-matched/results.json), per-stream traces and process evidence. These are useful historical control observations but not a completed matched comparison or a basis for selecting Nemotron. Future resumption is deferred and must satisfy the suite's input/code-hash and memory checks; start a fresh suite if they differ.
+
 ### Steps 4–5 — Compare metrics and attribute latency
 
 Collect raw per-feed/readiness/decode/result timestamps plus an utterance summary; include phase (main audio vs finalization), source sample position, text/empty/unchanged result and elapsed native operations. Treat a nonempty partial as an availability metric, not a correctness guarantee. Show first partial text, stable/accurate prefix behavior where reference permits, revisions, full final text and WER. No summation of overlapping durations or interpretation of first readiness as first text.
@@ -326,11 +332,11 @@ Report speech-end-to-final separately from endpoint-to-final (which excludes VAD
 
 | Step | Task | Priority/status |
 | --- | --- | --- |
-| 1 | Download and verify models | P0 — approved; tool ready, owner-run evidence pending |
-| 2 | Extend standalone benchmark | P0 — after verification and approval |
-| 3 | Controlled benchmarks | P0 — owner-run batch |
-| 4 | Compare metrics | P0 — pending evidence |
-| 5 | Investigate decoding behavior | P0 — pending evidence |
+| 1 | Download and verify models | Completed in isolated 1.13.5; pinned accuracy failure recorded |
+| 2 | Extend standalone benchmark | Completed, focused offline verification recorded |
+| 3 | Controlled benchmarks | Deferred; partial control only, suite blocked by RAM |
+| 4 | Compare metrics | Deferred - matched evidence pending |
+| 5 | Investigate decoding behavior | Deferred for Nemotron; local Zipformer investigation active |
 | 6 | Select model | P0 — approval gate |
 | 7 | Integrate selected model | P0 — separate approval |
 | 8 | Correctness and regression | P0 — approval for any additional code slice |

@@ -12,7 +12,7 @@ The standalone worker has recorded [W12 evidence](WORKER_BENCHMARK.md), and gate
 
 ## Problem statement
 
-**Active performance milestone:** [P0 — Nemotron model evaluation and integration](NEMOTRON_EVALUATION_PLAN.md), based on the [completed single-client investigation](SINGLE_CLIENT_LATENCY_PLAN.md). Verify standalone compatibility, compare model-only latency/accuracy/resource costs and approve selection before integration. Original concurrency milestones remain deferred; 32-client stability and full regression are not established.
+**Active performance milestone:** [P0 - Token emission latency investigation](TOKEN_EMISSION_LATENCY_PLAN.md), based on the [single-client investigation](SINGLE_CLIENT_LATENCY_PLAN.md), [X-ASR comparison](X_ASR_EVALUATION_PLAN.md) and reconstructed gateway-input replay. Investigate the existing Zipformer decoder locally and review evidence before each approved change. [Nemotron evaluation/cloud deployment](NEMOTRON_EVALUATION_PLAN.md) are deferred. Original concurrency milestones remain deferred; 32-client stability and full regression are not established.
 
 Streaming ASR needs to serve long-lived client connections while distributing stateful recognition streams across workers. The system must coordinate speech segmentation, worker capacity, streaming inference and partial results without unbounded queues or confusing session failures with individual utterance failures.
 
