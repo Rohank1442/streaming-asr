@@ -67,6 +67,20 @@ class WindowsProcess:
         ticks = sum((t.dwHighDateTime << 32) + t.dwLowDateTime for t in (kernel, user))
         return ticks / 10_000_000, memory.working_set_size
 
+    def memory_snapshot(self) -> dict[str, int]:
+        """Return Windows working-set/commit counters; page faults include soft faults."""
+        memory = _MemoryCounters()
+        memory.cb = ct.sizeof(memory)
+        if not self._memory(self._handle, ct.byref(memory), memory.cb):
+            raise ct.WinError(ct.get_last_error())
+        return {
+            "working_set_bytes": memory.working_set_size,
+            "peak_working_set_bytes": memory.peak_working_set_size,
+            "page_fault_count": memory.page_fault_count,
+            "commit_bytes": memory.pagefile_usage,
+            "peak_commit_bytes": memory.peak_pagefile_usage,
+        }
+
 
 def installed_memory_bytes() -> int | None:
     memory = ct.c_ulonglong()
@@ -95,3 +109,14 @@ def system_visible_memory_bytes() -> int | None:
     query = ct.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx
     query.argtypes = (ct.POINTER(_MemoryStatus),)
     return memory.total_physical if query(ct.byref(memory)) else None
+
+
+def available_system_memory_bytes() -> int:
+    """Return available physical RAM for an isolated diagnostic admission check."""
+    memory = _MemoryStatus()
+    memory.length = ct.sizeof(memory)
+    query = ct.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx
+    query.argtypes = (ct.POINTER(_MemoryStatus),)
+    if not query(ct.byref(memory)):
+        raise ct.WinError(ct.get_last_error())
+    return memory.available_physical
