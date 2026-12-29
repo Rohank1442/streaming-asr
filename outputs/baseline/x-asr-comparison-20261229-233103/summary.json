@@ -1,0 +1,844 @@
+{
+  "status": "completed",
+  "groups": [
+    {
+      "group": {
+        "name": "A-zipformer-pinned",
+        "version": "1.12.29",
+        "profile": "zipformer-en-2023-06-26",
+        "precision": "int8-encoder"
+      },
+      "attempt_directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\x-asr-comparison-20261229-233103\\A-zipformer-pinned",
+      "process": {
+        "launcher_pid": 7104,
+        "native_pid": 4328,
+        "exit_code": 0,
+        "stopped": null,
+        "observer_error": null,
+        "initial_available_physical_bytes": 1402499072,
+        "admission_minimum_available_bytes": 1342177280,
+        "emergency_minimum_available_bytes": 402653184,
+        "minimum_available_physical_bytes": 1001140224,
+        "sampled_native_memory_max": {
+          "working_set_bytes": 249888768,
+          "peak_working_set_bytes": 255143936,
+          "page_fault_count": 120400,
+          "commit_bytes": 601427968,
+          "peak_commit_bytes": 606703616
+        },
+        "memory_note": "page fault count includes soft faults, not a disk paging measurement"
+      },
+      "results_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\x-asr-comparison-20261229-233103\\A-zipformer-pinned\\results.json",
+      "runtime": {
+        "status": "completed",
+        "group": {
+          "name": "A-zipformer-pinned",
+          "version": "1.12.29",
+          "profile": "zipformer-en-2023-06-26",
+          "precision": "int8-encoder"
+        },
+        "versions": {
+          "sherpa-onnx": "1.12.29",
+          "sherpa-onnx-core": "1.12.29",
+          "numpy": "1.26.1",
+          "onnxruntime": "1.20.1"
+        },
+        "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "executable": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Scripts\\python.exe",
+        "platform": "Windows-10-10.0.26300-SP0",
+        "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+        "model_load_seconds": 3.2321044999998776,
+        "native_onnxruntime": {
+          "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+          "version": "1.23.2"
+        },
+        "memory_after_load": {
+          "working_set_bytes": 183808000,
+          "peak_working_set_bytes": 255143936,
+          "page_fault_count": 117961,
+          "commit_bytes": 535109632,
+          "peak_commit_bytes": 606703616
+        },
+        "warmup_completed": true,
+        "memory_last_checkpoint": {
+          "working_set_bytes": 193363968,
+          "peak_working_set_bytes": 255143936,
+          "page_fault_count": 120338,
+          "commit_bytes": 545710080,
+          "peak_commit_bytes": 606703616
+        }
+      },
+      "metrics": {
+        "paced": {
+          "completed": 6,
+          "expected": 6,
+          "missing_live_partial": 0,
+          "onset_to_first_partial_ms": {
+            "count": 3,
+            "mean": 755.0479999999999,
+            "p50": 757.4169999999999,
+            "p95": 759.901,
+            "max": 760.1769999999999
+          },
+          "first_input_to_first_partial_ms": {
+            "count": 6,
+            "mean": 1136.5808333333332,
+            "p50": 1136.9035,
+            "p95": 1141.2825,
+            "max": 1141.651
+          },
+          "source_audio_before_first_text_ms": {
+            "count": 6,
+            "mean": 1125.0,
+            "p50": 1125.0,
+            "p95": 1125.0,
+            "max": 1125.0
+          },
+          "source_audio_before_first_ready_ms": {
+            "count": 6,
+            "mean": 475.0,
+            "p50": 475.0,
+            "p95": 475.0,
+            "max": 475.0
+          },
+          "empty_decodes_before_first_text": {
+            "count": 6,
+            "mean": 2.0,
+            "p50": 2.0,
+            "p95": 2.0,
+            "max": 2.0
+          },
+          "decode_ms": {
+            "count": 225,
+            "mean": 35.18065777777775,
+            "p50": 35.139,
+            "p95": 43.364999999999995,
+            "max": 68.875
+          },
+          "rtf": {
+            "count": 6,
+            "mean": 1.0075833333333335,
+            "p50": 1.0074999999999998,
+            "p95": 1.01105,
+            "max": 1.0112
+          },
+          "weighted_rtf": 1.0062067980576979,
+          "cpu_percent_one_core": 46.41730277370108,
+          "stream_open_ms": {
+            "count": 6,
+            "mean": 0.727,
+            "p50": 0.7549999999999999,
+            "p95": 0.9700000000000001,
+            "max": 1.0230000000000001
+          },
+          "max_pacing_slip_ms": 45.573,
+          "last_feed_slip_ms": {
+            "count": 6,
+            "mean": 0.5781666666666666,
+            "p50": 0.527,
+            "p95": 1.04825,
+            "max": 1.136
+          },
+          "corpus_wer_first_repetition": {
+            "repeat": 1,
+            "clips": 2,
+            "words": 66,
+            "edits": 1,
+            "wer": 0.015151515151515152
+          },
+          "corpus_wer_by_repetition": [
+            {
+              "repeat": 1,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            },
+            {
+              "repeat": 2,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            },
+            {
+              "repeat": 3,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            }
+          ],
+          "by_clip_first_partial_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1135.0479999999998,
+              "p50": 1137.417,
+              "p95": 1139.9009999999998,
+              "max": 1140.177
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1138.1136666666669,
+              "p50": 1136.39,
+              "p95": 1141.1249,
+              "max": 1141.651
+            }
+          },
+          "by_clip_source_audio_before_first_text_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            }
+          }
+        },
+        "unpaced": {
+          "completed": 6,
+          "expected": 6,
+          "missing_live_partial": 0,
+          "onset_to_first_partial_ms": {
+            "count": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "first_input_to_first_partial_ms": {
+            "count": 6,
+            "mean": 86.0785,
+            "p50": 79.2125,
+            "p95": 104.31275000000001,
+            "max": 104.796
+          },
+          "source_audio_before_first_text_ms": {
+            "count": 6,
+            "mean": 1125.0,
+            "p50": 1125.0,
+            "p95": 1125.0,
+            "max": 1125.0
+          },
+          "source_audio_before_first_ready_ms": {
+            "count": 6,
+            "mean": 475.0,
+            "p50": 475.0,
+            "p95": 475.0,
+            "max": 475.0
+          },
+          "empty_decodes_before_first_text": {
+            "count": 6,
+            "mean": 2.0,
+            "p50": 2.0,
+            "p95": 2.0,
+            "max": 2.0
+          },
+          "decode_ms": {
+            "count": 225,
+            "mean": 26.008502222222234,
+            "p50": 25.332,
+            "p95": 34.5608,
+            "max": 36.889
+          },
+          "rtf": {
+            "count": 6,
+            "mean": 0.09216666666666666,
+            "p50": 0.08505,
+            "p95": 0.11207500000000001,
+            "max": 0.1149
+          },
+          "weighted_rtf": 0.08814910025706942,
+          "cpu_percent_one_core": 380.99259583292826,
+          "stream_open_ms": {
+            "count": 6,
+            "mean": 0.6368333333333333,
+            "p50": 0.611,
+            "p95": 0.7962499999999999,
+            "max": 0.7969999999999999
+          },
+          "max_pacing_slip_ms": null,
+          "last_feed_slip_ms": {
+            "count": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "corpus_wer_first_repetition": {
+            "repeat": 1,
+            "clips": 2,
+            "words": 66,
+            "edits": 1,
+            "wer": 0.015151515151515152
+          },
+          "corpus_wer_by_repetition": [
+            {
+              "repeat": 1,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            },
+            {
+              "repeat": 2,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            },
+            {
+              "repeat": 3,
+              "clips": 2,
+              "words": 66,
+              "edits": 1,
+              "wer": 0.015151515151515152
+            }
+          ],
+          "by_clip_first_partial_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 94.41199999999999,
+              "p50": 102.863,
+              "p95": 104.6027,
+              "max": 104.796
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 77.745,
+              "p50": 76.659,
+              "p95": 81.2553,
+              "max": 81.766
+            }
+          },
+          "by_clip_source_audio_before_first_text_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": {
+        "name": "B-x-asr160-pinned",
+        "version": "1.12.29",
+        "profile": "x-asr-zh-en-160ms",
+        "precision": "int8-encoder-joiner"
+      },
+      "attempt_directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\x-asr-comparison-20261229-233103\\B-x-asr160-pinned-attempt-2",
+      "process": {
+        "launcher_pid": 16648,
+        "native_pid": 11348,
+        "exit_code": 0,
+        "stopped": null,
+        "observer_error": null,
+        "initial_available_physical_bytes": 1466994688,
+        "admission_minimum_available_bytes": 1342177280,
+        "emergency_minimum_available_bytes": 402653184,
+        "minimum_available_physical_bytes": 846647296,
+        "sampled_native_memory_max": {
+          "working_set_bytes": 444936192,
+          "peak_working_set_bytes": 455122944,
+          "page_fault_count": 286279,
+          "commit_bytes": 797241344,
+          "peak_commit_bytes": 807682048
+        },
+        "memory_note": "page fault count includes soft faults, not a disk paging measurement"
+      },
+      "results_file": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\outputs\\baseline\\x-asr-comparison-20261229-233103\\B-x-asr160-pinned-attempt-2\\results.json",
+      "runtime": {
+        "status": "completed",
+        "group": {
+          "name": "B-x-asr160-pinned",
+          "version": "1.12.29",
+          "profile": "x-asr-zh-en-160ms",
+          "precision": "int8-encoder-joiner"
+        },
+        "versions": {
+          "sherpa-onnx": "1.12.29",
+          "sherpa-onnx-core": "1.12.29",
+          "numpy": "1.26.1",
+          "onnxruntime": "1.20.1"
+        },
+        "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "executable": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Scripts\\python.exe",
+        "platform": "Windows-10-10.0.26300-SP0",
+        "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+        "model_load_seconds": 6.370193000000199,
+        "native_onnxruntime": {
+          "dll": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\.venv\\Lib\\site-packages\\sherpa_onnx\\lib\\onnxruntime.dll",
+          "version": "1.23.2"
+        },
+        "memory_after_load": {
+          "working_set_bytes": 289005568,
+          "peak_working_set_bytes": 455122944,
+          "page_fault_count": 281517,
+          "commit_bytes": 642199552,
+          "peak_commit_bytes": 807682048
+        },
+        "warmup_completed": true,
+        "memory_last_checkpoint": {
+          "working_set_bytes": 307220480,
+          "peak_working_set_bytes": 455122944,
+          "page_fault_count": 286269,
+          "commit_bytes": 663269376,
+          "peak_commit_bytes": 807682048
+        }
+      },
+      "metrics": {
+        "paced": {
+          "completed": 6,
+          "expected": 6,
+          "missing_live_partial": 0,
+          "onset_to_first_partial_ms": {
+            "count": 3,
+            "mean": 762.2033333333334,
+            "p50": 761.012,
+            "p95": 769.4954000000001,
+            "max": 770.4380000000001
+          },
+          "first_input_to_first_partial_ms": {
+            "count": 6,
+            "mean": 1220.5148333333334,
+            "p50": 1217.814,
+            "p95": 1308.43275,
+            "max": 1311.221
+          },
+          "source_audio_before_first_text_ms": {
+            "count": 6,
+            "mean": 1200.0,
+            "p50": 1200.0,
+            "p95": 1275.0,
+            "max": 1275.0
+          },
+          "source_audio_before_first_ready_ms": {
+            "count": 6,
+            "mean": 325.0,
+            "p50": 325.0,
+            "p95": 325.0,
+            "max": 325.0
+          },
+          "empty_decodes_before_first_text": {
+            "count": 6,
+            "mean": 5.5,
+            "p50": 5.5,
+            "p95": 6.0,
+            "max": 6.0
+          },
+          "decode_ms": {
+            "count": 453,
+            "mean": 47.00563796909492,
+            "p50": 46.915,
+            "p95": 57.079,
+            "max": 96.838
+          },
+          "rtf": {
+            "count": 6,
+            "mean": 1.0201166666666666,
+            "p50": 1.0196999999999998,
+            "p95": 1.03,
+            "max": 1.0309
+          },
+          "weighted_rtf": 1.0165781205369895,
+          "cpu_percent_one_core": 102.20452706347778,
+          "stream_open_ms": {
+            "count": 6,
+            "mean": 1.0351666666666668,
+            "p50": 1.0230000000000001,
+            "p95": 1.13625,
+            "max": 1.1520000000000001
+          },
+          "max_pacing_slip_ms": 73.361,
+          "last_feed_slip_ms": {
+            "count": 6,
+            "mean": 0.4040000000000001,
+            "p50": 0.3795,
+            "p95": 0.70525,
+            "max": 0.758
+          },
+          "corpus_wer_first_repetition": {
+            "repeat": 1,
+            "clips": 2,
+            "words": 66,
+            "edits": 3,
+            "wer": 0.045454545454545456
+          },
+          "corpus_wer_by_repetition": [
+            {
+              "repeat": 1,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            },
+            {
+              "repeat": 2,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            },
+            {
+              "repeat": 3,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            }
+          ],
+          "by_clip_first_partial_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1142.2033333333334,
+              "p50": 1141.012,
+              "p95": 1149.4954,
+              "max": 1150.438
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1298.8263333333334,
+              "p50": 1300.068,
+              "p95": 1310.1057,
+              "max": 1311.221
+            }
+          },
+          "by_clip_source_audio_before_first_text_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1275.0,
+              "p50": 1275.0,
+              "p95": 1275.0,
+              "max": 1275.0
+            }
+          }
+        },
+        "unpaced": {
+          "completed": 6,
+          "expected": 6,
+          "missing_live_partial": 0,
+          "onset_to_first_partial_ms": {
+            "count": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "first_input_to_first_partial_ms": {
+            "count": 6,
+            "mean": 237.92616666666666,
+            "p50": 237.8745,
+            "p95": 288.4745,
+            "max": 298.075
+          },
+          "source_audio_before_first_text_ms": {
+            "count": 6,
+            "mean": 1200.0,
+            "p50": 1200.0,
+            "p95": 1275.0,
+            "max": 1275.0
+          },
+          "source_audio_before_first_ready_ms": {
+            "count": 6,
+            "mean": 325.0,
+            "p50": 325.0,
+            "p95": 325.0,
+            "max": 325.0
+          },
+          "empty_decodes_before_first_text": {
+            "count": 6,
+            "mean": 5.5,
+            "p50": 5.5,
+            "p95": 6.0,
+            "max": 6.0
+          },
+          "decode_ms": {
+            "count": 453,
+            "mean": 33.77846799116999,
+            "p50": 33.21,
+            "p95": 40.4736,
+            "max": 91.491
+          },
+          "rtf": {
+            "count": 6,
+            "mean": 0.2277,
+            "p50": 0.22794999999999999,
+            "p95": 0.239275,
+            "max": 0.2405
+          },
+          "weighted_rtf": 0.22377892030848331,
+          "cpu_percent_one_core": 334.05928904205757,
+          "stream_open_ms": {
+            "count": 6,
+            "mean": 0.8908333333333333,
+            "p50": 0.8425,
+            "p95": 1.1099999999999999,
+            "max": 1.1119999999999999
+          },
+          "max_pacing_slip_ms": null,
+          "last_feed_slip_ms": {
+            "count": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "corpus_wer_first_repetition": {
+            "repeat": 1,
+            "clips": 2,
+            "words": 66,
+            "edits": 3,
+            "wer": 0.045454545454545456
+          },
+          "corpus_wer_by_repetition": [
+            {
+              "repeat": 1,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            },
+            {
+              "repeat": 2,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            },
+            {
+              "repeat": 3,
+              "clips": 2,
+              "words": 66,
+              "edits": 3,
+              "wer": 0.045454545454545456
+            }
+          ],
+          "by_clip_first_partial_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 243.04833333333332,
+              "p50": 259.673,
+              "p95": 294.2348,
+              "max": 298.075
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 232.804,
+              "p50": 235.375,
+              "p95": 239.8741,
+              "max": 240.374
+            }
+          },
+          "by_clip_source_audio_before_first_text_ms": {
+            "0.wav": {
+              "count": 3,
+              "mean": 1125.0,
+              "p50": 1125.0,
+              "p95": 1125.0,
+              "max": 1125.0
+            },
+            "1.wav": {
+              "count": 3,
+              "mean": 1275.0,
+              "p50": 1275.0,
+              "p95": 1275.0,
+              "max": 1275.0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "inputs": {
+    "suite": "x-asr",
+    "corpus": [
+      {
+        "name": "0.wav",
+        "speech_start_ms": 380.0,
+        "speech_end_ms": 6150.0,
+        "bytes": 212044,
+        "sha256": "6bc58a4efdf20daac252b6b1502632601a71efe0308f6757dc1eda34891a7e4f",
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26\\test_wavs\\0.wav",
+        "duration_ms": 6625.0,
+        "reference": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS",
+        "annotation_provenance": "owner supplied 2026-12-29"
+      },
+      {
+        "name": "1.wav",
+        "speech_start_ms": null,
+        "speech_end_ms": null,
+        "bytes": 534924,
+        "sha256": "5143a6ba93c4b274e2c4ac22deb75c2c48936c853f0519add1de828b6c79cc5a",
+        "path": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26\\test_wavs\\1.wav",
+        "duration_ms": 16715.0,
+        "reference": "GOD AS A DIRECT CONSEQUENCE OF THE SIN WHICH MAN THUS PUNISHED HAD GIVEN HER A LOVELY CHILD WHOSE PLACE WAS ON THAT SAME DISHONOURED BOSOM TO CONNECT HER PARENT FOR EVER WITH THE RACE AND DESCENT OF MORTALS AND TO BE FINALLY A BLESSED SOUL IN HEAVEN",
+        "annotation_provenance": null
+      }
+    ],
+    "models": {
+      "zipformer-en-2023-06-26": {
+        "directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "stride_ms": 320,
+        "feature_dim": 80,
+        "files": {
+          "tokens": {
+            "name": "tokens.txt",
+            "bytes": 5048,
+            "sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"
+          },
+          "encoder": {
+            "name": "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "bytes": 71083163,
+            "sha256": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1"
+          },
+          "decoder": {
+            "name": "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+            "bytes": 2092621,
+            "sha256": "7bf787f90b194b307e5a4ad6a34fadb4e748304c35f78a8d66358a05b13ee6ef"
+          },
+          "joiner": {
+            "name": "joiner-epoch-99-avg-1-chunk-16-left-128.onnx",
+            "bytes": 1026405,
+            "sha256": "210591f72b3c56b8364f85f345dca240bc2b4c00632848f4aa923630d5639d3b"
+          }
+        }
+      },
+      "x-asr-zh-en-160ms": {
+        "directory": "C:\\Users\\rohan\\OneDrive\\Desktop\\streaming-asr\\models\\sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
+        "stride_ms": 160,
+        "feature_dim": 80,
+        "files": {
+          "tokens": {
+            "name": "tokens.txt",
+            "bytes": 59240,
+            "sha256": "ad0df596d9cc60c90795409549ccf7d1c4f901bdc060dd6b2b067d9ef2fddfaf"
+          },
+          "encoder": {
+            "name": "encoder.int8.onnx",
+            "bytes": 155278641,
+            "sha256": "aad87c04ae3a6332f14560f602b830bafa669e6d8f0db9879debc7c5071765c8"
+          },
+          "decoder": {
+            "name": "decoder.onnx",
+            "bytes": 11309084,
+            "sha256": "fd2ac10c5936a1411f7a68e669e8cfec882b17791dd2ca44ab9baf69bb8ab855"
+          },
+          "joiner": {
+            "name": "joiner.int8.onnx",
+            "bytes": 2581422,
+            "sha256": "82e88dad29301e29144565cd3b7347fa163f07ddb30ea60346b7c4c536adf4ba"
+          },
+          "bpe": {
+            "name": "bpe.model",
+            "bytes": 359499,
+            "sha256": "f3858eb428e082d7e89f13b0711c7a2ce195fa98dd5b80879645d346fb3e01e7"
+          }
+        }
+      }
+    },
+    "benchmark_code": [
+      {
+        "name": "benchmark_nemotron_models.py",
+        "bytes": 23264,
+        "sha256": "3c087ccb8811ffba42585b361e93aa46db8984813e7f377d36a59cee6c94fe8e"
+      },
+      {
+        "name": "run_sherpa_baseline.py",
+        "bytes": 15820,
+        "sha256": "6dcd8c972d6be01a352fa7b70c08aef85a16adf23530b94b09370ad81380ad5f"
+      },
+      {
+        "name": "baseline_model_profiles.py",
+        "bytes": 2599,
+        "sha256": "6d937dd825e909c3b7c114220227e1ddd3c42a1183cde68cff244f21b465ce47"
+      },
+      {
+        "name": "nemotron_runtime.py",
+        "bytes": 5888,
+        "sha256": "e67d7545d46b8582b4af766a26422a339fda4dc3dba01ca64a980088d879737f"
+      },
+      {
+        "name": "diagnose_nemotron_accuracy.py",
+        "bytes": 14268,
+        "sha256": "ac0a30e849dbb8f983943e386f109497c4dc21c17c9eb5b75f383ebfb7319c8f"
+      },
+      {
+        "name": "check_nemotron_model.py",
+        "bytes": 13515,
+        "sha256": "88f28fd125e4e88f7fd4f1a11caa7f3f8bc88adaec109973b85a66692cc205c1"
+      },
+      {
+        "name": "windows_process_stats.py",
+        "bytes": 5039,
+        "sha256": "fdce2bbdd5ec89623ca0be221dd8a89e7b58bb65f69aa85ddf3a67da658a827e"
+      },
+      {
+        "name": "benchmark_x_asr_models.py",
+        "bytes": 200,
+        "sha256": "7e5ea82432a284ee2f2ef54e632133a34b6eaa429efbd624c288d10bb69626e5"
+      },
+      {
+        "name": "check_x_asr_model.py",
+        "bytes": 9547,
+        "sha256": "bb3df446775886b09ebcb2b585c807548852a91278635607025aebed5f0fcfbb"
+      }
+    ],
+    "groups": [
+      {
+        "name": "A-zipformer-pinned",
+        "version": "1.12.29",
+        "profile": "zipformer-en-2023-06-26",
+        "precision": "int8-encoder"
+      },
+      {
+        "name": "B-x-asr160-pinned",
+        "version": "1.12.29",
+        "profile": "x-asr-zh-en-160ms",
+        "precision": "int8-encoder-joiner"
+      }
+    ],
+    "settings": {
+      "chunk_ms": 25,
+      "threads": 2,
+      "provider": "cpu",
+      "decoding": "greedy_search",
+      "endpoint_detection": false,
+      "tail_ms": 660,
+      "leading_padding_ms": 0,
+      "gain": 1.0,
+      "repetitions": 3,
+      "warmup_streams_per_group": 1,
+      "concurrency": 1,
+      "pacing_clock": "first chunk at time 0; next at preceding sample-duration deadline",
+      "normalization": "casefold; preserve Unicode letters/digits/apostrophes; split punctuation",
+      "admission_minimum_available_bytes": 1342177280,
+      "emergency_minimum_available_bytes": 402653184,
+      "group_timeout_seconds": 900
+    }
+  }
+}

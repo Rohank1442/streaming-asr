@@ -1,0 +1,12 @@
+B-x-asr160-pinned r1-paced-0: RTF 1.027, WER 0.0%
+B-x-asr160-pinned r1-paced-1: RTF 1.013, WER 6.2%
+B-x-asr160-pinned r1-unpaced-0: RTF 0.240, WER 0.0%
+B-x-asr160-pinned r1-unpaced-1: RTF 0.222, WER 6.2%
+B-x-asr160-pinned r2-unpaced-1: RTF 0.213, WER 6.2%
+B-x-asr160-pinned r2-unpaced-0: RTF 0.234, WER 0.0%
+B-x-asr160-pinned r2-paced-1: RTF 1.012, WER 6.2%
+B-x-asr160-pinned r2-paced-0: RTF 1.031, WER 0.0%
+B-x-asr160-pinned r3-paced-0: RTF 1.027, WER 0.0%
+B-x-asr160-pinned r3-paced-1: RTF 1.012, WER 6.2%
+B-x-asr160-pinned r3-unpaced-0: RTF 0.236, WER 0.0%
+B-x-asr160-pinned r3-unpaced-1: RTF 0.221, WER 6.2%

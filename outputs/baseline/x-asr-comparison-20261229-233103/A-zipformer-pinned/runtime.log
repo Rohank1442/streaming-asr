@@ -1,0 +1,12 @@
+A-zipformer-pinned r1-paced-0: RTF 1.010, WER 0.0%
+A-zipformer-pinned r1-paced-1: RTF 1.004, WER 2.1%
+A-zipformer-pinned r1-unpaced-0: RTF 0.115, WER 0.0%
+A-zipformer-pinned r1-unpaced-1: RTF 0.084, WER 2.1%
+A-zipformer-pinned r2-unpaced-1: RTF 0.081, WER 2.1%
+A-zipformer-pinned r2-unpaced-0: RTF 0.086, WER 0.0%
+A-zipformer-pinned r2-paced-1: RTF 1.004, WER 2.1%
+A-zipformer-pinned r2-paced-0: RTF 1.011, WER 0.0%
+A-zipformer-pinned r3-paced-0: RTF 1.011, WER 0.0%
+A-zipformer-pinned r3-paced-1: RTF 1.004, WER 2.1%
+A-zipformer-pinned r3-unpaced-0: RTF 0.104, WER 0.0%
+A-zipformer-pinned r3-unpaced-1: RTF 0.084, WER 2.1%

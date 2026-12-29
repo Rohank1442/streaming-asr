@@ -1,0 +1,19 @@
+{
+  "launcher_pid": 7104,
+  "native_pid": 4328,
+  "exit_code": 0,
+  "stopped": null,
+  "observer_error": null,
+  "initial_available_physical_bytes": 1402499072,
+  "admission_minimum_available_bytes": 1342177280,
+  "emergency_minimum_available_bytes": 402653184,
+  "minimum_available_physical_bytes": 1001140224,
+  "sampled_native_memory_max": {
+    "working_set_bytes": 249888768,
+    "peak_working_set_bytes": 255143936,
+    "page_fault_count": 120400,
+    "commit_bytes": 601427968,
+    "peak_commit_bytes": 606703616
+  },
+  "memory_note": "page fault count includes soft faults, not a disk paging measurement"
+}
