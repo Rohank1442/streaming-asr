@@ -17,6 +17,7 @@ class GatewayConfigTests(unittest.TestCase):
     def test_adopted_defaults_and_immutability(self) -> None:
         settings = GatewaySettings()
         self.assertEqual((settings.vad_threads, settings.vad_frame_samples), (2, 512))
+        self.assertEqual(settings.vad_batch_size, 1)
         self.assertEqual(
             (settings.client_chunk_samples, settings.worker_packet_max_samples), (320, 320)
         )
@@ -54,6 +55,19 @@ class GatewayConfigTests(unittest.TestCase):
             self.assertTrue(GatewaySettings().vad_diagnostics)
         with self.assertRaises(ValidationError):
             GatewaySettings(vad_diagnostics=True, vad_threads=True)
+
+    def test_vad_batch_size_is_bounded_and_independent_of_analysis_frame(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            path.write_text("vad_batch_size: 2\n", encoding="utf-8")
+            self.assertEqual(load_settings(path).vad_batch_size, 2)
+            with patch.dict(os.environ, {"ASR_GATEWAY_VAD_BATCH_SIZE": "4"}):
+                settings = load_settings(path)
+                self.assertEqual(settings.vad_batch_size, 4)
+                self.assertEqual((settings.vad_frame_samples, settings.max_vad_jobs), (512, 32))
+        for value in (0, -1, 5, True, 1.5, "invalid"):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                GatewaySettings(vad_batch_size=value)
 
     def test_loop_diagnostics_is_opt_in_and_accepts_yaml_booleans(self) -> None:
         self.assertFalse(GatewaySettings().loop_diagnostics)
@@ -112,6 +126,26 @@ class GatewayConfigTests(unittest.TestCase):
         for value in (0, -1, 640, 1600, True, 512.5, "invalid"):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 GatewaySettings(client_chunk_samples=value)
+
+    def test_96ms_ingress_keeps_32ms_analysis_and_independent_egress_cap(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gateway.yaml"
+            path.write_text(
+                "client_chunk_samples: 1536\nworker_packet_max_samples: 512\n", encoding="utf-8"
+            )
+            settings = load_settings(path)
+            self.assertEqual(
+                (
+                    settings.client_chunk_samples,
+                    settings.vad_frame_samples,
+                    settings.worker_packet_max_samples,
+                ),
+                (1536, 512, 512),
+            )
+        with patch.dict(os.environ, {"ASR_GATEWAY_CLIENT_CHUNK_SAMPLES": "1536"}):
+            settings = GatewaySettings()
+            self.assertEqual(settings.client_chunk_samples, 1536)
+            self.assertEqual(settings.worker_packet_max_samples, 320)
 
     def test_invalid_worker_packet_caps_are_rejected(self) -> None:
         for cap in (0, -1, 1601, True, 512.5, "invalid"):

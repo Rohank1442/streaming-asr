@@ -189,6 +189,7 @@ class GatewayRuntime:
                 workers=self.settings.vad_threads,
                 max_jobs=self.settings.max_vad_jobs,
                 max_sessions=self.settings.max_sessions,
+                batch_size=self.settings.vad_batch_size,
                 instance_id=self.lifecycle.instance_id,
                 metrics=self.metrics,
                 profiler=self.profiler,

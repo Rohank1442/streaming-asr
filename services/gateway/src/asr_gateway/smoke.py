@@ -38,8 +38,8 @@ async def transcribe(
 ) -> dict[str, Any]:
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("timeout must be finite and positive")
-    if type(chunk_samples) is not int or chunk_samples not in (320, 512):
-        raise ValueError("chunk_samples must be 320 or 512")
+    if type(chunk_samples) is not int or chunk_samples not in (320, 512, 1536):
+        raise ValueError("chunk_samples must be 320, 512, or 1536")
     chunk_bytes = chunk_samples * 2
     summary: dict[str, Any] = {
         "samples": len(pcm) // 2,
@@ -131,7 +131,7 @@ def main() -> int:
     parser.add_argument("wav", type=Path)
     parser.add_argument("--url", default="ws://127.0.0.1:8000/v1/asr/stream")
     parser.add_argument("--timeout-seconds", type=float, default=90)
-    parser.add_argument("--chunk-samples", type=int, choices=(320, 512), default=320)
+    parser.add_argument("--chunk-samples", type=int, choices=(320, 512, 1536), default=320)
     parser.add_argument("--expect-contains")
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args()

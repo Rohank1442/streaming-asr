@@ -1,6 +1,8 @@
 """Coordinate bounded native VAD while keeping asyncio ownership responsive.
 
-At most max_jobs executor operations are queued/running, including open/close.
+At most max_jobs frame/control operations are queued/running, including open/close.
+Optional FIFO groups share executor submissions and completion notifications,
+not Silero recurrent state or native model calls.
 Each session accepts one ordered frame at a time. Shield native futures: caller
 cancellation closes the logical stream but retains its job/frame until native
 completion, then destroys state. Shutdown waits; it cannot terminate a thread.
@@ -9,8 +11,10 @@ completion, then destroys state. Shutdown waits; it cannot terminate a thread.
 import asyncio
 import logging
 import math
+from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from threading import current_thread
 from time import monotonic, thread_time
 from typing import TypeVar
@@ -23,6 +27,20 @@ from asr_gateway.profiling import LatencyProfiler
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
+
+
+@dataclass(frozen=True, slots=True)
+class _ReadyVadJob:
+    """One reserved frame; native execution and loop completion have separate owners."""
+
+    run: Callable[[], None]
+    complete: Callable[[BaseException | None], None]
+
+
+def _run_group(group: list[_ReadyVadJob]) -> None:
+    # Each job handles its own native exception; unrelated sessions still run.
+    for job in group:
+        job.run()
 
 
 # Retrieve detached owner-task failures so cancellation never leaves an unobserved exception.
@@ -43,13 +61,20 @@ class VadCoordinator:
         max_jobs: int = 32,
         max_sessions: int = 32,
         *,
+        batch_size: int = 1,
         instance_id: str | None = None,
         metrics: GatewayMetrics | None = None,
         profiler: LatencyProfiler | None = None,
     ) -> None:
         if any(type(n) is not int or n <= 0 for n in (workers, max_jobs, max_sessions)):
             raise ValueError("VAD executor/session/job limits must be positive integers")
+        if type(batch_size) is not int or not 1 <= batch_size <= 4:
+            raise ValueError("VAD batch size must be between 1 and 4")
         self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="asr-vad")
+        self._workers, self._batch_size = workers, batch_size
+        self._ready: deque[_ReadyVadJob] = deque()
+        self._dispatch_scheduled = False
+        self._executor_calls = 0
         self.max_jobs, self.max_sessions, self.instance_id = max_jobs, max_sessions, instance_id
         self._jobs = 0
         self.metrics = metrics
@@ -71,6 +96,7 @@ class VadCoordinator:
         workers: int = 2,
         max_jobs: int = 32,
         max_sessions: int = 32,
+        batch_size: int = 1,
         instance_id: str | None = None,
         metrics: GatewayMetrics | None = None,
         profiler: LatencyProfiler | None = None,
@@ -79,6 +105,7 @@ class VadCoordinator:
             workers,
             max_jobs,
             max_sessions,
+            batch_size=batch_size,
             instance_id=instance_id,
             metrics=metrics,
             profiler=profiler,
@@ -176,18 +203,10 @@ class VadCoordinator:
                 if self.profiler.vad_diagnostics.enabled and frame is not None:
                     timing[4] = thread_time()
 
-        try:
-            future = asyncio.get_running_loop().run_in_executor(self._executor, timed_operation)
-        except BaseException:
-            self._jobs -= 1
-            self._capacity.set()
-            raise
-        self._timings[future] = timing
-
         # Native completion, not cancellation of an awaiting caller, ends frame/permit ownership.
         def finish_job(done: asyncio.Future[T]) -> None:
-            if context:
-                outcome = "error" if done.cancelled() or done.exception() else "ok"
+            outcome = "error" if done.cancelled() or done.exception() else "ok"
+            if context and timing[1] != 0:
                 self.profiler.record(
                     "vad_execution_started",
                     at_ns=native_ns[1],
@@ -210,25 +229,114 @@ class VadCoordinator:
             if frame is not None:
                 frame.close()
             self._jobs -= 1
-            self._capacity.set()
             self._timings.pop(done, None)
             if self.metrics is not None:
-                self.metrics.observe("vad_queue_wait_seconds", max(0, timing[1] - timing[0]))
-                self.metrics.observe("vad_execution_seconds", max(0, timing[2] - timing[1]))
-                self.metrics.inc(
-                    "vad_jobs", "error" if done.cancelled() or done.exception() else "ok"
-                )
-            if not done.cancelled():
-                done.exception()
+                if timing[1] != 0:
+                    self.metrics.observe("vad_queue_wait_seconds", max(0, timing[1] - timing[0]))
+                    self.metrics.observe("vad_execution_seconds", max(0, timing[2] - timing[1]))
+                self.metrics.inc("vad_jobs", outcome)
+                if frame is not None:
+                    self.metrics.inc("vad_frames", outcome)
             self.log("vad_job_completed", frame.raw.account.session_id if frame else None)
+
+        loop = asyncio.get_running_loop()
+        if frame is not None and self._batch_size > 1:
+            # The logical result stays shielded until the owning group callback releases it.
+            future: asyncio.Future[T] = loop.create_future()
+            self._timings[future] = timing
+            result: list[T] = []
+            failure: BaseException | None = None
+
+            def run() -> None:
+                nonlocal failure
+                try:
+                    result.append(timed_operation())
+                except BaseException as error:
+                    failure = error
+
+            def complete(group_error: BaseException | None) -> None:
+                error = group_error if group_error is not None else failure
+                if error is None:
+                    future.set_result(result[0])
+                else:
+                    # asyncio Futures cannot store StopIteration directly.
+                    if isinstance(error, StopIteration):
+                        error = RuntimeError("VAD operation raised StopIteration")
+                    future.set_exception(error)
+                finish_job(future)
+
+            self._ready.append(_ReadyVadJob(run, complete))
+            self._schedule_ready()
+            self.log("vad_job_submitted", frame.raw.account.session_id)
+            return future
+
+        # Batch size one retains the original direct submission path. Lifecycle operations
+        # also use it; account for those calls when deciding whether a group lane is free.
+        try:
+            future = loop.run_in_executor(self._executor, timed_operation)
+        except BaseException:
+            self._jobs -= 1
+            self._capacity.set()
+            raise
+        self._executor_calls += 1
+        self._timings[future] = timing
+        if frame is not None:
+            self._count_group("submitted", 1)
 
         def completed(done: asyncio.Future[T]) -> None:
             with self.profiler.loop_diagnostics.measure("VadCoordinator.completed"):
                 finish_job(done)
+                if frame is not None:
+                    self._count_group("completed", 1)
+                self._executor_calls -= 1
+                self._capacity.set()
+                self._schedule_ready()
 
         future.add_done_callback(completed)
         self.log("vad_job_submitted", frame.raw.account.session_id if frame else None)
         return future
+
+    # Dispatch on the next loop turn, never a timer or a minimum-fill threshold. Leave
+    # not-yet-submitted frames in our bounded FIFO while all executor lanes are busy.
+    def _schedule_ready(self) -> None:
+        if self._ready and self._executor_calls < self._workers and not self._dispatch_scheduled:
+            self._dispatch_scheduled = True
+            asyncio.get_running_loop().call_soon(self._dispatch_ready)
+
+    def _dispatch_ready(self) -> None:
+        self._dispatch_scheduled = False
+        while self._ready and self._executor_calls < self._workers:
+            group = [self._ready.popleft() for _ in range(min(self._batch_size, len(self._ready)))]
+            self._submit_group(group)
+
+    def _submit_group(self, group: list[_ReadyVadJob]) -> None:
+        try:
+            future = asyncio.get_running_loop().run_in_executor(self._executor, _run_group, group)
+        except BaseException as error:
+            # The session already transferred ownership at enqueue time; reject every
+            # frame and return every permit even if the executor refuses the group.
+            for job in group:
+                job.complete(error)
+            self._capacity.set()
+            return
+        self._executor_calls += 1
+        self._count_group("submitted", len(group))
+
+        def completed(done: asyncio.Future[None]) -> None:
+            with self.profiler.loop_diagnostics.measure("VadCoordinator.completed"):
+                error = asyncio.CancelledError() if done.cancelled() else done.exception()
+                for job in group:
+                    job.complete(error)
+                self._count_group("completed", len(group))
+                self._executor_calls -= 1
+                self._capacity.set()
+                self._schedule_ready()
+
+        future.add_done_callback(completed)
+
+    def _count_group(self, event: str, size: int) -> None:
+        if self.metrics is not None:
+            self.metrics.inc(f"vad_frame_batches_{event}", str(size))
 
     # Timing handoffs are diagnostic snapshots only and never participate in admission policy.
     def resource_counts(self) -> dict[str, float]:

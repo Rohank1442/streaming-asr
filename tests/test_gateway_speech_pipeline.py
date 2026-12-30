@@ -98,6 +98,23 @@ class GatewaySpeechPipelineTests(unittest.IsolatedAsyncioTestCase):
             [e["type"] for e in self.events], ["speech_started", "speech_ended", "final"]
         )
 
+    async def test_96ms_ingress_retains_three_ordered_32ms_vad_frames_and_worker_packets(
+        self,
+    ) -> None:
+        pipeline = await self.open(
+            settings=GatewaySettings(client_chunk_samples=1536, worker_packet_max_samples=512)
+        )
+        frames = [bytes([i, i]) * 512 for i in (1, 2, 3)]
+        tail = b"xy" * 127
+        await pipeline.receive_audio(b"".join(frames))
+        await eventually(lambda: self.vad.sessions["s"].frames == 3)
+        await pipeline.receive_audio(tail)
+        await pipeline.finish()
+        call = next(iter(self.allocator.calls.values()))
+        self.assertEqual(call.writes, list(enumerate([*frames, tail])))
+        self.assertEqual(call.finish_count, 4)
+        self.assertEqual(self.vad.sessions["s"].frames, 4)
+
     async def test_adaptive_cap_coalesces_backlog_and_sends_short_ready_frames(self) -> None:
         pipeline = await self.open(
             settings=GatewaySettings(

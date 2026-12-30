@@ -30,6 +30,9 @@ _COUNTERS = {
     "discovery_updates": ("synchronized", "uncertain"),
     "discovery_reconciliations": ("timeout", "error"),
     "vad_jobs": ("ok", "error"),
+    "vad_frames": ("ok", "error"),
+    "vad_frame_batches_submitted": ("1", "2", "3", "4"),
+    "vad_frame_batches_completed": ("1", "2", "3", "4"),
     "rpc_outcomes": _CODES,
     "output_errors": _CODES,
     "events_queued": (

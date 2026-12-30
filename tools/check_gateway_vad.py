@@ -35,6 +35,7 @@ async def check_vad(
         workers=settings.vad_threads,
         max_jobs=settings.max_vad_jobs,
         max_sessions=settings.max_sessions,
+        batch_size=settings.vad_batch_size,
     )
     budget = AudioBudget(settings.max_session_audio_bytes, settings.max_pending_audio_bytes)
 
@@ -80,13 +81,18 @@ async def check_vad(
     try:
         speech_reference = await scan("reference-speech", False)
         silence_reference = await scan("reference-silence", True)
-        speech, silence = await asyncio.gather(
-            scan("parallel-speech", False), scan("parallel-silence", True)
+        # Exercise four distinct native streams when the experimental scheduler is enabled.
+        kinds = (False, True, False, True) if settings.vad_batch_size > 1 else (False, True)
+        parallel = await asyncio.gather(
+            *(scan(f"parallel-{index}", silent) for index, silent in enumerate(kinds))
         )
+        speech, silence = parallel[:2]
         if not speech or not silence:
             raise ValueError("the VAD smoke needs a nonempty known-speech WAV")
-        np.testing.assert_allclose(speech, speech_reference, rtol=0, atol=1e-7)
-        np.testing.assert_allclose(silence, silence_reference, rtol=0, atol=1e-7)
+        for actual, silent in zip(parallel, kinds, strict=True):
+            np.testing.assert_allclose(
+                actual, silence_reference if silent else speech_reference, rtol=0, atol=1e-7
+            )
         if max(speech) < 0.5 or max(silence) >= 0.35:
             raise RuntimeError("known speech/silence probability sanity check failed")
     finally:
@@ -95,7 +101,10 @@ async def check_vad(
         raise RuntimeError("VAD job/session/audio ownership leaked after cleanup")
     difference = max(
         float(np.max(np.abs(np.array(actual) - np.array(reference))))
-        for actual, reference in ((speech, speech_reference), (silence, silence_reference))
+        for actual, reference in (
+            (actual, silence_reference if silent else speech_reference)
+            for actual, silent in zip(parallel, kinds, strict=True)
+        )
     )
     return {
         "model_revision": MODEL_REVISION,
@@ -105,6 +114,8 @@ async def check_vad(
         "python": platform.python_version(),
         "os": platform.platform(),
         "executor_threads": settings.vad_threads,
+        "batch_size": settings.vad_batch_size,
+        "parallel_sessions": len(kinds),
         "job_limit": settings.max_vad_jobs,
         "intra_op_threads": settings.vad_intra_op_threads,
         "inter_op_threads": settings.vad_inter_op_threads,

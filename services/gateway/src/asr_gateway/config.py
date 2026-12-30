@@ -37,11 +37,13 @@ class GatewaySettings(BaseSettings):
     channels: Literal[1] = 1
     encoding: Literal["pcm_s16le"] = "pcm_s16le"
     # Nominal client pacing; protocol still accepts any aligned message up to 100 ms.
-    client_chunk_samples: Literal[320, 512] = 320
+    client_chunk_samples: Literal[320, 512, 1536] = 320
     # Bound outgoing worker PCM independently of the nominal client chunk (2..3200 bytes).
     worker_packet_max_samples: Annotated[int, Field(ge=1, le=1600)] = 320
     vad_frame_samples: Literal[512] = 512
     vad_threads: PositiveInt = 2
+    # Size one preserves direct dispatch; larger groups combine only ready frames.
+    vad_batch_size: Annotated[int, Field(ge=1, le=4)] = 1
     vad_intra_op_threads: PositiveInt = 1
     vad_inter_op_threads: PositiveInt = 1
     max_vad_jobs: PositiveInt = 32

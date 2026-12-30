@@ -54,6 +54,16 @@ class GatewayNetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["session_ended"])
         self.assertEqual(b"".join(self.gateway.worker.fake.audio), pcm)
 
+    async def test_smoke_96ms_chunks_preserve_exact_pcm_and_tail_over_network(self) -> None:
+        self.gateway = await NetworkGateway().start()
+        pcm = b"ab" * 512 + b"cd" * 512 + b"ef" * 512 + b"gh" * 127
+        result = await transcribe(pcm, self.gateway.url, print_events=False, chunk_samples=1536)
+        self.assertEqual(
+            (result["chunks"], result["samples"], result["chunk_samples"]), (2, 1663, 1536)
+        )
+        self.assertTrue(result["session_ended"])
+        self.assertEqual(b"".join(self.gateway.worker.fake.audio), pcm)
+
     # The server's shutdown hook keeps sockets writable until final/session_ended are delivered.
     async def test_server_shutdown_keeps_socket_for_final(self) -> None:
         self.gateway = await NetworkGateway().start()

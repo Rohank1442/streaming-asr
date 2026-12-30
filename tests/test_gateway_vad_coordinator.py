@@ -12,6 +12,7 @@ from asr_gateway.application.audio_pipeline import VadFrame
 from asr_gateway.application.vad_coordinator import VadCoordinator
 from asr_gateway.domain.audio import SampleRange
 from asr_gateway.domain.errors import GatewayOverloaded, GatewayUnavailable, InvalidTransition
+from asr_gateway.metrics import GatewayMetrics
 
 
 class FakeModel:
@@ -327,3 +328,112 @@ class GatewayVadCoordinatorTests(unittest.IsolatedAsyncioTestCase):
                 await VadCoordinator.create(broken)
             async with asyncio.timeout(2):
                 await joined.wait()
+
+    async def test_grouped_dispatch_is_fifo_bounded_and_returns_one_notification_per_group(
+        self,
+    ) -> None:
+        metrics = GatewayMetrics()
+        owner = await self.owner(workers=1, batch_size=4, max_jobs=6, metrics=metrics)
+        sessions = [await owner.open_session(str(i)) for i in range(7)]
+        order = []
+        original = FakeStream.probability
+
+        def track(stream, samples):
+            order.append(self.model.streams.index(stream))
+            return original(stream, samples)
+
+        self.model.gate.clear()
+        with patch.object(FakeStream, "probability", track):
+            tasks = [
+                asyncio.create_task(session.probability(self.frame(str(i))))
+                for i, session in enumerate(sessions[:6])
+            ]
+            async with asyncio.timeout(2):
+                await self.model.entered.wait()
+            self.assertEqual(owner.outstanding_jobs, 6)
+            with self.assertRaises(GatewayOverloaded):
+                await sessions[6].probability(self.frame("6"))
+            self.assertEqual(order, [0])
+            # One group is submitted and four of its frames are owned, not four job calls.
+            self.assertIn(
+                'asr_gateway_vad_frame_batches_submitted_total{outcome="4"} 1', metrics.render({})
+            )
+            self.model.gate.set()
+            async with asyncio.timeout(2):
+                self.assertEqual(await asyncio.gather(*tasks), [0.1] * 6)
+            self.assertEqual(order, list(range(6)))
+        self.assertEqual(owner.outstanding_jobs, 0)
+        report = metrics.render({})
+        for event in ("submitted", "completed"):
+            self.assertIn(f'asr_gateway_vad_frame_batches_{event}_total{{outcome="4"}} 1', report)
+            self.assertIn(f'asr_gateway_vad_frame_batches_{event}_total{{outcome="2"}} 1', report)
+        self.assertIn('asr_gateway_vad_frames_total{outcome="ok"} 6', report)
+        # A lone frame progresses immediately; batch size is a cap, not a threshold.
+        async with asyncio.timeout(2):
+            self.assertEqual(await sessions[0].probability(self.frame("0", 512)), 0.2)
+        self.assertEqual(sessions[1].next_sample, 512)
+
+    async def test_group_completion_waits_for_last_native_frame_and_isolates_failure(self) -> None:
+        owner = await self.owner(workers=1, batch_size=4)
+        first, second, third = [await owner.open_session(s) for s in ("a", "b", "c")]
+        loop = asyncio.get_running_loop()
+        second_entered = asyncio.Event()
+        second_gate = threading.Event()
+        self.addCleanup(second_gate.set)
+        original = FakeStream.probability
+
+        def fail_one(stream, samples):
+            if stream is self.model.streams[1]:
+                loop.call_soon_threadsafe(second_entered.set)
+                second_gate.wait()
+                raise RuntimeError("one stream failed")
+            return original(stream, samples)
+
+        with patch.object(FakeStream, "probability", fail_one):
+            tasks = [
+                asyncio.create_task(s.probability(self.frame(s.session_id)))
+                for s in (first, second, third)
+            ]
+            try:
+                async with asyncio.timeout(2):
+                    await second_entered.wait()
+                self.assertEqual(self.model.streams[0].calls, 1)
+                self.assertFalse(tasks[0].done())
+                self.assertEqual(owner.outstanding_jobs, 3)
+            finally:
+                second_gate.set()
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        self.assertEqual(results[0], 0.1)
+        self.assertIsInstance(results[1], RuntimeError)
+        self.assertEqual(results[2], 0.1)
+        await second.aclose()
+        self.assertEqual(self.model.streams[1].close_count, 1)
+        self.assertEqual(await third.probability(self.frame("c", 512)), 0.2)
+        self.assertEqual(owner.outstanding_jobs, 0)
+
+    async def test_grouped_queued_cancellation_retains_frame_until_native_completion(self) -> None:
+        owner = await self.owner(workers=1, batch_size=4, max_jobs=3)
+        first, second, third = [await owner.open_session(s) for s in ("a", "b", "c")]
+        self.model.gate.clear()
+        one = asyncio.create_task(first.probability(self.frame("a")))
+        async with asyncio.timeout(2):
+            await self.model.entered.wait()
+        queued = self.frame("b")
+        two = asyncio.create_task(second.probability(queued))
+        three = asyncio.create_task(third.probability(self.frame("c")))
+        await asyncio.sleep(0)
+        queued.close()
+        self.accounts["b"].close()
+        two.cancel()
+        try:
+            with self.assertRaises(asyncio.CancelledError):
+                await two
+            self.assertEqual((owner.outstanding_jobs, self.accounts["b"].used_bytes), (3, 1024))
+            self.assertEqual(self.model.streams[1].calls, 0)
+            self.assertEqual(self.model.streams[1].close_count, 0)
+        finally:
+            self.model.gate.set()
+        self.assertEqual(await asyncio.gather(one, three), [0.1, 0.1])
+        await second.aclose()
+        self.assertEqual((self.accounts["b"].used_bytes, self.model.streams[1].close_count), (0, 1))
+        self.assertEqual(owner.outstanding_jobs, 0)
