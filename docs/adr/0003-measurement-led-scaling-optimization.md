@@ -1,7 +1,7 @@
 # ADR 0003: Measurement-led scaling optimization
 
 - Date: 2026-12-24
-- Status: agreed deferred scaling direction; Phase 1A-1C implemented; matched comparisons recorded, sustained-load acceptance unmet; 32/32 ms experimental baseline; [single-client latency](../SINGLE_CLIENT_LATENCY_PLAN.md) now takes priority; further slices require separate approval
+- Status: active P0 scaling direction (2026-12-31); Phase 1A-1C, opt-in grouped VAD submissions/completions and 96 ms ingress implemented; capture-complete ingress and adaptive 96 ms egress comparisons recorded, sustained-load acceptance unmet; defaults unchanged; review evidence in the [active scaling sequence](../SCALING_OPTIMIZATION_PLAN.md#active-p0-experiment-sequence-2026-12-31); further slices require separate approval
 - Scope: gateway and worker optimization, distributed serving and operations
 
 ## Context
