@@ -1,0 +1,54 @@
+{
+  "evidence_kind": "live_etcd",
+  "reports": [
+    {
+      "profile": "default",
+      "exit_code": 1,
+      "report": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default.json"
+    }
+  ],
+  "limitations": [
+    "idle child termination is not graceful drain evidence"
+  ],
+  "etcd_version": {
+    "etcdserver": "3.5.21",
+    "etcdcluster": "3.5.0"
+  },
+  "empty_registry_after_shutdown": [
+    "default"
+  ],
+  "logs": {
+    "default": {
+      "worker-0": {
+        "path": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default-logs\\worker-0.log",
+        "bytes_written": 219896,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "worker-1": {
+        "path": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default-logs\\worker-1.log",
+        "bytes_written": 217683,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "gateway": {
+        "path": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default-logs\\gateway.log",
+        "bytes_written": 883400,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "smoke": {
+        "path": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default-logs\\smoke.log",
+        "bytes_written": 4762,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      },
+      "benchmark": {
+        "path": "outputs\\gateway\\egress96-p0-20261231-013301\\B-egress96\\default-logs\\benchmark.log",
+        "bytes_written": 98574,
+        "bytes_dropped": 0,
+        "limit_bytes": 16777216
+      }
+    }
+  }
+}
