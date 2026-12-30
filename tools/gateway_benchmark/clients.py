@@ -56,7 +56,9 @@ class Measurement:
     async def send(self, write: Any) -> None:
         self.epoch = self.clock()
         for offset, pcm in self.program.chunks():
-            lag = await pace(self.epoch + offset / RATE, self.clock)
+            # Capture pacing exposes only samples that would already have been collected.
+            due_sample = offset + (len(pcm) // 2 if self.program.capture_paced else 0)
+            lag = await pace(self.epoch + due_sample / RATE, self.clock)
             self.row["pacing_lag_count"] += 1
             self.row["pacing_lag_sum_seconds"] += lag
             self.row["pacing_lag_max_seconds"] = max(self.row["pacing_lag_max_seconds"], lag)

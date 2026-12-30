@@ -252,6 +252,7 @@ async def run(args: argparse.Namespace) -> bool:
                 ("max_sessions", args.gateway_max_sessions),
                 ("max_vad_jobs", args.gateway_max_vad_jobs),
                 ("vad_threads", args.gateway_vad_threads),
+                ("vad_batch_size", args.gateway_vad_batch_size),
                 ("client_chunk_samples", args.gateway_client_chunk_samples),
                 ("worker_packet_max_samples", args.gateway_worker_packet_max_samples),
             ):
@@ -333,6 +334,7 @@ async def run(args: argparse.Namespace) -> bool:
                     str(args.soak_seconds),
                     "--warmup",
                     str(args.warmup),
+                    *(["--capture-paced"] if args.capture_paced else []),
                     *(
                         [
                             "--speech-start",
@@ -435,10 +437,16 @@ def main() -> None:
         help="override gateway VAD executor threads; native intra/inter-op settings stay fixed",
     )
     parser.add_argument(
+        "--gateway-vad-batch-size",
+        type=int,
+        choices=(1, 2, 3, 4),
+        help="group up to this many ready VAD frames per executor call (default: 1)",
+    )
+    parser.add_argument(
         "--gateway-client-chunk-samples",
         type=int,
-        choices=(320, 512),
-        help="client PCM chunks (320=20 ms, 512=32 ms); used by smoke and load",
+        choices=(320, 512, 1536),
+        help="client PCM chunks (320=20 ms, 512=32 ms, 1536=96 ms); used by smoke and load",
     )
     parser.add_argument(
         "--gateway-worker-packet-max-samples",
@@ -447,6 +455,11 @@ def main() -> None:
     )
     parser.add_argument("--soak-seconds", type=float, default=15)
     parser.add_argument("--warmup", type=int, default=1)
+    parser.add_argument(
+        "--capture-paced",
+        action="store_true",
+        help="pace timed PCM sends at each packet end",
+    )
     parser.add_argument(
         "--vad-diagnostics",
         action="store_true",

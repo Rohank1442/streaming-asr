@@ -10,6 +10,7 @@ import unittest
 import wave
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import grpc
 from asr_contracts.v1 import recognition_pb2 as pb
@@ -18,7 +19,7 @@ from websockets.asyncio.server import serve
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from benchmark_gateway import Settings, run, summarize  # noqa: E402
-from gateway_benchmark.clients import direct_session, gateway_session  # noqa: E402
+from gateway_benchmark.clients import Measurement, direct_session, gateway_session  # noqa: E402
 from gateway_benchmark.observations import (  # noqa: E402
     Gauge,
     counter_delta,
@@ -76,6 +77,23 @@ class BenchmarkMathTests(unittest.TestCase):
         for bad in (0, 640, True, 512.0):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 replace(candidate, chunk_samples=bad)
+
+    def test_96ms_program_preserves_every_sample_and_short_segment_boundaries(self) -> None:
+        clip = Clip(Path("wav"), b"ab" * 1717, "hash", None)
+        baseline = Program(
+            clip, cycles=2, leading_seconds=0.025, silence_seconds=0.03, chunk_samples=512
+        )
+        candidate = replace(baseline, chunk_samples=1536)
+        old, new = list(baseline.chunks()), list(candidate.chunks())
+        self.assertEqual(b"".join(p for _, p in old), b"".join(p for _, p in new))
+        self.assertEqual(baseline.seconds, candidate.seconds)
+        self.assertLess(len(new), len(old))
+        cursor = 0
+        for offset, pcm in new:
+            self.assertEqual(offset, cursor)
+            self.assertLessEqual(len(pcm), 3072)
+            cursor += len(pcm) // 2
+        self.assertEqual(cursor, candidate.samples)
 
     # Ground truth must be explicit and internally valid, including NaN rejection.
     def test_wav_reference_and_annotation_validation(self) -> None:
@@ -159,6 +177,14 @@ class BenchmarkMathTests(unittest.TestCase):
             ).chunk_samples,
             512,
         )
+        self.assertEqual(
+            replace(
+                settings,
+                deployment={**deployment, "gateway": {"settings": {"client_chunk_samples": 1536}}},
+                capture_paced=True,
+            ).chunk_samples,
+            1536,
+        )
         with self.assertRaises(ValueError):
             replace(
                 settings,
@@ -182,6 +208,38 @@ class BenchmarkMathTests(unittest.TestCase):
 
 
 class BenchmarkFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def test_capture_pacing_waits_for_each_real_packet_end_not_nominal_full_size(
+        self,
+    ) -> None:
+        clip = Clip(Path("wav"), b"ab" * 1663, "hash", None)
+        for capture, expected in ((False, (0.0, 0.096)), (True, (0.096, 1663 / 16000))):
+            program = Program(
+                clip,
+                leading_seconds=0,
+                silence_seconds=0,
+                chunk_samples=1536,
+                capture_paced=capture,
+            )
+            measurement = Measurement(program)
+            measurement.clock = lambda: 100.0
+            deadlines, writes = [], []
+
+            async def record_pace(due, clock):
+                deadlines.append(due - 100.0)
+                return 0.0
+
+            async def write(pcm, sequence):
+                writes.append((pcm, sequence))
+
+            with patch("gateway_benchmark.clients.pace", record_pace):
+                await measurement.send(write)
+            self.assertEqual([sequence for _, sequence in writes], [0, 1])
+            self.assertEqual(b"".join(pcm for pcm, _ in writes), clip.pcm)
+            self.assertEqual(measurement.row["samples_sent"], 1663)
+            self.assertEqual(len(deadlines), 3)
+            for actual, due in zip(deadlines, (*expected, program.seconds), strict=True):
+                self.assertAlmostEqual(actual, due)
+
     # A final hypothesis followed by non-OK must remain a failed request in benchmark results.
     async def test_direct_final_followed_by_error_is_not_success(self) -> None:
         # Serve the real wire contract with an intentionally unsuccessful terminal status.
@@ -309,11 +367,13 @@ class BenchmarkFlowTests(unittest.IsolatedAsyncioTestCase):
                         soak_seconds=0.06,
                         sample_seconds=0.1,
                         timeout_seconds=8,
+                        capture_paced=True,
                     )
                 )
                 self.assertEqual(report["status"], "completed", report.get("error"))
                 self.assertEqual(len(report["cohorts"]), 20)
                 self.assertEqual(report["workload"]["chunk_samples"], 512)
+                self.assertEqual(report["workload"]["packet_pacing"], "capture_complete")
                 # A successful 717-sample burst sends 512 + 205, not three 20 ms chunks.
                 successful_burst = [
                     row

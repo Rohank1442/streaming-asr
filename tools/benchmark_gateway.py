@@ -79,6 +79,7 @@ class Settings:
     cleanup_seconds: float = 10
     speech_start: float | None = None
     speech_end: float | None = None
+    capture_paced: bool = False
 
     # Read the actual deployment's nominal client size. Older/direct-only manifests use 20 ms.
     @property
@@ -93,6 +94,8 @@ class Settings:
     def __post_init__(self) -> None:
         if self.transport not in ("gateway", "direct", "compare"):
             raise ValueError("invalid transport")
+        if type(self.capture_paced) is not bool:
+            raise ValueError("capture_paced must be a boolean")
         if not self.levels or any(type(n) is not int or not 1 <= n <= 10000 for n in self.levels):
             raise ValueError("concurrency levels must be in 1..10000")
         if sorted(set(self.levels)) != list(self.levels):
@@ -402,6 +405,7 @@ async def run(settings: Settings) -> dict[str, Any]:
         settings.leading_seconds,
         settings.silence_seconds,
         settings.chunk_samples,
+        settings.capture_paced,
     )
     report: dict[str, Any] = {
         "schema_version": 2,
@@ -440,6 +444,7 @@ async def run(settings: Settings) -> dict[str, Any]:
             "leading_seconds": settings.leading_seconds,
             "silence_seconds": settings.silence_seconds,
             "chunk_samples": settings.chunk_samples,
+            "packet_pacing": "capture_complete" if settings.capture_paced else "chunk_start",
             "levels": settings.levels,
             "scenarios": settings.scenarios,
             "waves": settings.waves,
@@ -456,7 +461,8 @@ async def run(settings: Settings) -> dict[str, Any]:
         "limitations": [
             "gateway audio-arrival timestamps are absent from the client wire",
             "unannotated first-audio latency is a proxy, not speech-onset latency",
-            "paced wall RTF includes source pacing and silence; it is not compute RTF",
+            "paced wall RTF starts at first audio write; it excludes initial capture time and "
+            "is not compute RTF",
             "histogram percentiles are bucket upper bounds, not exact per-request stage quantiles",
             "direct RPC retains one stream for the whole program; gateway segments via VAD",
             "short local runs and queue slopes do not establish sustainable or 10k capacity",
@@ -485,6 +491,7 @@ async def run(settings: Settings) -> dict[str, Any]:
                     settings.leading_seconds,
                     settings.silence_seconds,
                     settings.chunk_samples,
+                    settings.capture_paced,
                 )
                 row = (
                     await gateway_session(
@@ -516,6 +523,7 @@ async def run(settings: Settings) -> dict[str, Any]:
                     settings.leading_seconds,
                     settings.silence_seconds,
                     settings.chunk_samples,
+                    settings.capture_paced,
                 )
                 for level in settings.levels:
                     for wave in range(settings.waves if scenario == "churn" else 1):
@@ -573,6 +581,11 @@ def main() -> int:
         parser.add_argument("--" + name, type=float, default=float_default)
     parser.add_argument("--speech-start", type=float)
     parser.add_argument("--speech-end", type=float)
+    parser.add_argument(
+        "--capture-paced",
+        action="store_true",
+        help="send each PCM packet only when its final sample would have been captured",
+    )
     args = vars(parser.parse_args())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
