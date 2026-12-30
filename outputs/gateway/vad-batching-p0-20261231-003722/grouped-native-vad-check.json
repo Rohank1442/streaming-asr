@@ -1,0 +1,22 @@
+{
+  "model_revision": "6478567951ae5c9979ad7b234185b5515f4be7a1",
+  "model_sha256": "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f",
+  "onnxruntime": "1.20.1",
+  "numpy": "1.26.1",
+  "python": "3.11.9",
+  "os": "Windows-10-10.0.26300-SP0",
+  "executor_threads": 4,
+  "batch_size": 4,
+  "parallel_sessions": 4,
+  "job_limit": 32,
+  "intra_op_threads": 1,
+  "inter_op_threads": 1,
+  "speech_frames": 208,
+  "silence_frames": 208,
+  "speech_max_probability": 0.9999606609344482,
+  "silence_max_probability": 0.01201203465461731,
+  "parallel_max_difference": 0.0,
+  "retained_pcm_after_cleanup": 0,
+  "outstanding_jobs_after_cleanup": 0,
+  "sessions_after_cleanup": 0
+}

@@ -1,0 +1,25 @@
+{"diagnostic_child_pid": 16444}
+{"type": "session_started", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e"}
+{"type": "speech_started", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 0, "text": "AFTER"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 1, "text": "AFTER E"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 2, "text": "AFTER EARLY"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 3, "text": "AFTER EARLY NIGHTFA"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 4, "text": "AFTER EARLY NIGHTFALL THE"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 5, "text": "AFTER EARLY NIGHTFALL THE YELLOW"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 6, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMP"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 7, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 8, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 9, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HE"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 10, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 11, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 12, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUA"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 13, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 14, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUAR"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 15, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 16, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BRO"}
+{"type": "partial", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 17, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHEL"}
+{"type": "speech_ended", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84"}
+{"type": "final", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "utterance_id": "c0be1c8aacb1476cb9f62ee602b29c84", "result_sequence": 18, "text": "AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"}
+{"type": "session_ended", "session_id": "86d9fda9ae6740d1a9edd1f4410a097e"}
+{"samples": 106000, "chunk_samples": 512, "chunks": 208, "partials": 18, "finals": ["AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND THERE THE SQUALID QUARTER OF THE BROTHELS"], "session_id": "86d9fda9ae6740d1a9edd1f4410a097e", "session_ended": true}
